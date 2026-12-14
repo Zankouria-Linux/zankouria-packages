@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.pkg.tar.zst
+*.pkg.tar.zst.sig
+src/
+pkg/
+zankouria-dev.gpg
+.coverage
+coverage.xml
+htmlcov/
