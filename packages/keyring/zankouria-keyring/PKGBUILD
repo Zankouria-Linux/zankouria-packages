@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # Maintainer: Zankouria Linux contributors <build@zankouria.invalid>
 # ADVERTENCIA: paquete solo para DESARROLLO. La clave incluida no es un ancla de
 # confianza de producción.
