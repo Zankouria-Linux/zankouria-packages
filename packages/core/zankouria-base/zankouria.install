@@ -1,0 +1,10 @@
+post_install() {
+    # /etc/os-release no puede ir en el payload: puede existir sin dueño y
+    # pacman aborta la transacción. Se escribe después de la extracción.
+    install -Dm644 /usr/share/zankouria/os-release /etc/os-release
+    echo "Zankouria Linux base instalada. Ejecuta 'zankouria doctor' para diagnóstico."
+}
+
+post_upgrade() {
+    install -Dm644 /usr/share/zankouria/os-release /etc/os-release
+}

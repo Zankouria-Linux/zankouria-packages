@@ -1,4 +1,4 @@
-"""Utilidades comunes de la CLI de AION."""
+"""Utilidades comunes de la CLI de Zankouria."""
 
 from __future__ import annotations
 

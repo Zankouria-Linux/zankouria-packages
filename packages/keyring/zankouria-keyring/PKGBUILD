@@ -1,0 +1,22 @@
+# Maintainer: Zankouria Linux contributors <build@zankouria.invalid>
+# ADVERTENCIA: paquete solo para DESARROLLO. La clave incluida no es un ancla de
+# confianza de producción.
+pkgname=zankouria-keyring
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Zankouria Linux development keyring (not for production)"
+arch=('any')
+url="https://zankouria.example"
+license=('GPL-3.0-or-later')
+depends=('archlinux-keyring')
+source=('zankouria-dev.gpg')
+sha256sums=('SKIP')
+
+package() {
+    install -Dm644 "$srcdir/zankouria-dev.gpg" \
+        "$pkgdir/usr/share/zankouria/keys/zankouria-dev.gpg"
+    install -Dm644 "$srcdir/zankouria-dev.gpg" \
+        "$pkgdir/usr/share/pacman/keyrings/zankouria.gpg"
+    install -Dm644 /dev/null \
+        "$pkgdir/usr/share/pacman/keyrings/zankouria-trusted"
+}

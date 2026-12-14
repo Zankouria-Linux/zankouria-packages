@@ -1,4 +1,4 @@
-"""Punto de entrada de la CLI de AION."""
+"""Punto de entrada de la CLI de Zankouria."""
 
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ VERSION = "0.1.0"
 
 def cmd_info() -> int:
     osr = read_os_release()
-    print(f"{osr.get('PRETTY_NAME', 'AION Linux')}")
-    print(f"ID: {osr.get('ID', 'aion')}  ID_LIKE: {osr.get('ID_LIKE', 'arch')}")
+    print(f"{osr.get('PRETTY_NAME', 'Zankouria Linux')}")
+    print(f"ID: {osr.get('ID', 'zankouria')}  ID_LIKE: {osr.get('ID_LIKE', 'arch')}")
     print("Base: Arch Linux (upstream)")
     print("Estado: alpha de desarrollo")
     return 0
@@ -63,15 +63,15 @@ def cmd_repo_status() -> int:
         print(f"- {repo.name}: {', '.join(repo.servers) or 'sin servidor'}")
         if repo.siglevel:
             print(f"  SigLevel: {repo.siglevel}")
-    print(f"Repositorio local /opt/aion/repo: {'presente' if data['local_repo'] else 'ausente'}")
+    print(f"Repositorio local /opt/zankouria/repo: {'presente' if data['local_repo'] else 'ausente'}")
     print(f"Keyring pacman: {'presente' if data['keyring'] else 'ausente'}")
     print(f"Clave dev: {'presente' if data['dev_key'] else 'ausente'}")
     return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="aion", description="Herramientas de AION Linux")
-    parser.add_argument("--version", action="version", version=f"aion {VERSION}")
+    parser = argparse.ArgumentParser(prog="zankouria", description="Herramientas de Zankouria Linux")
+    parser.add_argument("--version", action="version", version=f"zankouria {VERSION}")
     subs = parser.add_subparsers(dest="command")
 
     subs.add_parser("info", help="identidad de la distribución")

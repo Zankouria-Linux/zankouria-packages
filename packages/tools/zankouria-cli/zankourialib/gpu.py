@@ -5,7 +5,7 @@ from __future__ import annotations
 from . import system
 
 NOTES = {
-    "NVIDIA": "Integración oficial no incluida en AION 0.1. Sin CUDA ni driver propietario.",
+    "NVIDIA": "Integración oficial no incluida en Zankouria 0.1. Sin CUDA ni driver propietario.",
     "AMD": "Driver amdgpu y Mesa gestionados por Arch. Cómputo ROCm no incluido en 0.1.",
     "Intel": "Driver i915/xe y Mesa gestionados por Arch. Cómputo oneAPI no incluido en 0.1.",
 }

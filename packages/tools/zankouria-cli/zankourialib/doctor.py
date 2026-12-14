@@ -35,7 +35,7 @@ def checks() -> list[Check]:
     results: list[Check] = []
 
     results.append(
-        Check("Distribución", OK if info.distro.startswith("AION") else WARN, info.distro)
+        Check("Distribución", OK if info.distro.startswith("Zankouria") else WARN, info.distro)
     )
     results.append(Check("Kernel", OK, info.kernel))
     results.append(Check("Arquitectura", OK if info.arch == "x86_64" else WARN, info.arch))
@@ -63,9 +63,9 @@ def checks() -> list[Check]:
     repo = repo_summary()
     results.append(
         Check(
-            "Repositorio AION",
-            OK if repo["aion_configured"] else WARN,
-            "configurado" if repo["aion_configured"] else "no configurado",
+            "Repositorio Zankouria",
+            OK if repo["zankouria_configured"] else WARN,
+            "configurado" if repo["zankouria_configured"] else "no configurado",
         )
     )
     results.append(
@@ -91,14 +91,14 @@ def checks() -> list[Check]:
                     Check(
                         "NVIDIA",
                         INFO,
-                        "detectada; la integración oficial no está incluida en AION 0.1",
+                        "detectada; la integración oficial no está incluida en Zankouria 0.1",
                     )
                 )
     else:
         results.append(Check("GPU", INFO, "no detectada por /sys/class/drm"))
 
     results.append(
-        Check("Frameworks AI", INFO, "no incluidos en AION 0.1; sin verificación de backend")
+        Check("Frameworks AI", INFO, "no incluidos en Zankouria 0.1; sin verificación de backend")
     )
     return results
 

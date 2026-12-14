@@ -40,13 +40,13 @@ def parse_pacman_conf(path: str = "/etc/pacman.conf") -> list[RepoEntry]:
 def repo_summary(path: str = "/etc/pacman.conf") -> dict[str, object]:
     repos = parse_pacman_conf(path)
     names = [repo.name for repo in repos]
-    aion = next((repo for repo in repos if repo.name == "aion"), None)
+    zankouria = next((repo for repo in repos if repo.name == "zankouria"), None)
     return {
         "repos": repos,
         "names": names,
-        "aion_configured": aion is not None,
-        "aion_siglevel": aion.siglevel if aion else "",
-        "local_repo": Path("/opt/aion/repo").is_dir(),
+        "zankouria_configured": zankouria is not None,
+        "zankouria_siglevel": zankouria.siglevel if zankouria else "",
+        "local_repo": Path("/opt/zankouria/repo").is_dir(),
         "keyring": Path("/etc/pacman.d/gnupg").is_dir(),
-        "dev_key": Path("/usr/share/aion/keys/aion-dev.gpg").is_file(),
+        "dev_key": Path("/usr/share/zankouria/keys/zankouria-dev.gpg").is_file(),
     }

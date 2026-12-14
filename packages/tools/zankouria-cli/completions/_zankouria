@@ -1,5 +1,5 @@
-#compdef aion
-_aion() {
+#compdef zankouria
+_zankouria() {
   local -a commands
   commands=(
     'info:identidad de la distribución'
@@ -10,4 +10,4 @@ _aion() {
   )
   _describe 'command' commands
 }
-_aion "$@"
+_zankouria "$@"
