@@ -1,0 +1,10 @@
+NAME="AION Linux"
+PRETTY_NAME="AION Linux 0.1 (Alpha)"
+ID=aion
+ID_LIKE=arch
+BUILD_ID=0.1.0
+VERSION_ID=0.1.0
+VERSION="0.1 (Alpha)"
+VERSION_CODENAME=alpha
+ANSI_COLOR="0;36"
+LOGO=aion-logo
