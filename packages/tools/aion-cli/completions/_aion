@@ -1,0 +1,13 @@
+#compdef aion
+_aion() {
+  local -a commands
+  commands=(
+    'info:identidad de la distribución'
+    'system:información del sistema'
+    'doctor:diagnóstico del sistema'
+    'gpu:información de GPU'
+    'repo:estado de repositorios'
+  )
+  _describe 'command' commands
+}
+_aion "$@"
