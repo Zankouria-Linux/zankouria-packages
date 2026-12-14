@@ -10,7 +10,7 @@ depends=('python')
 provides=('zankouria')
 optdepends=('pciutils: detección alternativa de GPU')
 source=('zankouria' 'NOTICE')
-sha256sums=('210baa7e33a1b05d2657e8577e8012c5b280cc16b94b52fe70ddc1a29048fa73' '703451722e376302de32e1285d1555682f3a36ad099d43e9ae784530698f2e18')
+sha256sums=('bcffc786ad24705823ce4509ed82efacfc1892816cd4eeb4212be048fc3a58f2' 'ce3dd2fc1d86a85585f696c332d4bacec65f36b11ee4a39ccaeeac5a337e4851')
 
 package() {
     install -Dm755 "$startdir/zankouria" "$pkgdir/usr/bin/zankouria"

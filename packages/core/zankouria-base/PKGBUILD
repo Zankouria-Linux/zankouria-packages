@@ -2,7 +2,7 @@
 pkgname=zankouria-base
 pkgver=0.1.0
 pkgrel=1
-pkgdesc="Zankouria Linux identity, defaults and branding"
+pkgdesc="Zankouria Linux identity and defaults"
 arch=('any')
 url="https://zankouria.example"
 license=('GPL-3.0-or-later')
@@ -11,19 +11,15 @@ optdepends=('zankouria-cli: herramientas de diagnóstico')
 backup=()
 install=zankouria.install
 source=('os-release' 'zankouria.install' 'NOTICE')
-sha256sums=('06f092f161d5de878b77e790781c68ee1caabad8619b007a126189e85901b638' 'bd8499dbb1f658f619623ab7b4723dbefd5c3e00c1739d69cd7b823a5f6fde7c' '2843f7bc59141a70245a0379238b4059ca66557139c6e6eb5468a5dd37844259')
+sha256sums=('9d5cd73919c0f664d0de318f7b5c3db484a40f96d8850486e7e66ec412e787dd' '8c1bf9bf76695716f01d775377460cf5ae49a2061b0a38c2f4c0c8458c1cc1ac' 'cc4bdfb33dc79f3a1193d24e51090866f942d182084378f49730edc1a5da7768')
 
 package() {
     install -Dm644 "$srcdir/os-release" "$pkgdir/usr/share/zankouria/os-release"
     install -Dm644 "$startdir/NOTICE" "$pkgdir/usr/share/licenses/zankouria-base/NOTICE"
 
-    install -d "$pkgdir/etc/zankouria" "$pkgdir/usr/share/zankouria/branding"
+    install -d "$pkgdir/etc/zankouria"
     printf '0.1.0\n' > "$pkgdir/etc/zankouria/version"
     printf 'alpha\n' > "$pkgdir/etc/zankouria/channel"
     printf 'Zankouria Linux 0.1 (Alpha)\n' > "$pkgdir/etc/zankouria/release"
 
-    install -m644 "$startdir/../../../branding/logo.svg" "$pkgdir/usr/share/zankouria/branding/logo.svg"
-    install -m644 "$startdir/../../../branding/wallpaper.svg" "$pkgdir/usr/share/zankouria/branding/wallpaper.svg"
-    install -m644 "$startdir/../../../branding/palette.md" "$pkgdir/usr/share/zankouria/branding/palette.md"
-    install -Dm644 "$startdir/../../../branding/LICENSE" "$pkgdir/usr/share/licenses/zankouria-base/BRANDING-LICENSE"
 }

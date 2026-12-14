@@ -64,11 +64,9 @@ def pacman_version() -> str:
     return "no disponible"
 
 
-def gpu_devices() -> list[dict[str, str]]:
-    """Detecta GPUs desde /sys/class/drm. No consulta drivers ni runtimes."""
+def gpu_devices(base: str = "/sys/class/drm") -> list[dict[str, str]]:
+    """Detecta GPUs desde sysfs. No consulta drivers ni runtimes."""
     devices: list[dict[str, str]] = []
-    seen: set[tuple[str, str]] = set()
-    base = "/sys/class/drm"
     try:
         entries = sorted(os.listdir(base))
     except OSError:
@@ -77,14 +75,10 @@ def gpu_devices() -> list[dict[str, str]]:
         if not entry.startswith("card") or "-" in entry:
             continue
         device = os.path.join(base, entry, "device")
-        try:
-            vendor = read_text(os.path.join(device, "vendor")).strip()
-            device_id = read_text(os.path.join(device, "device")).strip()
-        except OSError:
+        vendor = read_text(os.path.join(device, "vendor")).strip()
+        device_id = read_text(os.path.join(device, "device")).strip()
+        if not vendor:
             continue
-        if not vendor or (vendor, device_id) in seen:
-            continue
-        seen.add((vendor, device_id))
         devices.append(
             {
                 "vendor_id": vendor,
@@ -99,7 +93,11 @@ def gpu_devices() -> list[dict[str, str]]:
 def collect() -> SystemInfo:
     osr = read_os_release()
     total, available = memory_values()
-    usage = shutil.disk_usage("/")
+    try:
+        usage = shutil.disk_usage("/")
+        storage_total, storage_free = usage.total, usage.free
+    except OSError:
+        storage_total = storage_free = 0
     desktop, session = desktop_session()
     return SystemInfo(
         distro=osr.get("PRETTY_NAME", osr.get("NAME", "desconocida")),
@@ -110,8 +108,8 @@ def collect() -> SystemInfo:
         cores=os.cpu_count() or 0,
         memory_total=total,
         memory_available=available,
-        storage_total=usage.total,
-        storage_free=usage.free,
+        storage_total=storage_total,
+        storage_free=storage_free,
         desktop=desktop,
         session=session,
         pacman=pacman_version(),

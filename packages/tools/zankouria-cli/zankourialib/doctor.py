@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from . import system
 from .repo import repo_summary
-from .util import human_bytes, read_text
+from .util import human_bytes
 
 OK = "OK"
 INFO = "INFO"
@@ -21,11 +22,9 @@ class Check:
     detail: str
 
 
-def _firmware_present() -> bool:
+def _firmware_present(path: str = "/usr/lib/firmware") -> bool:
     try:
-        from pathlib import Path
-
-        return any(Path("/usr/lib/firmware").iterdir())
+        return any(Path(path).iterdir())
     except OSError:
         return False
 
@@ -56,9 +55,7 @@ def checks() -> list[Check]:
     )
     results.append(Check("Gestor de paquetes", OK if "Pacman" in info.pacman else WARN, info.pacman))
     results.append(Check("Escritorio", OK if info.desktop != "ninguno" else WARN, info.desktop))
-    results.append(
-        Check("Sesión", OK if info.session == "wayland" else INFO, info.session)
-    )
+    results.append(Check("Sesión", OK if info.session == "wayland" else INFO, info.session))
 
     repo = repo_summary()
     results.append(
@@ -75,12 +72,9 @@ def checks() -> list[Check]:
             "clave dev presente" if repo["dev_key"] else "sin clave dev",
         )
     )
+    firmware = _firmware_present()
     results.append(
-        Check(
-            "Firmware",
-            OK if _firmware_present() else WARN,
-            "presente" if _firmware_present() else "ausente (perfil FOSS-only)",
-        )
+        Check("Firmware", OK if firmware else WARN, "presente" if firmware else "ausente (perfil FOSS-only)")
     )
 
     if info.gpus:

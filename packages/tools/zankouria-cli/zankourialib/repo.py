@@ -23,8 +23,11 @@ def parse_pacman_conf(path: str = "/etc/pacman.conf") -> list[RepoEntry]:
         if not line or line.startswith("#"):
             continue
         if line.startswith("[") and line.endswith("]"):
-            current = RepoEntry(name=line[1:-1])
-            repos.append(current)
+            name = line[1:-1]
+            # [options] no es un repositorio: no tiene servidores.
+            current = None if name.lower() == "options" else RepoEntry(name=name)
+            if current is not None:
+                repos.append(current)
             continue
         if current is None:
             continue
@@ -37,8 +40,13 @@ def parse_pacman_conf(path: str = "/etc/pacman.conf") -> list[RepoEntry]:
     return repos
 
 
-def repo_summary(path: str = "/etc/pacman.conf") -> dict[str, object]:
-    repos = parse_pacman_conf(path)
+def repo_summary(
+    pacman_conf: str = "/etc/pacman.conf",
+    local_repo: str = "/opt/zankouria/repo",
+    keyring: str = "/etc/pacman.d/gnupg",
+    dev_key: str = "/usr/share/zankouria/keys/zankouria-dev.gpg",
+) -> dict[str, object]:
+    repos = parse_pacman_conf(pacman_conf)
     names = [repo.name for repo in repos]
     zankouria = next((repo for repo in repos if repo.name == "zankouria"), None)
     return {
@@ -46,7 +54,7 @@ def repo_summary(path: str = "/etc/pacman.conf") -> dict[str, object]:
         "names": names,
         "zankouria_configured": zankouria is not None,
         "zankouria_siglevel": zankouria.siglevel if zankouria else "",
-        "local_repo": Path("/opt/zankouria/repo").is_dir(),
-        "keyring": Path("/etc/pacman.d/gnupg").is_dir(),
-        "dev_key": Path("/usr/share/zankouria/keys/zankouria-dev.gpg").is_file(),
+        "local_repo": Path(local_repo).is_dir(),
+        "keyring": Path(keyring).is_dir(),
+        "dev_key": Path(dev_key).is_file(),
     }

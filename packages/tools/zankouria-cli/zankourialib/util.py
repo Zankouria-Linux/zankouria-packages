@@ -39,13 +39,6 @@ def run(cmd: list[str], timeout: int = 5) -> tuple[int, str]:
         return 127, ""
 
 
-def command_exists(name: str) -> bool:
-    return any(
-        os.access(os.path.join(directory, name), os.X_OK)
-        for directory in os.environ.get("PATH", "/usr/bin:/bin").split(":")
-    )
-
-
 def human_bytes(value: int) -> str:
     size = float(value)
     for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
