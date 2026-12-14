@@ -15,7 +15,11 @@ jobs:
           pacman-key --init
           pacman-key --populate archlinux
           pacman -Sy --noconfirm base-devel python git python-coverage
+      - name: Preparar usuario de build
+        run: |
+          useradd -m -s /bin/bash builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
       - name: Pruebas unitarias y cobertura
-        run: make test test-coverage
+        run: su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE' && make test test-coverage"
       - name: Validar PKGBUILDs
-        run: make validate
+        run: su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE' && make validate"
