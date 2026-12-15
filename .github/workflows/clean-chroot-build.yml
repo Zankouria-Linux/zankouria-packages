@@ -1,0 +1,121 @@
+name: packages-clean-chroot-build-contract
+
+# Frente C (ZK-020): interfaz contractual para el build limpio real.
+# - Solo workflow_dispatch (rama confiable): nunca se dispara por pull_request ni
+#   por eventos privilegiados de PR, para no ejecutar código de forks en un runner
+#   self-hosted con privilegios.
+# - No simula chroot en ubuntu-latest + contenedor sin privilegios: mkarchroot,
+#   systemd-nspawn y makechrootpkg no funcionan de forma aislada ahí. El job de
+#   build exige un runner self-hosted con aislamiento/devtools y etiqueta
+#   "zankouria-clean-chroot", y no publica artifacts ni releases.
+# - Consume exactamente la interfaz local de A: repo Zankouria-Linux/zankouria-linux
+#   (rama feature/zk020-clean-chroot-build fijada por commit SHA) y `make
+#   check-deps deps build-packages` desde dependencies.lock (PKGBUILDs de B).
+# - Condicionado a una referencia de snapshot Arch inmutable de D
+#   (arch_snapshot_id + arch_snapshot_manifest_sha256 + bundle offline). Sin estos
+#   datos falla cerrado en preflight; no hay fallback silencioso a repos rolling.
+# - Variables que A debe consumir del snapshot D (contrato propuesto):
+#   ZANKOURIA_ARCH_SNAPSHOT_ID, ZANKOURIA_ARCH_SNAPSHOT_MANIFEST_SHA256,
+#   ZANKOURIA_ARCH_SNAPSHOT_BUNDLE. Si A usa otros nombres, ajustar solo aquí.
+on:
+  workflow_dispatch:
+    inputs:
+      linux_build_sha:
+        description: "SHA completo 40 hex de Zankouria-Linux/zankouria-linux (rama feature/zk020-clean-chroot-build, A)"
+        required: true
+        type: string
+      arch_snapshot_id:
+        description: "snapshot_id inmutable de D (no vacío; no latest/rolling/current)"
+        required: true
+        type: string
+      arch_snapshot_manifest_sha256:
+        description: "SHA-256 64 hex del manifiesto del snapshot de D (manifest_hash)"
+        required: true
+        type: string
+      arch_snapshot_bundle:
+        description: "Ruta local de solo lectura en el runner al bundle del snapshot inmutable de D"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  contract-preflight:
+    name: "preflight contractual (sin build; falla cerrado si falta snapshot inmutable de D)"
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.validate.outputs.ready }}
+    steps:
+      - name: Validar referencias inmutables (fail-closed)
+        id: validate
+        env:
+          LINUX_BUILD_SHA: ${{ inputs.linux_build_sha }}
+          ARCH_SNAPSHOT_ID: ${{ inputs.arch_snapshot_id }}
+          ARCH_SNAPSHOT_MANIFEST_SHA256: ${{ inputs.arch_snapshot_manifest_sha256 }}
+          ARCH_SNAPSHOT_BUNDLE: ${{ inputs.arch_snapshot_bundle }}
+        run: |
+          set -euo pipefail
+          [[ "$LINUX_BUILD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "STOP: linux_build_sha debe ser un SHA completo de 40 hex (commit fijo de A, no rama móvil)" >&2; exit 1; }
+          [ -n "$ARCH_SNAPSHOT_ID" ] || { echo "STOP: falta arch_snapshot_id inmutable de D; no se usa fallback rolling" >&2; exit 1; }
+          case "$ARCH_SNAPSHOT_ID" in
+            latest|rolling|current) echo "STOP: arch_snapshot_id '$ARCH_SNAPSHOT_ID' no es inmutable; se exige snapshot fechado/ID de D" >&2; exit 1 ;;
+          esac
+          [[ "$ARCH_SNAPSHOT_MANIFEST_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "STOP: arch_snapshot_manifest_sha256 debe ser SHA-256 hex de 64 caracteres" >&2; exit 1; }
+          [ -n "$ARCH_SNAPSHOT_BUNDLE" ] || { echo "STOP: falta arch_snapshot_bundle de D; no hay fallback rolling" >&2; exit 1; }
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "Preflight OK: solo se valida el contrato; este job no construye ni publica."
+
+  clean-chroot-build:
+    name: "clean-chroot-build (self-hosted aislado; requiere A devtools + snapshot D; NO publica)"
+    needs: contract-preflight
+    if: ${{ needs.contract-preflight.outputs.ready == 'true' }}
+    runs-on: [self-hosted, linux, x86_64, zankouria-clean-chroot]
+    permissions:
+      contents: read
+    timeout-minutes: 180
+    steps:
+      - name: Checkout del builder Linux de A por SHA fijo (sin credenciales persistidas)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: Zankouria-Linux/zankouria-linux
+          ref: ${{ inputs.linux_build_sha }}
+          path: linux
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verificar contrato A/D y bloquear fallback rolling (fail-closed)
+        env:
+          LINUX_BUILD_SHA: ${{ inputs.linux_build_sha }}
+          ZANKOURIA_ARCH_SNAPSHOT_ID: ${{ inputs.arch_snapshot_id }}
+          ZANKOURIA_ARCH_SNAPSHOT_MANIFEST_SHA256: ${{ inputs.arch_snapshot_manifest_sha256 }}
+          ZANKOURIA_ARCH_SNAPSHOT_BUNDLE: ${{ inputs.arch_snapshot_bundle }}
+        run: |
+          set -euo pipefail
+          [ "$(git -C "$GITHUB_WORKSPACE/linux" rev-parse HEAD)" = "$LINUX_BUILD_SHA" ] || { echo "STOP: checkout Linux no coincide con linux_build_sha" >&2; exit 1; }
+          [ -n "${ZANKOURIA_ARCH_SNAPSHOT_ID:-}" ] || { echo "STOP: falta snapshot_id inmutable de D; no se continúa con repos rolling" >&2; exit 1; }
+          case "$ZANKOURIA_ARCH_SNAPSHOT_ID" in latest|rolling|current) echo "STOP: snapshot_id no inmutable" >&2; exit 1 ;; esac
+          [[ "${ZANKOURIA_ARCH_SNAPSHOT_MANIFEST_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || { echo "STOP: manifest_hash inválido" >&2; exit 1; }
+          [ -n "${ZANKOURIA_ARCH_SNAPSHOT_BUNDLE:-}" ] && [ -e "$ZANKOURIA_ARCH_SNAPSHOT_BUNDLE" ] || { echo "STOP: no existe el bundle offline del snapshot D; sin fallback rolling" >&2; exit 1; }
+          # Guard temporal hasta que A integre devtools: no ejecutar el build host makepkg antiguo etiquetado como chroot.
+          if ! grep -REq '(makechrootpkg|mkarchroot|arch-nspawn)' "$GITHUB_WORKSPACE/linux/scripts"; then
+            echo "STOP: A aún no expone build en chroot limpio con devtools en scripts/; se rechaza ejecutar makepkg en host del runner." >&2
+            exit 1
+          fi
+          echo "Contrato A/D verificado; build delegado a make build-packages (A)."
+      - name: Preparar dependencias fijadas por A (dependencies.lock)
+        env:
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_SYSTEM: /dev/null
+          GIT_CONFIG_NOSYSTEM: "1"
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_ASKPASS: /bin/false
+        run: |
+          make -C "$GITHUB_WORKSPACE/linux" check-deps deps
+      - name: Construir con interfaz local de A (chroot limpio; sin publicar)
+        env:
+          ZANKOURIA_ARCH_SNAPSHOT_ID: ${{ inputs.arch_snapshot_id }}
+          ZANKOURIA_ARCH_SNAPSHOT_MANIFEST_SHA256: ${{ inputs.arch_snapshot_manifest_sha256 }}
+          ZANKOURIA_ARCH_SNAPSHOT_BUNDLE: ${{ inputs.arch_snapshot_bundle }}
+        run: |
+          make -C "$GITHUB_WORKSPACE/linux" build-packages
