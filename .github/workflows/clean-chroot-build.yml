@@ -1,6 +1,6 @@
 name: packages-clean-chroot-build-contract
 
-# Frente C (ZK-020): interfaz contractual para el build limpio real.
+# Frente C (ZK-020/ZK-032): interfaz contractual para el build limpio real.
 # - Solo workflow_dispatch (rama confiable): nunca se dispara por pull_request ni
 #   por eventos privilegiados de PR, para no ejecutar código de forks en un runner
 #   self-hosted con privilegios.
@@ -11,12 +11,24 @@ name: packages-clean-chroot-build-contract
 # - Consume exactamente la interfaz local de A: repo Zankouria-Linux/zankouria-linux
 #   (rama feature/zk020-clean-chroot-build fijada por commit SHA) y `make
 #   check-deps deps build-packages` desde dependencies.lock (PKGBUILDs de B).
-# - Condicionado a una referencia de snapshot Arch inmutable de D
-#   (arch_snapshot_id + arch_snapshot_manifest_sha256 + bundle offline). Sin estos
-#   datos falla cerrado en preflight; no hay fallback silencioso a repos rolling.
-# - Variables que A debe consumir del snapshot D (contrato propuesto):
-#   ZANKOURIA_ARCH_SNAPSHOT_ID, ZANKOURIA_ARCH_SNAPSHOT_MANIFEST_SHA256,
-#   ZANKOURIA_ARCH_SNAPSHOT_BUNDLE. Si A usa otros nombres, ajustar solo aquí.
+# - ALCANCE DE FUENTES: este workflow_dispatch construye los commits de
+#   zankouria-packages/zankouria-branding fijados por dependencies.lock del
+#   checkout Linux (A), NO necesariamente el commit/HEAD de la rama actual de este
+#   repositorio. No debe presentarse como validación del commit de la rama de
+#   packages/branding hasta que A/D soporten un override revisado de fuentes.
+#   Los jobs hosted de ci.yml siguen siendo validación no-release del checkout.
+# - Entradas contractuales D/A: linux_build_sha, arch_snapshot_id,
+#   arch_snapshot_dir, arch_snapshot_lock (dir/lock son rutas locales en el runner
+#   self-hosted; el preflight hosted NO lee archivos locales).
+# - Lock D esperado (`arch-snapshot.lock` JSON): arch_snapshot_id,
+#   manifest_sha256, checksums_sha256, trust_domain; sin root_fingerprint ni
+#   marcadores PENDIENTE/@...@. El snapshot/bundle debe incluir el pacman.conf
+#   renderizado que A consume desde arch_snapshot_dir.
+# - Condicionado a una referencia de snapshot Arch inmutable de D; sin ella falla
+#   cerrado en preflight y no hay fallback silencioso a repos rolling.
+# - Variables exportadas a A (nombres canónicos):
+#   ZANKOURIA_ARCH_SNAPSHOT_ID, ZANKOURIA_ARCH_SNAPSHOT_DIR,
+#   ZANKOURIA_ARCH_SNAPSHOT_LOCK, ZANKOURIA_TRUST_DOMAIN=zankouria-production.
 on:
   workflow_dispatch:
     inputs:
@@ -25,15 +37,15 @@ on:
         required: true
         type: string
       arch_snapshot_id:
-        description: "snapshot_id inmutable de D (no vacío; no latest/rolling/current)"
+        description: "ID inmutable D: arch-x86_64-YYYY-MM-DD-<64 hex minúsculas> (rechaza latest/rolling/current/fechas sueltas)"
         required: true
         type: string
-      arch_snapshot_manifest_sha256:
-        description: "SHA-256 64 hex del manifiesto del snapshot de D (manifest_hash)"
+      arch_snapshot_dir:
+        description: "Ruta local en el runner self-hosted al snapshot/bundle inmutable de D (arch_snapshot_dir)"
         required: true
         type: string
-      arch_snapshot_bundle:
-        description: "Ruta local de solo lectura en el runner al bundle del snapshot inmutable de D"
+      arch_snapshot_lock:
+        description: "Ruta local en el runner self-hosted al arch-snapshot.lock JSON de D"
         required: true
         type: string
 
@@ -48,24 +60,22 @@ jobs:
     outputs:
       ready: ${{ steps.validate.outputs.ready }}
     steps:
-      - name: Validar referencias inmutables (fail-closed)
+      - name: Validar referencias inmutables (fail-closed; sin leer archivos locales)
         id: validate
         env:
           LINUX_BUILD_SHA: ${{ inputs.linux_build_sha }}
           ARCH_SNAPSHOT_ID: ${{ inputs.arch_snapshot_id }}
-          ARCH_SNAPSHOT_MANIFEST_SHA256: ${{ inputs.arch_snapshot_manifest_sha256 }}
-          ARCH_SNAPSHOT_BUNDLE: ${{ inputs.arch_snapshot_bundle }}
+          ARCH_SNAPSHOT_DIR: ${{ inputs.arch_snapshot_dir }}
+          ARCH_SNAPSHOT_LOCK: ${{ inputs.arch_snapshot_lock }}
         run: |
           set -euo pipefail
           [[ "$LINUX_BUILD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "STOP: linux_build_sha debe ser un SHA completo de 40 hex (commit fijo de A, no rama móvil)" >&2; exit 1; }
           [ -n "$ARCH_SNAPSHOT_ID" ] || { echo "STOP: falta arch_snapshot_id inmutable de D; no se usa fallback rolling" >&2; exit 1; }
-          case "$ARCH_SNAPSHOT_ID" in
-            latest|rolling|current) echo "STOP: arch_snapshot_id '$ARCH_SNAPSHOT_ID' no es inmutable; se exige snapshot fechado/ID de D" >&2; exit 1 ;;
-          esac
-          [[ "$ARCH_SNAPSHOT_MANIFEST_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "STOP: arch_snapshot_manifest_sha256 debe ser SHA-256 hex de 64 caracteres" >&2; exit 1; }
-          [ -n "$ARCH_SNAPSHOT_BUNDLE" ] || { echo "STOP: falta arch_snapshot_bundle de D; no hay fallback rolling" >&2; exit 1; }
+          [[ "$ARCH_SNAPSHOT_ID" =~ ^arch-x86_64-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{64}$ ]] || { echo "STOP: arch_snapshot_id inválido; se exige arch-x86_64-YYYY-MM-DD-<64 hex> (no latest/rolling/current/fechas sueltas)" >&2; exit 1; }
+          [ -n "$ARCH_SNAPSHOT_DIR" ] || { echo "STOP: falta arch_snapshot_dir local del snapshot D; no hay fallback rolling" >&2; exit 1; }
+          [ -n "$ARCH_SNAPSHOT_LOCK" ] || { echo "STOP: falta arch_snapshot_lock local de D; no hay fallback rolling" >&2; exit 1; }
           echo "ready=true" >> "$GITHUB_OUTPUT"
-          echo "Preflight OK: solo se valida el contrato; este job no construye ni publica."
+          echo "Preflight OK: solo se valida el contrato; este job no construye, no lee rutas locales y no publica."
 
   clean-chroot-build:
     name: "clean-chroot-build (self-hosted aislado; requiere A devtools + snapshot D; NO publica)"
@@ -84,25 +94,110 @@ jobs:
           path: linux
           persist-credentials: false
           fetch-depth: 1
-      - name: Verificar contrato A/D y bloquear fallback rolling (fail-closed)
+      - name: Verificar checkout A y guard devtools (fail-closed)
         env:
           LINUX_BUILD_SHA: ${{ inputs.linux_build_sha }}
-          ZANKOURIA_ARCH_SNAPSHOT_ID: ${{ inputs.arch_snapshot_id }}
-          ZANKOURIA_ARCH_SNAPSHOT_MANIFEST_SHA256: ${{ inputs.arch_snapshot_manifest_sha256 }}
-          ZANKOURIA_ARCH_SNAPSHOT_BUNDLE: ${{ inputs.arch_snapshot_bundle }}
         run: |
           set -euo pipefail
           [ "$(git -C "$GITHUB_WORKSPACE/linux" rev-parse HEAD)" = "$LINUX_BUILD_SHA" ] || { echo "STOP: checkout Linux no coincide con linux_build_sha" >&2; exit 1; }
-          [ -n "${ZANKOURIA_ARCH_SNAPSHOT_ID:-}" ] || { echo "STOP: falta snapshot_id inmutable de D; no se continúa con repos rolling" >&2; exit 1; }
-          case "$ZANKOURIA_ARCH_SNAPSHOT_ID" in latest|rolling|current) echo "STOP: snapshot_id no inmutable" >&2; exit 1 ;; esac
-          [[ "${ZANKOURIA_ARCH_SNAPSHOT_MANIFEST_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || { echo "STOP: manifest_hash inválido" >&2; exit 1; }
-          [ -n "${ZANKOURIA_ARCH_SNAPSHOT_BUNDLE:-}" ] && [ -e "$ZANKOURIA_ARCH_SNAPSHOT_BUNDLE" ] || { echo "STOP: no existe el bundle offline del snapshot D; sin fallback rolling" >&2; exit 1; }
           # Guard temporal hasta que A integre devtools: no ejecutar el build host makepkg antiguo etiquetado como chroot.
           if ! grep -REq '(makechrootpkg|mkarchroot|arch-nspawn)' "$GITHUB_WORKSPACE/linux/scripts"; then
             echo "STOP: A aún no expone build en chroot limpio con devtools en scripts/; se rechaza ejecutar makepkg en host del runner." >&2
             exit 1
           fi
-          echo "Contrato A/D verificado; build delegado a make build-packages (A)."
+          echo "Checkout A y guard devtools verificados."
+      - name: Validar snapshot Arch D y arch-snapshot.lock (Python estándar, fail-closed)
+        env:
+          ZANKOURIA_ARCH_SNAPSHOT_ID: ${{ inputs.arch_snapshot_id }}
+          ZANKOURIA_ARCH_SNAPSHOT_DIR: ${{ inputs.arch_snapshot_dir }}
+          ZANKOURIA_ARCH_SNAPSHOT_LOCK: ${{ inputs.arch_snapshot_lock }}
+          ZANKOURIA_TRUST_DOMAIN: zankouria-production
+        run: |
+          set -euo pipefail
+          python3 - "$ZANKOURIA_ARCH_SNAPSHOT_ID" "$ZANKOURIA_ARCH_SNAPSHOT_DIR" "$ZANKOURIA_ARCH_SNAPSHOT_LOCK" "$ZANKOURIA_TRUST_DOMAIN" <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          snapshot_id, snapshot_dir, lock_path, expected_domain = sys.argv[1:5]
+          id_re = re.compile(r"^arch-x86_64-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{64}$")
+          hex64_re = re.compile(r"^[0-9a-f]{64}$")
+
+          def fail(msg):
+              print(f"STOP: {msg}", file=sys.stderr)
+              raise SystemExit(1)
+
+          def contains_key(obj, target):
+              if isinstance(obj, dict):
+                  return target in obj or any(contains_key(v, target) for v in obj.values())
+              if isinstance(obj, list):
+                  return any(contains_key(v, target) for v in obj)
+              return False
+
+          if not id_re.fullmatch(snapshot_id):
+              fail("arch_snapshot_id inválido; se exige arch-x86_64-YYYY-MM-DD-<64 hex>")
+
+          if not snapshot_dir or not os.path.isdir(snapshot_dir):
+              fail(f"arch_snapshot_dir no existe o no es directorio: {snapshot_dir!r}")
+
+          if not lock_path or not os.path.isfile(lock_path):
+              fail(f"arch_snapshot_lock no existe o no es archivo: {lock_path!r}")
+
+          try:
+              with open(lock_path, "r", encoding="utf-8") as fh:
+                  raw = fh.read()
+          except (OSError, UnicodeDecodeError) as exc:
+              fail(f"no se pudo leer arch_snapshot_lock como UTF-8: {exc}")
+
+          if "PENDIENTE" in raw.upper():
+              fail("arch_snapshot_lock contiene marcador PENDIENTE sin resolver")
+          if re.search(r"@[^@\s]+@", raw):
+              fail("arch_snapshot_lock contiene marcador @...@ sin renderizar")
+
+          def no_duplicates(pairs):
+              result = {}
+              for key, value in pairs:
+                  if key in result:
+                      raise ValueError(f"clave duplicada: {key}")
+                  result[key] = value
+              return result
+
+          try:
+              lock = json.loads(raw, object_pairs_hook=no_duplicates)
+          except (ValueError, json.JSONDecodeError) as exc:
+              fail(f"arch_snapshot_lock no es JSON válido: {exc}")
+
+          if not isinstance(lock, dict):
+              fail("arch_snapshot_lock debe ser un objeto JSON")
+
+          if contains_key(lock, "root_fingerprint"):
+              fail("arch_snapshot_lock contiene root_fingerprint, prohibido por el contrato A/C")
+
+          if lock.get("arch_snapshot_id") != snapshot_id:
+              fail("arch_snapshot_id del lock no coincide con el input arch_snapshot_id")
+
+          def digest_field(field):
+              value = lock.get(field)
+              if isinstance(value, dict):
+                  if value.get("algorithm") != "sha256":
+                      fail(f"{field}.algorithm debe ser sha256")
+                  value = value.get("value")
+              if not isinstance(value, str) or not hex64_re.fullmatch(value):
+                  fail(f"{field} debe ser SHA-256 hexadecimal minúscula de 64 caracteres")
+              return value
+
+          digest_field("manifest_sha256")
+          digest_field("checksums_sha256")
+
+          trust_domain = lock.get("trust_domain")
+          if not isinstance(trust_domain, str) or not trust_domain.strip():
+              fail("trust_domain del lock está vacío o no es cadena")
+          if trust_domain != expected_domain:
+              fail(f"trust_domain del lock ({trust_domain!r}) no coincide con ZANKOURIA_TRUST_DOMAIN={expected_domain}")
+
+          print("Snapshot D y lock verificados: id, dir, hashes SHA-256, trust_domain; sin root_fingerprint ni placeholders.")
+          PY
       - name: Preparar dependencias fijadas por A (dependencies.lock)
         env:
           GIT_CONFIG_GLOBAL: /dev/null
@@ -115,7 +210,9 @@ jobs:
       - name: Construir con interfaz local de A (chroot limpio; sin publicar)
         env:
           ZANKOURIA_ARCH_SNAPSHOT_ID: ${{ inputs.arch_snapshot_id }}
-          ZANKOURIA_ARCH_SNAPSHOT_MANIFEST_SHA256: ${{ inputs.arch_snapshot_manifest_sha256 }}
-          ZANKOURIA_ARCH_SNAPSHOT_BUNDLE: ${{ inputs.arch_snapshot_bundle }}
+          ZANKOURIA_ARCH_SNAPSHOT_DIR: ${{ inputs.arch_snapshot_dir }}
+          ZANKOURIA_ARCH_SNAPSHOT_LOCK: ${{ inputs.arch_snapshot_lock }}
+          ZANKOURIA_TRUST_DOMAIN: zankouria-production
         run: |
+          unset ZANKOURIA_ALLOW_ROLLING_EXPERIMENTAL ZANKOURIA_PACMAN_CONF PACMAN_CONF
           make -C "$GITHUB_WORKSPACE/linux" build-packages
