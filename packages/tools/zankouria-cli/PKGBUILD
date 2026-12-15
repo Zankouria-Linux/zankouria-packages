@@ -10,17 +10,19 @@ license=('GPL-3.0-or-later')
 depends=('python')
 provides=('zankouria')
 optdepends=('pciutils: detección alternativa de GPU')
-source=('zankouria' 'NOTICE')
-sha256sums=('bcffc786ad24705823ce4509ed82efacfc1892816cd4eeb4212be048fc3a58f2' 'ce3dd2fc1d86a85585f696c332d4bacec65f36b11ee4a39ccaeeac5a337e4851')
+source=('zankouria-cli-0.1.0.tar.gz')
+sha256sums=('bca65255168b2775d7318bd9dcd1324bb1b5d2c515d4e19a99beecf6d2ab7dbf')
 
 package() {
-    install -Dm755 "$startdir/zankouria" "$pkgdir/usr/bin/zankouria"
-    install -d "$pkgdir/usr/lib/zankouria"
-    cp -r "$startdir/zankourialib" "$pkgdir/usr/lib/zankouria/"
-    find "$pkgdir" -name __pycache__ -type d -exec rm -rf {} +
-    install -Dm644 "$startdir/NOTICE" "$pkgdir/usr/share/licenses/zankouria-cli/NOTICE"
-    install -Dm644 "$startdir/completions/zankouria.bash" \
+    local src="$srcdir/zankouria-cli-0.1.0"
+    install -Dm755 "$src/zankouria" "$pkgdir/usr/bin/zankouria"
+    install -d "$pkgdir/usr/lib/zankouria/zankourialib"
+    for f in "$src/zankourialib"/*.py; do
+        install -Dm644 "$f" "$pkgdir/usr/lib/zankouria/zankourialib/$(basename "$f")"
+    done
+    install -Dm644 "$src/NOTICE" "$pkgdir/usr/share/licenses/zankouria-cli/NOTICE"
+    install -Dm644 "$src/completions/zankouria.bash" \
         "$pkgdir/usr/share/bash-completion/completions/zankouria"
-    install -Dm644 "$startdir/completions/_zankouria" \
+    install -Dm644 "$src/completions/_zankouria" \
         "$pkgdir/usr/share/zsh/site-functions/_zankouria"
 }

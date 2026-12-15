@@ -16,7 +16,7 @@ sha256sums=('9d5cd73919c0f664d0de318f7b5c3db484a40f96d8850486e7e66ec412e787dd' '
 
 package() {
     install -Dm644 "$srcdir/os-release" "$pkgdir/usr/share/zankouria/os-release"
-    install -Dm644 "$startdir/NOTICE" "$pkgdir/usr/share/licenses/zankouria-base/NOTICE"
+    install -Dm644 "$srcdir/NOTICE" "$pkgdir/usr/share/licenses/zankouria-base/NOTICE"
 
     install -d "$pkgdir/etc/zankouria"
     printf '0.1.0\n' > "$pkgdir/etc/zankouria/version"

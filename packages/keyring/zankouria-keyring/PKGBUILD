@@ -2,6 +2,11 @@
 # Maintainer: Zankouria Linux contributors <build@zankouria.invalid>
 # ADVERTENCIA: paquete solo para DESARROLLO. La clave incluida no es un ancla de
 # confianza de producción.
+# El material dev (zankouria-dev.gpg) se genera fuera de Git con
+# repositories/scripts/make-dev-key.sh. Por eso no se puede fijar un sha256
+# real todavía; sha256sums='SKIP' documenta esa limitación y NO es integridad.
+# ZK-030 debe reemplazar esta entrada por la clave pública de producción
+# versionada en el repositorio y un sha256sums verificado (sin SKIP).
 pkgname=zankouria-keyring
 pkgver=0.1.0
 pkgrel=1

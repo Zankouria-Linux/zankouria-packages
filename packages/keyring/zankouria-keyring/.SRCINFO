@@ -1,0 +1,12 @@
+pkgbase = zankouria-keyring
+	pkgdesc = Zankouria Linux development keyring (not for production)
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://zankouria.example
+	arch = any
+	license = GPL-3.0-or-later
+	depends = archlinux-keyring
+	source = zankouria-dev.gpg
+	sha256sums = SKIP
+
+pkgname = zankouria-keyring

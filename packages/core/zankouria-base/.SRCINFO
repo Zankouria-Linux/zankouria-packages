@@ -1,0 +1,17 @@
+pkgbase = zankouria-base
+	pkgdesc = Zankouria Linux identity and defaults
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://zankouria.example
+	install = zankouria.install
+	arch = any
+	license = GPL-3.0-or-later
+	optdepends = zankouria-cli: herramientas de diagnóstico
+	source = os-release
+	source = zankouria.install
+	source = NOTICE
+	sha256sums = 9d5cd73919c0f664d0de318f7b5c3db484a40f96d8850486e7e66ec412e787dd
+	sha256sums = 8c1bf9bf76695716f01d775377460cf5ae49a2061b0a38c2f4c0c8458c1cc1ac
+	sha256sums = cc4bdfb33dc79f3a1193d24e51090866f942d182084378f49730edc1a5da7768
+
+pkgname = zankouria-base
