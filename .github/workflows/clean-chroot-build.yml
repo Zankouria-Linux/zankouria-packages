@@ -12,8 +12,9 @@ name: packages-clean-chroot-build-contract
 #   gate con "clean-chroot build DESHABILITADO".
 # - Solo existe workflow_dispatch (sin pull_request/push/pull_request_target) y solo
 #   admite refs/heads/main.
-# - Ejecuta unicamente validacion sintactica de inputs y allowlist en runner hosted.
-#   NO valida el lock/snapshot local, NO afirma verificacion criptografica y NO
+# - Ejecuta validacion sintactica de inputs/allowlist y politica de pacman.conf
+#   sobre fixture representativo versionado en runner hosted (preflight). NO lee
+#   ni valida el lock/snapshot local, NO afirma verificacion criptografica y NO
 #   presenta el resultado como build limpio validado ni como snapshot/lock verificados.
 #   release_ready=false (bloqueadores ZK-030/ZK-007/ZK-032).
 # - Capas del contrato (en .github/workflows/scripts/clean_chroot_contract.py):
@@ -106,7 +107,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - name: Validar sintaxis de inputs/allowlist y dominio (NO valida snapshot, lock ni firmas, ni reporte experimental; no release)
+      - name: Validar sintaxis de inputs/allowlist/dominio y politica pacman.conf de fixture representativo (NO valida snapshot, lock ni firmas, ni reporte experimental; no release)
         env:
           LINUX_BUILD_SHA: ${{ inputs.linux_build_sha }}
           APPROVED_LINUX_SHAS: ${{ vars.ZANKOURIA_APPROVED_LINUX_BUILD_SHAS }}

@@ -308,6 +308,12 @@ PACMAN_HOST_PREFIXES = ("/home/", "/mnt/", "/media/", "/root/", "/Users/")
 PACMAN_READONLY_PREFIXES = ("/arch-snapshot", "/sources", "/out", "/keys")
 PACMAN_NOEXTRACT_ALLOWED = {"etc/pacman.conf", "etc/pacman.d/mirrorlist"}
 
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PACMAN_FIXTURE_DIR = REPO_ROOT / "tests/ci/fixtures/pacman"
+DEFAULT_PACMAN_CONF = PACMAN_FIXTURE_DIR / "zankouria.conf"
+DEFAULT_PACMAN_SNAPSHOT = PACMAN_FIXTURE_DIR / "snapshot"
+DEFAULT_PACMAN_CHECKSUMS = DEFAULT_PACMAN_SNAPSHOT / "checksums.sha256"
+
 
 def pacman_has_placeholder(value):
     return bool(PACMAN_PLACEHOLDER_RE.search(value))
@@ -508,6 +514,56 @@ def validate_pacman_conf(path, snapshot_dir, checksum_entries=None):
     validate_pacman_repos(sections, snapshot_dir, checksum_entries)
 
 
+def parse_checksum_entries(checksums):
+    listed = {}
+    try:
+        lines = checksums.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as exc:
+        stop("CHECKSUMS_READ", f"no se pudo leer checksums.sha256: {exc}")
+    for line in lines:
+        if not line:
+            continue
+        match = re.fullmatch(r"([0-9a-f]{64})  (.+)", line)
+        if not match:
+            stop("CHECKSUMS_FORMAT", f"linea invalida en checksums.sha256: {line[:120]}")
+        digest, rel = match.groups()
+        if rel.startswith("/") or ".." in rel.split("/") or "\x00" in rel:
+            stop("CHECKSUMS_PATH", f"ruta insegura en checksums.sha256: {rel}")
+        if rel in listed:
+            stop("CHECKSUMS_DUPLICATE", f"ruta duplicada en checksums.sha256: {rel}")
+        listed[rel] = digest
+    return listed
+
+
+def require_pacman_validation(pacman_conf, snapshot_dir, checksum_entries=None):
+    validator = globals().get("validate_pacman_conf")
+    if not callable(validator):
+        stop("PACMAN_VALIDATOR_UNAVAILABLE", "validador validate_pacman_conf ausente; fail-closed")
+    try:
+        validator(pacman_conf, snapshot_dir, checksum_entries)
+    except Stop:
+        raise
+    except Exception as exc:
+        stop("PACMAN_VALIDATOR_ERROR", f"excepcion en validate_pacman_conf: {exc}")
+
+
+def validate_pacman_precondition(pacman_conf, snapshot_dir, checksums=None):
+    snap = Path(snapshot_dir)
+    if os.path.islink(snapshot_dir) or not snap.is_dir():
+        stop("SNAPSHOT_MISSING", "snapshot_dir del fixture no existe o no es directorio regular")
+    entries = None
+    if checksums:
+        entries = parse_checksum_entries(Path(checksums))
+        for rel, expected in sorted(entries.items()):
+            target = snap / rel
+            if os.path.islink(target) or not target.is_file():
+                stop("SNAPSHOT_INCOMPLETE", f"snapshot incompleto: falta {rel} regular")
+            if sha256_file(target) != expected:
+                stop("CHECKSUM_MISMATCH", f"checksum SHA-256 no coincide: {rel}")
+    require_pacman_validation(Path(pacman_conf), snap, entries)
+    return entries
+
+
 def validate_snapshot_hashes(snapshot_dir, lock_info):
     snap = Path(snapshot_dir)
     if os.path.islink(snapshot_dir):
@@ -536,23 +592,7 @@ def validate_snapshot_hashes(snapshot_dir, lock_info):
     if manifest_obj.get("arch_snapshot_id") != lock_info["arch_snapshot_id"]:
         stop("SNAPSHOT_ID_MISMATCH", "arch_snapshot_id de ARCH-SNAPSHOT.json no coincide con el lock")
 
-    listed = {}
-    try:
-        lines = checksums.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError) as exc:
-        stop("CHECKSUMS_READ", f"no se pudo leer checksums.sha256: {exc}")
-    for line in lines:
-        if not line:
-            continue
-        match = re.fullmatch(r"([0-9a-f]{64})  (.+)", line)
-        if not match:
-            stop("CHECKSUMS_FORMAT", f"linea invalida en checksums.sha256: {line[:120]}")
-        digest, rel = match.groups()
-        if rel.startswith("/") or ".." in rel.split("/") or "\x00" in rel:
-            stop("CHECKSUMS_PATH", f"ruta insegura en checksums.sha256: {rel}")
-        if rel in listed:
-            stop("CHECKSUMS_DUPLICATE", f"ruta duplicada en checksums.sha256: {rel}")
-        listed[rel] = digest
+    listed = parse_checksum_entries(checksums)
     if "ARCH-SNAPSHOT.json" not in listed:
         stop("CHECKSUMS_INCOMPLETE", "checksums.sha256 debe incluir ARCH-SNAPSHOT.json")
     actual = set()
@@ -577,7 +617,7 @@ def validate_snapshot_hashes(snapshot_dir, lock_info):
             stop("SNAPSHOT_SYMLINK", f"archivo listado no es regular: {rel}")
         if sha256_file(target) != expected:
             stop("CHECKSUM_MISMATCH", f"checksum SHA-256 no coincide: {rel}")
-    validate_pacman_conf(pacman_conf, snap, listed)
+    require_pacman_validation(pacman_conf, snap, listed)
     return {
         "files": len(listed),
         "manifest_sha256": lock_info["manifest_sha256"],
@@ -860,13 +900,41 @@ def cmd_preflight(args):
         stop("LOCK_NAME", "arch_snapshot_lock debe apuntar a arch-snapshot.lock")
     validate_domain_config(args.trust_domain, args.allowed_trust_domains)
     print("layer.input_syntax=pass")
+    try:
+        validate_pacman_precondition(
+            args.pacman_conf,
+            args.pacman_snapshot_dir,
+            args.pacman_checksums,
+        )
+    except Stop:
+        print("layer.pacman_conf=FAIL")
+        raise
+    print("layer.pacman_conf=pass")
+    print("pacman_conf.scope=versioned-fixture-only (NO valida pacman.conf del snapshot real)")
     print("layer.lock_syntax=not-run (hosted no lee arch-snapshot.lock local)")
     print("layer.snapshot_hashes=not-run")
     print("layer.provenance_signatures=not-verified")
     print("layer.trust_domain_authorization=not-checked")
     print("status=inputs-syntax-ok-unverified")
     print("release_ready=false")
-    print("NOTA: solo sintaxis de inputs y allowlist; NO se verifico snapshot/lock ni firmas/procedencia; no afirmar snapshot o lock verificados; build NO autorizado y release_ready=false.")
+    print("NOTA: solo sintaxis de inputs/allowlist y politica de pacman.conf sobre fixture representativo versionado; NO se verifico snapshot/lock ni firmas/procedencia; no afirmar snapshot o lock verificados; build NO autorizado y release_ready=false.")
+
+
+def cmd_validate_pacman_conf(args):
+    try:
+        validate_pacman_precondition(
+            args.pacman_conf,
+            args.snapshot_dir,
+            args.checksums,
+        )
+    except Stop:
+        print("layer.pacman_conf=FAIL")
+        raise
+    print("layer.pacman_conf=pass")
+    print("pacman_conf.scope=hosted-policy-fixture-only")
+    print("status=pacman-conf-policy-ok-unverified")
+    print("release_ready=false")
+    print("NOTA: valida politica de pacman.conf sobre fixture representativo; NO verifica snapshot real, lock, firmas ni procedencia; NO es build ni release; release_ready=false.")
 
 
 def cmd_gate(args):
@@ -1050,7 +1118,16 @@ def build_parser():
     preflight.add_argument("--allowed-snapshot-root", required=True)
     preflight.add_argument("--trust-domain", required=True)
     preflight.add_argument("--allowed-trust-domains", default="")
+    preflight.add_argument("--pacman-conf", default=str(DEFAULT_PACMAN_CONF))
+    preflight.add_argument("--pacman-snapshot-dir", default=str(DEFAULT_PACMAN_SNAPSHOT))
+    preflight.add_argument("--pacman-checksums", default=str(DEFAULT_PACMAN_CHECKSUMS))
     preflight.set_defaults(func=cmd_preflight)
+
+    pacman = sub.add_parser("validate-pacman-conf")
+    pacman.add_argument("--pacman-conf", required=True)
+    pacman.add_argument("--snapshot-dir", required=True)
+    pacman.add_argument("--checksums")
+    pacman.set_defaults(func=cmd_validate_pacman_conf)
 
     gate = sub.add_parser("gate")
     gate.add_argument("--build-enabled", required=True)

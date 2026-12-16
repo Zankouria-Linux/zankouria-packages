@@ -19,10 +19,12 @@ repositorio de build (`zankouria-linux`) y no se versionan aquí.
 make test
 make test-coverage
 make validate
+make validate-pacman
 ```
 
 `make validate` comprueba la sintaxis de los PKGBUILDs con
-`makepkg --printsrcinfo`; no construye paquetes.
+`makepkg --printsrcinfo` y ejecuta `make validate-pacman` sobre los fixtures
+representativos de `tests/ci/fixtures/pacman/`; no construye paquetes.
 
 ## Build reproducible
 
@@ -33,12 +35,19 @@ El build completo se orquesta desde `zankouria-linux` con
 
 `.github/workflows/clean-chroot-build.yml` sigue siendo un stub hosted
 deshabilitado: solo `workflow_dispatch`, sin runner self-hosted, secretos,
-Docker, privilegios ni build; el job solo ejecuta `preflight` y falla siempre
-en `gate`. No invoca `validate-snapshot`, por lo que hoy no valida ningun
-snapshot local y clean-chroot no es operativo.
+Docker, privilegios ni build; el job ejecuta `preflight` (que valida la
+politica de `pacman.conf` sobre el fixture representativo versionado) y falla
+siempre en `gate`. No invoca `validate-snapshot`, no lee el snapshot local y
+clean-chroot no es operativo; `release_ready=false`.
 
-`.github/workflows/scripts/clean_chroot_contract.py` valida `pacman.conf` de
-forma estricta dentro de `validate-snapshot --stage hashes` (offline/tests):
+`.github/workflows/scripts/clean_chroot_contract.py` expone
+`validate-pacman-conf` y lo usa tambien en `preflight`; la validacion hosted
+no-release (`ci.yml` -> `make validate` -> `validate-pacman`) ejecuta el
+validador real sobre `tests/ci/fixtures/pacman/upstream.conf` y
+`zankouria.conf` con DBs sinteticas fijadas en `checksums.sha256`. Un
+`pacman.conf` invalido, un validador ausente o una excepcion fallan cerrado.
+Ademas valida `pacman.conf` de forma estricta dentro de
+`validate-snapshot --stage hashes` (offline/tests):
 `[options]` cerrada (`Architecture=x86_64`, `SigLevel`, `LocalFileSigLevel` y
 `RemoteFileSigLevel=Required`, `GPGDir`/`DBPath`/`CacheDir`/`LogFile`/`HookDir`
 absolutos, normalizados y aislados, sin `Include`/`RootDir`/`XferCommand`/
