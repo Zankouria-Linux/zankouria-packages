@@ -8,8 +8,12 @@ name: packages-ci-validacion-hosted-no-release
 #   y no se simula el chroot.
 # - La imagen está fijada por digest real (verificado 2026-12-15), pero es rolling:
 #   pacman -Syu resuelve paquetes Arch móviles en cada ejecución, por lo que el
-#   resultado no es reproducible. El build limpio real está en clean-chroot-build.yml
-#   y exige un snapshot Arch inmutable de D.
+#   resultado no es reproducible.
+# - El contrato de build limpio se retiró de esta PR por hallazgos de auditoría
+#   (validación sintética de snapshot y job self-hosted privilegiado sin controles).
+#   Se reintroducirá cuando existan verify-arch-snapshot (ZK-032), claves/firmas de
+#   producción (ZK-030), snapshot Arch real y un runner aprobado; este workflow
+#   solo valida PKGBUILDs/tests como no-release.
 # - Sin secretos ni claves de firma; sin eventos privilegiados de PR; sin publicar releases,
 #   repositorios binarios ni artifacts. Cualquier artifact CI futuro debe llamarse
 #   "*-ci-unsigned-non-release", declarar retention-days y no publicarse.
