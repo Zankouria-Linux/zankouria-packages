@@ -102,6 +102,9 @@ if mode == "fail_rc":
     sys.exit(2)
 if mode == "no_report":
     sys.exit(0)
+if mode == "mutate_lock":
+    lock_path = pathlib.Path(args.lock)
+    lock_path.write_bytes(lock_path.read_bytes() + b"\\n")
 
 now = datetime.datetime.now(datetime.timezone.utc)
 
@@ -360,6 +363,23 @@ class ContractTest(unittest.TestCase):
             fixture = build_fixture(self.root, lock_overrides=overrides)
             self.assert_fails_with(self.run_cli(*self.snapshot_args(fixture, "syntax")), code)
 
+    def test_lock_non_object_and_missing_required_fields_rejected(self):
+        fixture = build_fixture(self.root)
+        fixture["snapshot_lock"].write_text("[]", encoding="utf-8")
+        self.assert_fails_with(self.run_cli(*self.snapshot_args(fixture, "syntax")), "LOCK_JSON")
+        for field, code in (
+            ("arch_snapshot_id", "LOCK_ID_MISMATCH"),
+            ("manifest_sha256", "LOCK_HASH_FORMAT"),
+            ("checksums_sha256", "LOCK_HASH_FORMAT"),
+            ("trust_domain", "LOCK_DOMAIN_INVALID"),
+        ):
+            with self.subTest(field=field):
+                fixture = build_fixture(self.root)
+                lock = json.loads(fixture["snapshot_lock"].read_text(encoding="utf-8"))
+                del lock[field]
+                write_json(fixture["snapshot_lock"], lock)
+                self.assert_fails_with(self.run_cli(*self.snapshot_args(fixture, "syntax")), code)
+
     # --- Capa 2: hashes del snapshot ---
     def test_valid_snapshot_hashes_positive_still_unverified(self):
         fixture = build_fixture(self.root)
@@ -487,6 +507,23 @@ class ContractTest(unittest.TestCase):
         repo_pkgbuild = ROOT / "packages/keyring/zankouria-keyring/PKGBUILD"
         proc = self.run_cli(*self.snapshot_args(fixture, keyring_pkgbuild=repo_pkgbuild, **common))
         self.assert_fails_with(proc, "TRUST_MATERIAL_SKIP")
+
+    def test_trust_anchor_invalid_json_placeholder_and_empty_rejected(self):
+        fixture = build_fixture(self.root)
+        keyring = make_keyring(self.root, skip=False)
+        verifier, verifier_sha = make_verifier(self.root, "pass")
+        for index, raw in enumerate(("{not-json", '{"domain": "PENDIENTE"}', "{}", "[]")):
+            with self.subTest(index=index):
+                anchor = self.root / f"bad-anchor-{index}.json"
+                anchor.write_text(raw, encoding="utf-8")
+                proc = self.run_cli(*self.snapshot_args(
+                    fixture, "authorized",
+                    keyring_pkgbuild=keyring,
+                    trust_anchor=anchor,
+                    verifier=verifier,
+                    verifier_sha256=verifier_sha,
+                ))
+                self.assert_fails_with(proc, "TRUST_ANCHOR_INVALID")
 
     def test_verifier_failures_and_report_requirements(self):
         fixture = build_fixture(self.root)
@@ -765,6 +802,15 @@ class ContractTest(unittest.TestCase):
             (report_set("verification.verifier.sha256", "A" * 64), "VERIFIER_REPORT_VERIFIER"),
         ])
 
+    def test_verifier_mutating_lock_fails_closed(self):
+        base = self.report_negative_args()
+        path, digest = make_verifier(self.root, "mutate_lock")
+        proc = self.run_cli(*base, "--verifier", path, "--verifier-sha256", digest)
+        self.assert_fails_with(proc, "LOCK_CHANGED_DURING_VERIFICATION")
+        output = proc.stdout + proc.stderr
+        self.assertNotIn("status=experimental-verification-passed-not-release", output)
+        self.assertNotIn("verification.performed=true", output)
+
     def test_report_release_ready_must_be_false(self):
         self.assert_report_modes_rejected([
             (report_set("release_ready", True), "VERIFIER_REPORT_RELEASE_READY"),
@@ -944,6 +990,26 @@ class ContractTest(unittest.TestCase):
             proc = self.validate_config(cfg)
             self.assert_fails_with(proc, code)
 
+    def test_runner_config_missing_fields_invalid_types_and_json_rejected(self):
+        cfg = deepcopy(self.secure_config())
+        del cfg["verifier_sha256"]
+        self.assert_fails_with(self.validate_config(cfg), "CONFIG_MISSING")
+        self.assert_fails_with(self.validate_config(["no-es-objeto"]), "CONFIG_FORMAT")
+
+        cfg = deepcopy(self.secure_config())
+        cfg["self_hosted"] = "true"
+        self.assert_fails_with(self.validate_config(cfg), "RUNNER_CONFIG_TYPE")
+
+        cfg = deepcopy(self.secure_config())
+        cfg["self_hosted"] = False
+        cfg["docker_privileged"] = True
+        self.assert_fails_with(self.validate_config(cfg), "RUNNER_CONFIG_INSEGURA")
+
+        bad_json = self.root / "runner-config-bad.json"
+        bad_json.write_text('{"trigger": "workflow_dispatch", "trigger": "push"}', encoding="utf-8")
+        proc = self.run_cli("validate-config", "--config", bad_json)
+        self.assert_fails_with(proc, "CONFIG_FORMAT")
+
 
 class WorkflowStaticTest(unittest.TestCase):
     def load(self, path):
@@ -1019,6 +1085,11 @@ class WorkflowStaticTest(unittest.TestCase):
         self.assertRegex(checkout["uses"], r"^actions/checkout@[0-9a-f]{40}$")
         self.assertEqual(checkout["with"].get("persist-credentials"), False)
         self.assertEqual(checkout["with"].get("fetch-depth"), 1)
+        self.assertNotIn("continue-on-error", job)
+        for step in steps:
+            self.assertNotIn("continue-on-error", step)
+            self.assertNotIn("if", step)
+        self.assertIn("clean_chroot_contract.py gate", steps[-1]["run"])
         run_text = "\n".join(step["run"] for step in steps if "run" in step)
         self.assertIn("clean_chroot_contract.py preflight", run_text)
         self.assertIn("clean_chroot_contract.py gate", run_text)
@@ -1146,6 +1217,7 @@ class WorkflowStaticTest(unittest.TestCase):
         joined = "\n".join(texts)
         self.assertIn("NO valida snapshot, lock ni firmas", joined)
         self.assertIn("no release", joined)
+        self.assertNotIn("contrato experimental v1", joined)
         self.assertNotIn("Snapshot D y lock verificados", joined)
         self.assertNotIn("snapshot autorizado", joined.lower())
         self.assertNotIn("status=authorized", joined)
