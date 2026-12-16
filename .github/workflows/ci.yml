@@ -1,25 +1,53 @@
-name: ci
+name: packages-ci-validacion-hosted-no-release
 
+# Frente C (ZK-020): validación/experimental en runner GitHub-hosted.
+# Límites honestos de ubuntu-latest + contenedor archlinux sin privilegios:
+# - NO es un build limpio ni un build de release; no se presenta como paridad con A.
+# - mkarchroot, systemd-nspawn y makechrootpkg requieren privilegios/namespaces,
+#   mounts y un runner con devtools + snapshot Arch; este contenedor no los tiene
+#   y no se simula el chroot.
+# - La imagen está fijada por digest real (verificado 2026-12-15), pero es rolling:
+#   pacman -Syu resuelve paquetes Arch móviles en cada ejecución, por lo que el
+#   resultado no es reproducible.
+# - El contrato de build limpio se retiró de esta PR por hallazgos de auditoría
+#   (validación sintética de snapshot y job self-hosted privilegiado sin controles).
+#   Se reintroducirá cuando existan verify-arch-snapshot (ZK-032), claves/firmas de
+#   producción (ZK-030), snapshot Arch real y un runner aprobado; este workflow
+#   solo valida PKGBUILDs/tests como no-release.
+# - Sin secretos ni claves de firma; sin eventos privilegiados de PR; sin publicar releases,
+#   repositorios binarios ni artifacts. Cualquier artifact CI futuro debe llamarse
+#   "*-ci-unsigned-non-release", declarar retention-days y no publicarse.
 on:
   push:
   pull_request:
 
+permissions: {}
+
 jobs:
-  test:
+  validate-hosted-nonrelease:
+    name: "validacion-hosted-no-release (ubuntu-latest + contenedor sin privilegios; NO clean chroot/build)"
     runs-on: ubuntu-latest
-    container: archlinux:latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    container:
+      image: archlinux@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
     steps:
-      - uses: actions/checkout@v4
-      - name: Instalar herramientas
+      - name: Checkout sin credenciales persistidas
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Instalar herramientas de validación (repos rolling; no reproducible)
         run: |
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Sy --noconfirm base-devel python git python-coverage
-      - name: Preparar usuario de build
+          pacman -Syu --noconfirm base-devel python git python-coverage
+      - name: Preparar usuario de build no root
         run: |
           useradd -m -s /bin/bash builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
-      - name: Pruebas unitarias y cobertura
+      - name: Pruebas unitarias y cobertura (CI no-release)
         run: su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE' && make test test-coverage"
-      - name: Validar PKGBUILDs
+      - name: Validar PKGBUILDs (CI no-release)
         run: su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE' && make validate"
