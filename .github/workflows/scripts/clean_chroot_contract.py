@@ -6,12 +6,20 @@ Capas explicitas (nunca se afirma una capa no ejecutada):
 2. snapshot_hashes: SHA-256 de manifiesto/checksums/archivos coinciden con el lock;
    no prueba procedencia, autenticidad ni firmas.
 3. provenance_signatures: solo la verifica un verificador externo real
-   verify-arch-snapshot fijado por SHA-256, con rc=0 y reporte
-   verification.performed=true y verification.result=pass. Ausente/fallo -> fail-closed.
-4. trust_domain_authorization: solo tras (1)-(3), dominio permitido y material de
-   confianza real (ancla + keyring sin SKIP). SKIP nunca es verificacion.
+   verify-arch-snapshot fijado por SHA-256, con rc=0 y reporte conforme al contrato
+   experimental v1 cerrado: schema_version=1 entero, result=pass, scope=experimental,
+   trust_domain=upstream-arch, snapshot_id/lock_sha256 reales, generated_at RFC3339 UTC Z
+   fresco, verification.performed=true, los 4 checks true, verifier {name,version,sha256}
+   (sha256 contrastado con el SHA real del ejecutable y el pin externo, nunca confiado
+   solo por el JSON), release_ready=false y blockers exactamente [ZK-030, ZK-007].
+   Cualquier fail/ausencia/keyring/verificador ausente -> fail-closed.
+4. trust_domain_authorization: solo tras (1)-(3), dominio de lock Zankouria permitido
+   (zankouria-test|zankouria-production) y material de confianza real (ancla + keyring
+   sin SKIP). SKIP nunca es verificacion. upstream-arch es el dominio del reporte de
+   verificacion upstream, no un dominio valido de arch-snapshot.lock.
 
-Este script no implementa criptografia ni inventa claves/fingerprints.
+Este script no implementa criptografia ni inventa claves/fingerprints; el modo
+positivo sigue siendo experimental y nunca release (blockers ZK-030/ZK-007).
 """
 
 import argparse
@@ -29,6 +37,39 @@ HEX40_RE = re.compile(r"^[0-9a-f]{40}$")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 SNAPSHOT_ID_RE = re.compile(r"^arch-x86_64-([0-9]{4}-[0-9]{2}-[0-9]{2})-([0-9a-f]{64})$")
 DOMAIN_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+UTC_Z_RE = re.compile(
+    r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?Z$"
+)
+
+LOCK_TRUST_DOMAINS = {"zankouria-test", "zankouria-production"}
+
+REPORT_SCHEMA_VERSION = 1
+REPORT_SCOPE = "experimental"
+REPORT_TRUST_DOMAIN = "upstream-arch"
+REPORT_VERIFIER_NAME = "verify-arch-snapshot"
+REPORT_RELEASE_READY = False
+REPORT_BLOCKERS = ["ZK-030", "ZK-007"]
+REPORT_KEYS = {
+    "schema_version",
+    "result",
+    "scope",
+    "trust_domain",
+    "snapshot_id",
+    "lock_sha256",
+    "generated_at",
+    "verification",
+    "release_ready",
+    "blockers",
+}
+REPORT_VERIFICATION_KEYS = {"performed", "verifier", "checks"}
+REPORT_VERIFIER_KEYS = {"name", "version", "sha256"}
+REPORT_CHECKS_KEYS = {
+    "lock_schema",
+    "file_hashes",
+    "package_signatures",
+    "database_integrity",
+}
+MAX_REPORT_AGE_SECONDS = 300
 
 LOCK_KEYS = {
     "schema_version",
@@ -79,6 +120,9 @@ def stop(code, message):
 
 
 def strict_json(raw, code, label):
+    if raw.startswith("\ufeff"):
+        stop(code, f"{label} no es JSON valido: BOM UTF-8 no permitido")
+
     def no_duplicates(pairs):
         result = {}
         for key, value in pairs:
@@ -87,8 +131,15 @@ def strict_json(raw, code, label):
             result[key] = value
         return result
 
+    def reject_constant(token):
+        raise ValueError(f"constante JSON no permitida: {token}")
+
     try:
-        return json.loads(raw, object_pairs_hook=no_duplicates)
+        return json.loads(
+            raw,
+            object_pairs_hook=no_duplicates,
+            parse_constant=reject_constant,
+        )
     except (ValueError, TypeError) as exc:
         stop(code, f"{label} no es JSON valido: {exc}")
 
@@ -351,6 +402,104 @@ def validate_trust_anchor(anchor_path):
     return {"present": True}
 
 
+def require_exact_keys(value, expected_keys, code, label):
+    if not isinstance(value, dict):
+        stop(code, f"{label} debe ser objeto JSON")
+    missing = sorted(set(expected_keys) - set(value.keys()))
+    if missing:
+        stop(code, f"{label} incompleto: falta {missing[0]}")
+    extra = sorted(set(value.keys()) - set(expected_keys))
+    if extra:
+        stop(code, f"{label} contiene campo no admitido: {extra[0]}")
+
+
+def parse_report_generated_at(value):
+    if not isinstance(value, str):
+        stop("VERIFIER_REPORT_TIMESTAMP", "generated_at debe ser cadena RFC3339 UTC Z")
+    match = UTC_Z_RE.fullmatch(value)
+    if not match:
+        stop("VERIFIER_REPORT_TIMESTAMP", "generated_at debe tener formato RFC3339 UTC con sufijo Z")
+    year, month, day, hour, minute, second, fraction = match.groups()
+    try:
+        return datetime.datetime(
+            int(year), int(month), int(day), int(hour), int(minute), int(second),
+            int((fraction or "0").ljust(6, "0")),
+            tzinfo=datetime.timezone.utc,
+        )
+    except ValueError as exc:
+        stop("VERIFIER_REPORT_TIMESTAMP", f"generated_at no es fecha/hora real: {exc}")
+
+
+def validate_report_generated_at(value, now=None):
+    generated = parse_report_generated_at(value)
+    current = now if now is not None else datetime.datetime.now(datetime.timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=datetime.timezone.utc)
+    age = (current - generated).total_seconds()
+    if age < 0:
+        stop("VERIFIER_REPORT_FUTURE", "generated_at del reporte esta en el futuro; reporte no fresco")
+    if age > MAX_REPORT_AGE_SECONDS:
+        stop("VERIFIER_REPORT_STALE", "generated_at del reporte es demasiado antiguo (>5 min); regenerar reporte con verificador real")
+    return generated
+
+
+def validate_verifier_report(report, expected_snapshot_id, expected_lock_sha256,
+                             actual_verifier_sha256, expected_verifier_pin, now=None):
+    require_exact_keys(report, REPORT_KEYS, "VERIFIER_REPORT_SCHEMA", "reporte del verificador")
+    schema_version = report["schema_version"]
+    if type(schema_version) is not int or schema_version != REPORT_SCHEMA_VERSION:
+        stop("VERIFIER_REPORT_SCHEMA_VERSION", "schema_version del reporte debe ser el entero 1")
+    result = report["result"]
+    if not isinstance(result, str) or result not in {"pass", "fail"}:
+        stop("VERIFIER_REPORT_RESULT_INVALID", "result del reporte debe ser pass o fail")
+    if result != "pass":
+        stop("VERIFIER_REPORT_RESULT_FAIL", "result=fail nunca acredita verificacion positiva")
+    if report["scope"] != REPORT_SCOPE:
+        stop("VERIFIER_REPORT_SCOPE", "scope del reporte debe ser experimental")
+    if report["trust_domain"] != REPORT_TRUST_DOMAIN:
+        stop("VERIFIER_REPORT_DOMAIN", "trust_domain del reporte debe ser upstream-arch")
+    snapshot_id = report["snapshot_id"]
+    if not isinstance(snapshot_id, str) or snapshot_id != expected_snapshot_id:
+        stop("VERIFIER_REPORT_ID", "snapshot_id del reporte no coincide con el snapshot esperado")
+    lock_sha = report["lock_sha256"]
+    if not isinstance(lock_sha, str) or not HEX64_RE.fullmatch(lock_sha) or lock_sha != expected_lock_sha256:
+        stop("VERIFIER_REPORT_LOCK_HASH", "lock_sha256 del reporte debe ser el SHA-256 real del arch-snapshot.lock")
+    validate_report_generated_at(report["generated_at"], now)
+    if report["release_ready"] is not REPORT_RELEASE_READY:
+        stop("VERIFIER_REPORT_RELEASE_READY", "release_ready del reporte debe ser false; este contrato experimental nunca es release")
+    blockers = report["blockers"]
+    if not isinstance(blockers, list) or blockers != REPORT_BLOCKERS:
+        stop("VERIFIER_REPORT_BLOCKERS", "blockers del reporte debe ser exactamente [ZK-030, ZK-007]")
+    verification = report["verification"]
+    require_exact_keys(verification, REPORT_VERIFICATION_KEYS, "VERIFIER_REPORT_SCHEMA", "verification")
+    if verification["performed"] is not True:
+        stop("VERIFIER_REPORT_PERFORMED", "verification.performed debe ser true para result=pass")
+    verifier = verification["verifier"]
+    require_exact_keys(verifier, REPORT_VERIFIER_KEYS, "VERIFIER_REPORT_SCHEMA", "verification.verifier")
+    if verifier["name"] != REPORT_VERIFIER_NAME:
+        stop("VERIFIER_REPORT_VERIFIER", "verification.verifier.name debe ser verify-arch-snapshot")
+    version = verifier["version"]
+    if not isinstance(version, str) or not version.strip() or "\x00" in version:
+        stop("VERIFIER_REPORT_VERIFIER", "verification.verifier.version debe ser cadena no vacia")
+    report_sha = verifier["sha256"]
+    if not isinstance(report_sha, str) or not HEX64_RE.fullmatch(report_sha):
+        stop("VERIFIER_REPORT_VERIFIER", "verification.verifier.sha256 debe ser SHA-256 de 64 hex minusculas")
+    if report_sha != actual_verifier_sha256 or report_sha != expected_verifier_pin:
+        stop("VERIFIER_REPORT_VERIFIER_IDENTITY", "verification.verifier.sha256 no coincide con el SHA-256 real del ejecutable fijado; no se confia en hash autodeclarado")
+    checks = verification["checks"]
+    require_exact_keys(checks, REPORT_CHECKS_KEYS, "VERIFIER_REPORT_SCHEMA", "verification.checks")
+    for name in sorted(REPORT_CHECKS_KEYS):
+        if checks[name] is not True:
+            stop("VERIFIER_REPORT_CHECKS", f"verification.checks.{name} debe ser true para result=pass")
+    return {
+        "name": verifier["name"],
+        "version": version,
+        "sha256": report_sha,
+        "generated_at": report["generated_at"],
+        "checks": checks,
+    }
+
+
 def run_real_verifier(verifier_path, verifier_sha, snapshot_dir, snapshot_id, lock_path, trust_domain):
     if not verifier_path:
         stop("VERIFIER_UNAVAILABLE", "verificador real verify-arch-snapshot ausente; procedencia/firmas upstream NO verificadas")
@@ -359,6 +508,7 @@ def run_real_verifier(verifier_path, verifier_sha, snapshot_dir, snapshot_id, lo
     path = Path(verifier_path)
     if os.path.islink(verifier_path) or not path.is_file() or not os.access(verifier_path, os.X_OK):
         stop("VERIFIER_UNAVAILABLE", "verificador real verify-arch-snapshot no existe o no es ejecutable; procedencia/firmas NO verificadas")
+    # verifier_sha es un pin externo (configuracion/allowlist versionada), nunca el hash del reporte JSON.
     actual_sha = sha256_file(path)
     if actual_sha != verifier_sha:
         stop("VERIFIER_HASH_MISMATCH", "SHA-256 del verificador no coincide con el pin aprobado")
@@ -386,19 +536,16 @@ def run_real_verifier(verifier_path, verifier_sha, snapshot_dir, snapshot_id, lo
         if not report.is_file() or os.path.islink(report):
             stop("VERIFIER_REPORT_INCOMPLETE", "verificador real no genero reporte; verificacion NO acreditada")
         try:
-            report_obj = strict_json(report.read_text(encoding="utf-8"), "VERIFIER_REPORT_INCOMPLETE", "reporte del verificador")
+            report_obj = strict_json(report.read_text(encoding="utf-8"), "VERIFIER_REPORT_JSON", "reporte del verificador")
         except (OSError, UnicodeDecodeError) as exc:
             stop("VERIFIER_REPORT_INCOMPLETE", f"no se pudo leer reporte del verificador: {exc}")
-        if not isinstance(report_obj, dict):
-            stop("VERIFIER_REPORT_INCOMPLETE", "reporte del verificador debe ser objeto JSON")
-        verification = report_obj.get("verification")
-        if not isinstance(verification, dict) or verification.get("performed") is not True or verification.get("result") != "pass":
-            stop("VERIFIER_REPORT_INCOMPLETE", "reporte no acredita verification.performed=true y verification.result=pass")
-        if "trust_domain" in report_obj and report_obj["trust_domain"] != trust_domain:
-            stop("VERIFIER_REPORT_DOMAIN", "trust_domain del reporte del verificador no coincide")
-        if "arch_snapshot_id" in report_obj and report_obj["arch_snapshot_id"] != snapshot_id:
-            stop("VERIFIER_REPORT_ID", "arch_snapshot_id del reporte del verificador no coincide")
-    return {"sha256": actual_sha}
+        return validate_verifier_report(
+            report_obj,
+            snapshot_id,
+            sha256_file(lock_path),
+            actual_sha,
+            verifier_sha,
+        )
 
 
 def parse_domain_list(value):
@@ -417,8 +564,13 @@ def validate_domain_config(trust_domain, allowed_domains_raw):
     allowed = parse_domain_list(allowed_domains_raw)
     if not allowed:
         stop("DOMAIN_LIST_EMPTY", "lista de dominios de confianza permitidos vacia; fail-closed")
+    for item in allowed:
+        if item not in LOCK_TRUST_DOMAINS:
+            stop("DOMAIN_LIST_INVALID", f"dominio permitido no soportado para lock Zankouria: {item!r} (solo zankouria-test|zankouria-production)")
     if trust_domain not in allowed:
         stop("DOMAIN_NOT_ALLOWED", f"trust_domain {trust_domain!r} no esta permitido por la configuracion")
+    if trust_domain not in LOCK_TRUST_DOMAINS:
+        stop("DOMAIN_NOT_SUPPORTED", f"trust_domain {trust_domain!r} no es un dominio valido de arch-snapshot.lock; upstream-arch solo pertenece al reporte de verificacion upstream")
     return trust_domain
 
 
@@ -474,13 +626,14 @@ def cmd_preflight(args):
     print("layer.provenance_signatures=not-verified")
     print("layer.trust_domain_authorization=not-checked")
     print("status=inputs-syntax-ok-unverified")
-    print("NOTA: solo sintaxis de inputs y allowlist; no se verifico snapshot, lock, firmas ni procedencia; build NO autorizado.")
+    print("release_ready=false")
+    print("NOTA: solo sintaxis de inputs y allowlist; NO se verifico snapshot/lock ni firmas/procedencia; no afirmar snapshot o lock verificados; build NO autorizado y release_ready=false.")
 
 
 def cmd_gate(args):
     if args.build_enabled != "false":
         stop("BUILD_DISABLED_BY_CONTRACT", "clean-chroot build permanece deshabilitado: no existe verificador real ZK-032, material de confianza ZK-030 ni runner/environment aprobados; requiere PR revisada")
-    stop("BUILD_DISABLED", "clean-chroot build DESHABILITADO (stub fail-closed); no se ejecuto build, no se verifico snapshot ni firmas criptograficas")
+    stop("BUILD_DISABLED", "clean-chroot build DESHABILITADO (stub fail-closed); no se ejecuto build, no se verifico snapshot ni firmas criptograficas; release_ready=false (blockers ZK-030/ZK-007/ZK-032)")
 
 
 def cmd_validate_snapshot(args):
@@ -497,7 +650,7 @@ def cmd_validate_snapshot(args):
         print("layer.provenance_signatures=not-verified")
         print("layer.trust_domain_authorization=not-authorized")
         print("status=syntax-only-unverified-not-authorized")
-        print("NOTA: solo sintaxis/forma del lock; hashes, procedencia y firmas NO verificados; snapshot NO autorizado.")
+        print("NOTA: solo sintaxis/forma del lock; NO se verifico snapshot/lock, hashes, procedencia ni firmas; snapshot NO autorizado; release_ready=false.")
         return
     try:
         hashes = validate_snapshot_hashes(args.snapshot_dir, lock_info)
@@ -510,7 +663,7 @@ def cmd_validate_snapshot(args):
         print("layer.provenance_signatures=not-verified")
         print("layer.trust_domain_authorization=not-authorized")
         print("status=hashes-match-unverified-not-authorized")
-        print("NOTA: hashes coinciden con el lock; procedencia/firmas criptograficas NO verificadas; snapshot NO autorizado.")
+        print("NOTA: hashes coinciden con el lock; NO se verifico procedencia ni firmas criptograficas; snapshot NO autorizado; release_ready=false.")
         return
     try:
         if args.stage == "authorized":
@@ -530,7 +683,18 @@ def cmd_validate_snapshot(args):
             args.snapshot_lock,
             args.expected_trust_domain,
         )
+        print("contract=experimental-v1")
+        print("verification.scope=experimental")
+        print("verification.trust_domain=upstream-arch")
+        print("verification.result=pass")
+        print("verification.release_ready=false")
+        print("verification.blockers=ZK-030,ZK-007")
+        print(f"verification.generated_at={verifier['generated_at']}")
+        print(f"verification.verifier.name={verifier['name']}")
+        print(f"verification.verifier.version={verifier['version']}")
         print(f"verifier.sha256={verifier['sha256']}")
+        for check_name in sorted(verifier["checks"]):
+            print(f"verification.checks.{check_name}=true")
         print("layer.provenance_signatures=verified-by-external-verifier")
         print("verification.performed=true")
     except Stop:
@@ -539,12 +703,12 @@ def cmd_validate_snapshot(args):
         raise
     if args.stage == "provenance":
         print("layer.trust_domain_authorization=not-checked")
-        print("status=provenance-verified-domain-not-authorized")
-        print("NOTA: procedencia/firmas acreditadas por verificador externo; dominio no autorizado en esta etapa.")
+        print("status=provenance-experimental-verified-domain-not-authorized")
+        print("NOTA: verificacion experimental upstream acreditada por verificador externo; release_ready=false; dominio no autorizado en esta etapa.")
         return
     print("layer.trust_domain_authorization=authorized")
-    print("status=authorized")
-    print("OK: snapshot autorizado para el dominio configurado; hashes coincidentes y procedencia/firmas acreditadas por verificador externo fijado por SHA-256.")
+    print("status=experimental-verification-passed-not-release")
+    print("OK: verificacion experimental (trust_domain=upstream-arch) acreditada por verificador externo fijado por SHA-256 y dominio de lock permitido; hashes coincidentes; release_ready=false (blockers ZK-030/ZK-007); NO es release ni snapshot autorizado para produccion.")
 
 
 def validate_runner_config(cfg):
@@ -585,8 +749,12 @@ def validate_runner_config(cfg):
     for item in allowed:
         if not isinstance(item, str) or not DOMAIN_RE.fullmatch(item):
             stop("DOMAIN_LIST_INVALID", "dominio permitido invalido")
+        if item not in LOCK_TRUST_DOMAINS:
+            stop("DOMAIN_LIST_INVALID", f"dominio permitido no soportado para lock Zankouria: {item!r} (solo zankouria-test|zankouria-production)")
     if trust_domain not in allowed:
         stop("DOMAIN_NOT_ALLOWED", "trust_domain no permitido por configuracion")
+    if trust_domain not in LOCK_TRUST_DOMAINS:
+        stop("DOMAIN_NOT_SUPPORTED", "trust_domain no es un dominio valido de arch-snapshot.lock; upstream-arch solo pertenece al reporte de verificacion upstream")
     if not isinstance(cfg["self_hosted"], bool):
         stop("RUNNER_CONFIG_TYPE", "self_hosted debe ser booleano")
     if cfg["self_hosted"]:
@@ -625,7 +793,7 @@ def cmd_validate_config(args):
     status = validate_runner_config(cfg)
     print(f"status={status}")
     if status != "hosted-stub-disabled":
-        print("NOTA: config valida para revision; NO registra runner ni autoriza ejecucion de build por si sola.")
+        print("NOTA: config valida para revision; NO registra runner ni autoriza ejecucion de build por si sola; el pin del verificador debe provenir de configuracion/allowlist versionada, nunca del reporte JSON.")
 
 
 def build_parser():

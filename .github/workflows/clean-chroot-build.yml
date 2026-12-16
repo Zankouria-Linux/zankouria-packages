@@ -14,17 +14,29 @@ name: packages-clean-chroot-build-contract
 #   admite refs/heads/main.
 # - Ejecuta unicamente validacion sintactica de inputs y allowlist en runner hosted.
 #   NO valida el lock/snapshot local, NO afirma verificacion criptografica y NO
-#   presenta el resultado como build limpio validado.
+#   presenta el resultado como build limpio validado ni como snapshot/lock verificados.
+#   release_ready=false (bloqueadores ZK-030/ZK-007/ZK-032).
 # - Capas del contrato (en .github/workflows/scripts/clean_chroot_contract.py):
 #   1) lock_syntax: forma/coherencia del arch-snapshot.lock (no contenido/firmas).
 #   2) snapshot_hashes: hashes SHA-256 de manifiesto/checksums/archivos coincidentes
 #      (no procedencia ni firmas).
 #   3) provenance_signatures: solo la acredita un verificador externo real
-#      verify-arch-snapshot fijado por SHA-256, con rc=0 y reporte
-#      verification.performed=true / verification.result=pass. Si no existe o falla
-#      -> fail-closed; nunca se afirma verificacion inexistente.
+#      verify-arch-snapshot fijado por SHA-256 en pin/allowlist versionada (nunca
+#      tomado del JSON del reporte), con rc=0 y reporte JSON estricto conforme al
+#      contrato experimental v1: schema_version=1 (entero), result=pass,
+#      scope=experimental, trust_domain=upstream-arch, snapshot_id real,
+#      lock_sha256 real, generated_at RFC3339 UTC Z fresco (<=5 min, sin timestamp
+#      futuro), verification.performed=true, los 4 checks true, verifier
+#      {name=verify-arch-snapshot, version no vacia, sha256=SHA real del ejecutable
+#      y del pin externo}, release_ready=false y blockers exactamente
+#      ["ZK-030","ZK-007"]. Ausencia, fail, JSON invalido, campos faltantes/extra o
+#      identidad no coincidente -> fail-closed; nunca se afirma verificacion
+#      inexistente. El modo positivo no es release.
 #   4) trust_domain_authorization: solo tras (1)-(3), dominio permitido y material
 #      de confianza real (ancla + keyring sin SKIP). SKIP no es verificacion.
+#      El dominio de arch-snapshot.lock es zankouria-test|zankouria-production;
+#      upstream-arch es el dominio del reporte de verificacion upstream, nunca un
+#      dominio valido de lock.
 #
 # PARA HABILITAR EL BUILD EN UNA PR REVISADA FUTURA (no basta editar este archivo):
 # 1) Propietario (UI/API, no ejecutado por este cambio): crear GitHub Environment
@@ -38,9 +50,11 @@ name: packages-clean-chroot-build-contract
 #    de main protegido de zankouria-linux), ZANKOURIA_SNAPSHOT_ROOT (raiz local
 #    permitida en runner), ZANKOURIA_ALLOWED_TRUST_DOMAINS,
 #    ZANKOURIA_CLEAN_CHROOT_TRUST_DOMAIN, ZANKOURIA_VERIFIER_PATH y
-#    ZANKOURIA_VERIFIER_SHA256 (verificador real ZK-032), ZANKOURIA_TRUST_ANCHOR_PATH.
-# 3) Provisionar material de confianza real (ZK-030) sin inventar claves/fingerprints
-#    y un runner self-hosted efimero/dedicado aprobado; sin Docker --privileged ni
+#    ZANKOURIA_VERIFIER_SHA256 (verificador real ZK-032 fijado por SHA-256 en
+#    pin/allowlist versionada), ZANKOURIA_TRUST_ANCHOR_PATH.
+# 3) Provisionar material de confianza real ZK-030 (clave/ancla de produccion
+#    versionada, keyring sin SKIP) sin inventar claves/fingerprints y un runner
+#    aislado self-hosted efimero/dedicado aprobado; sin Docker --privileged ni
 #    --network host desde codigo no confiable. El validador validate-config rechaza
 #    configuraciones inseguras; los tests versionados cubren los negativos.
 # 4) Anadir el job self-hosted con environment, permisos contents: read, concurrencia,
@@ -90,7 +104,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - name: Validar sintaxis de inputs y allowlist (NO valida snapshot, lock ni firmas)
+      - name: Validar sintaxis de inputs/allowlist y contrato experimental v1 (NO valida snapshot, lock ni firmas; no release)
         env:
           LINUX_BUILD_SHA: ${{ inputs.linux_build_sha }}
           APPROVED_LINUX_SHAS: ${{ vars.ZANKOURIA_APPROVED_LINUX_BUILD_SHAS }}

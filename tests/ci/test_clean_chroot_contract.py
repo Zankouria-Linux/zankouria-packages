@@ -44,6 +44,10 @@ def write_json(path, data):
     path.write_text(json.dumps(data, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def report_set(path, value):
+    return f"set {path} {json.dumps(value)}"
+
+
 def make_keyring(root, *, skip=False, create_key=True, mismatch=False):
     keydir = root / "keyring-fixture"
     keydir.mkdir(parents=True, exist_ok=True)
@@ -74,9 +78,12 @@ def make_anchor(root, *, create=True):
 
 
 def make_verifier(root, mode="pass"):
-    path = root / f"mock-verify-arch-snapshot-{mode}"
-    script = f"""#!/usr/bin/env python3
+    mode_hash = sha256_bytes(mode.encode("utf-8"))[:12]
+    path = root / f"mock-verify-arch-snapshot-{mode_hash}"
+    script = '''#!/usr/bin/env python3
 import argparse
+import datetime
+import hashlib
 import json
 import pathlib
 import sys
@@ -88,26 +95,82 @@ parser.add_argument("--lock")
 parser.add_argument("--trust-domain")
 parser.add_argument("--report")
 args = parser.parse_args()
-mode = {mode!r}
+mode = __MODE__
+
 if mode == "fail_rc":
     print("mock verifier failure", file=sys.stderr)
     sys.exit(2)
 if mode == "no_report":
     sys.exit(0)
-if mode == "report_false":
-    report = {{"verification": {{"performed": False, "result": "pass"}}}}
-elif mode == "report_result_fail":
-    report = {{"verification": {{"performed": True, "result": "fail"}}}}
-elif mode == "report_domain_wrong":
-    report = {{"trust_domain": "other-domain", "verification": {{"performed": True, "result": "pass"}}}}
+
+now = datetime.datetime.now(datetime.timezone.utc)
+
+def fresh():
+    return now.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+report = {
+    "schema_version": 1,
+    "result": "pass",
+    "scope": "experimental",
+    "trust_domain": "upstream-arch",
+    "snapshot_id": args.snapshot_id,
+    "lock_sha256": hashlib.sha256(pathlib.Path(args.lock).read_bytes()).hexdigest(),
+    "generated_at": fresh(),
+    "verification": {
+        "performed": True,
+        "verifier": {
+            "name": "verify-arch-snapshot",
+            "version": "test-1.0",
+            "sha256": hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest(),
+        },
+        "checks": {
+            "lock_schema": True,
+            "file_hashes": True,
+            "package_signatures": True,
+            "database_integrity": True,
+        },
+    },
+    "release_ready": False,
+    "blockers": ["ZK-030", "ZK-007"],
+}
+
+def set_path(obj, path, value):
+    parts = path.split(".")
+    for key in parts[:-1]:
+        obj = obj[key]
+    obj[parts[-1]] = value
+
+def del_path(obj, path):
+    parts = path.split(".")
+    for key in parts[:-1]:
+        obj = obj[key]
+    del obj[parts[-1]]
+
+if mode.startswith("set "):
+    rest = mode[4:]
+    path_text, literal = rest.split(" ", 1)
+    set_path(report, path_text, json.loads(literal))
+elif mode.startswith("del "):
+    del_path(report, mode[4:])
+elif mode.startswith("ts_delta "):
+    delta = int(mode.split(" ", 1)[1])
+    report["generated_at"] = (now + datetime.timedelta(seconds=delta)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+out = pathlib.Path(args.report)
+if mode == "invalid_json":
+    out.write_text("{not-json", encoding="utf-8")
+elif mode == "duplicate_key":
+    raw = json.dumps(report)
+    out.write_text(raw[:-1] + ', "release_ready": false}', encoding="utf-8")
+elif mode == "non_object":
+    out.write_text("[]", encoding="utf-8")
+elif mode == "bom":
+    out.write_text("\\ufeff" + json.dumps(report), encoding="utf-8")
+elif mode == "nan":
+    out.write_text('{"schema_version": NaN}', encoding="utf-8")
 else:
-    report = {{
-        "arch_snapshot_id": args.snapshot_id,
-        "trust_domain": args.trust_domain,
-        "verification": {{"performed": True, "result": "pass"}},
-    }}
-pathlib.Path(args.report).write_text(json.dumps(report), encoding="utf-8")
-"""
+    out.write_text(json.dumps(report), encoding="utf-8")
+'''.replace("__MODE__", repr(mode))
     path.write_text(script, encoding="utf-8")
     path.chmod(0o755)
     return path, sha256_file(path)
@@ -307,7 +370,7 @@ class ContractTest(unittest.TestCase):
         self.assertIn("layer.trust_domain_authorization=not-authorized", proc.stdout)
         self.assertIn("status=hashes-match-unverified-not-authorized", proc.stdout)
         self.assertNotIn("Snapshot D y lock verificados", proc.stdout)
-        self.assertIn("NO verificadas", proc.stdout)
+        self.assertIn("NO se verifico procedencia", proc.stdout)
 
     def test_wrong_manifest_and_checksums_hashes(self):
         fixture = build_fixture(self.root, lock_overrides={"manifest_sha256": "a" * 64})
@@ -442,9 +505,9 @@ class ContractTest(unittest.TestCase):
         for mode, code in (
             ("fail_rc", "VERIFIER_FAILED"),
             ("no_report", "VERIFIER_REPORT_INCOMPLETE"),
-            ("report_false", "VERIFIER_REPORT_INCOMPLETE"),
-            ("report_result_fail", "VERIFIER_REPORT_INCOMPLETE"),
-            ("report_domain_wrong", "VERIFIER_REPORT_DOMAIN"),
+            ("set verification.performed false", "VERIFIER_REPORT_PERFORMED"),
+            ("set result \"fail\"", "VERIFIER_REPORT_RESULT_FAIL"),
+            ("set trust_domain \"other-domain\"", "VERIFIER_REPORT_DOMAIN"),
         ):
             path, digest = make_verifier(self.root, mode)
             proc = self.run_cli(*base, "--verifier", path, "--verifier-sha256", digest)
@@ -460,13 +523,26 @@ class ContractTest(unittest.TestCase):
             verifier_sha256=fixture["verifier_sha"],
         ))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("contract=experimental-v1", proc.stdout)
         self.assertIn("layer.lock_syntax=pass", proc.stdout)
         self.assertIn("layer.snapshot_hashes=pass", proc.stdout)
         self.assertIn("layer.provenance_signatures=verified-by-external-verifier", proc.stdout)
         self.assertIn("verification.performed=true", proc.stdout)
+        self.assertIn("verification.scope=experimental", proc.stdout)
+        self.assertIn("verification.trust_domain=upstream-arch", proc.stdout)
+        self.assertIn("verification.result=pass", proc.stdout)
+        self.assertIn("verification.checks.lock_schema=true", proc.stdout)
+        self.assertIn("verification.checks.file_hashes=true", proc.stdout)
+        self.assertIn("verification.checks.package_signatures=true", proc.stdout)
+        self.assertIn("verification.checks.database_integrity=true", proc.stdout)
+        self.assertIn("verification.release_ready=false", proc.stdout)
+        self.assertIn("verification.blockers=ZK-030,ZK-007", proc.stdout)
         self.assertIn("layer.trust_domain_authorization=authorized", proc.stdout)
-        self.assertIn("status=authorized", proc.stdout)
+        self.assertIn("status=experimental-verification-passed-not-release", proc.stdout)
+        self.assertIn("release_ready=false", proc.stdout)
         self.assertIn("verificador externo fijado por SHA-256", proc.stdout)
+        self.assertNotIn("status=authorized", proc.stdout)
+        self.assertNotIn("Snapshot D y lock verificados", proc.stdout)
 
     # --- Preflight / allowlist / parámetros ---
     def test_preflight_positive_only_validates_syntax(self):
@@ -502,6 +578,289 @@ class ContractTest(unittest.TestCase):
 
         proc = self.run_cli(*self.preflight_args(), "--parametro-arbitrario", "x")
         self.assertEqual(proc.returncode, 2)
+
+    # --- Contrato experimental v1 de reportes (campos exactos y fail-closed) ---
+    def report_negative_args(self):
+        fixture = build_fixture(self.root)
+        keyring = make_keyring(self.root, skip=False)
+        anchor = make_anchor(self.root)
+        return self.snapshot_args(
+            fixture, "authorized", keyring_pkgbuild=keyring, trust_anchor=anchor,
+        )
+
+    def assert_report_modes_rejected(self, cases):
+        base = self.report_negative_args()
+        for mode, code in cases:
+            with self.subTest(mode=mode):
+                path, digest = make_verifier(self.root, mode)
+                proc = self.run_cli(*base, "--verifier", path, "--verifier-sha256", digest)
+                self.assert_fails_with(proc, code)
+                output = proc.stdout + proc.stderr
+                self.assertNotIn("status=experimental-verification-passed-not-release", output)
+                self.assertNotIn("verification.performed=true", output)
+
+    def test_report_json_strict_rejects_invalid_duplicate_bom_nan_non_object(self):
+        self.assert_report_modes_rejected([
+            ("invalid_json", "VERIFIER_REPORT_JSON"),
+            ("duplicate_key", "VERIFIER_REPORT_JSON"),
+            ("bom", "VERIFIER_REPORT_JSON"),
+            ("nan", "VERIFIER_REPORT_JSON"),
+            ("non_object", "VERIFIER_REPORT_SCHEMA"),
+        ])
+
+    def test_report_missing_top_level_fields_rejected(self):
+        top_fields = (
+            "schema_version", "result", "scope", "trust_domain", "snapshot_id",
+            "lock_sha256", "generated_at", "verification", "release_ready", "blockers",
+        )
+        self.assert_report_modes_rejected([
+            (f"del {field}", "VERIFIER_REPORT_SCHEMA") for field in top_fields
+        ])
+
+    def test_report_extra_top_level_fields_rejected(self):
+        self.assert_report_modes_rejected([
+            (report_set("extra_field", "x"), "VERIFIER_REPORT_SCHEMA"),
+            (report_set("error", None), "VERIFIER_REPORT_SCHEMA"),
+        ])
+
+    def test_report_missing_nested_fields_rejected(self):
+        paths = (
+            "verification",
+            "verification.performed",
+            "verification.verifier",
+            "verification.verifier.name",
+            "verification.verifier.version",
+            "verification.verifier.sha256",
+            "verification.checks",
+            "verification.checks.lock_schema",
+            "verification.checks.file_hashes",
+            "verification.checks.package_signatures",
+            "verification.checks.database_integrity",
+        )
+        self.assert_report_modes_rejected([
+            (f"del {path}", "VERIFIER_REPORT_SCHEMA") for path in paths
+        ])
+
+    def test_report_extra_nested_fields_rejected(self):
+        self.assert_report_modes_rejected([
+            (report_set("verification.extra_field", "x"), "VERIFIER_REPORT_SCHEMA"),
+            (report_set("verification.verifier.extra_field", "x"), "VERIFIER_REPORT_SCHEMA"),
+            (report_set("verification.checks.extra_check", True), "VERIFIER_REPORT_SCHEMA"),
+        ])
+
+    def test_report_schema_version_must_be_integer_one(self):
+        self.assert_report_modes_rejected([
+            (report_set("schema_version", "1"), "VERIFIER_REPORT_SCHEMA_VERSION"),
+            (report_set("schema_version", 2), "VERIFIER_REPORT_SCHEMA_VERSION"),
+            (report_set("schema_version", True), "VERIFIER_REPORT_SCHEMA_VERSION"),
+            (report_set("schema_version", 1.0), "VERIFIER_REPORT_SCHEMA_VERSION"),
+            (report_set("schema_version", None), "VERIFIER_REPORT_SCHEMA_VERSION"),
+        ])
+
+    def test_report_result_fail_and_unknown_never_positive(self):
+        self.assert_report_modes_rejected([
+            (report_set("result", "fail"), "VERIFIER_REPORT_RESULT_FAIL"),
+            (report_set("result", "pass-experimental-pending-zk-030"), "VERIFIER_REPORT_RESULT_INVALID"),
+            (report_set("result", "PASS"), "VERIFIER_REPORT_RESULT_INVALID"),
+            (report_set("result", True), "VERIFIER_REPORT_RESULT_INVALID"),
+        ])
+
+    def test_report_scope_must_be_experimental(self):
+        self.assert_report_modes_rejected([
+            (report_set("scope", "production"), "VERIFIER_REPORT_SCOPE"),
+            (report_set("scope", "upstream-arch"), "VERIFIER_REPORT_SCOPE"),
+            (report_set("scope", ""), "VERIFIER_REPORT_SCOPE"),
+        ])
+
+    def test_report_trust_domain_must_be_upstream_arch(self):
+        self.assert_report_modes_rejected([
+            (report_set("trust_domain", "zankouria-production"), "VERIFIER_REPORT_DOMAIN"),
+            (report_set("trust_domain", "zankouria-test"), "VERIFIER_REPORT_DOMAIN"),
+            (report_set("trust_domain", "upstream_arch"), "VERIFIER_REPORT_DOMAIN"),
+            (report_set("trust_domain", ""), "VERIFIER_REPORT_DOMAIN"),
+        ])
+
+    def test_report_snapshot_id_must_match_expected_snapshot(self):
+        wrong_id = "arch-x86_64-2026-12-10-" + "9" * 64
+        self.assert_report_modes_rejected([
+            (report_set("snapshot_id", wrong_id), "VERIFIER_REPORT_ID"),
+            (report_set("snapshot_id", "latest"), "VERIFIER_REPORT_ID"),
+            (report_set("snapshot_id", ""), "VERIFIER_REPORT_ID"),
+            (report_set("snapshot_id", None), "VERIFIER_REPORT_ID"),
+        ])
+
+    def test_report_lock_hash_must_match_real_lock(self):
+        self.assert_report_modes_rejected([
+            (report_set("lock_sha256", "0" * 64), "VERIFIER_REPORT_LOCK_HASH"),
+            (report_set("lock_sha256", "abc"), "VERIFIER_REPORT_LOCK_HASH"),
+            (report_set("lock_sha256", "A" * 64), "VERIFIER_REPORT_LOCK_HASH"),
+            (report_set("lock_sha256", None), "VERIFIER_REPORT_LOCK_HASH"),
+        ])
+
+    def test_report_generated_at_format_rejected(self):
+        self.assert_report_modes_rejected([
+            (report_set("generated_at", "2026-12-15T23:00:00+00:00"), "VERIFIER_REPORT_TIMESTAMP"),
+            (report_set("generated_at", "2026-12-15T23:00:00"), "VERIFIER_REPORT_TIMESTAMP"),
+            (report_set("generated_at", "2026-12-15 23:00:00Z"), "VERIFIER_REPORT_TIMESTAMP"),
+            (report_set("generated_at", "2026-02-30T12:00:00Z"), "VERIFIER_REPORT_TIMESTAMP"),
+            (report_set("generated_at", "2026-12-15T25:00:00Z"), "VERIFIER_REPORT_TIMESTAMP"),
+            (report_set("generated_at", "2026-12-15T23:00:00z"), "VERIFIER_REPORT_TIMESTAMP"),
+            (report_set("generated_at", None), "VERIFIER_REPORT_TIMESTAMP"),
+        ])
+
+    def test_report_generated_at_stale_and_future_rejected(self):
+        self.assert_report_modes_rejected([
+            (report_set("generated_at", "2020-01-01T00:00:00Z"), "VERIFIER_REPORT_STALE"),
+            (report_set("generated_at", "2099-01-01T00:00:00Z"), "VERIFIER_REPORT_FUTURE"),
+            ("ts_delta -310", "VERIFIER_REPORT_STALE"),
+            ("ts_delta 30", "VERIFIER_REPORT_FUTURE"),
+        ])
+
+    def test_report_generated_at_fresh_window_300s_accepts_recent(self):
+        base = self.report_negative_args()
+        path, digest = make_verifier(self.root, "ts_delta -120")
+        proc = self.run_cli(*base, "--verifier", path, "--verifier-sha256", digest)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("status=experimental-verification-passed-not-release", proc.stdout)
+        self.assertIn("verification.release_ready=false", proc.stdout)
+
+    def test_report_verification_performed_must_be_true(self):
+        self.assert_report_modes_rejected([
+            (report_set("verification.performed", False), "VERIFIER_REPORT_PERFORMED"),
+            (report_set("verification.performed", "true"), "VERIFIER_REPORT_PERFORMED"),
+            (report_set("verification.performed", 1), "VERIFIER_REPORT_PERFORMED"),
+            (report_set("verification.performed", None), "VERIFIER_REPORT_PERFORMED"),
+        ])
+
+    def test_report_all_four_checks_must_be_true(self):
+        checks = (
+            "lock_schema", "file_hashes", "package_signatures", "database_integrity",
+        )
+        cases = [
+            (report_set(f"verification.checks.{name}", False), "VERIFIER_REPORT_CHECKS")
+            for name in checks
+        ]
+        cases.extend([
+            (report_set("verification.checks.file_hashes", 1), "VERIFIER_REPORT_CHECKS"),
+            (report_set("verification.checks.database_integrity", "true"), "VERIFIER_REPORT_CHECKS"),
+            (report_set("verification.checks.package_signatures", None), "VERIFIER_REPORT_CHECKS"),
+        ])
+        self.assert_report_modes_rejected(cases)
+
+    def test_report_verifier_name_and_version_validation(self):
+        self.assert_report_modes_rejected([
+            (report_set("verification.verifier.name", "other-verifier"), "VERIFIER_REPORT_VERIFIER"),
+            (report_set("verification.verifier.name", ""), "VERIFIER_REPORT_VERIFIER"),
+            (report_set("verification.verifier.version", ""), "VERIFIER_REPORT_VERIFIER"),
+            (report_set("verification.verifier.version", "   "), "VERIFIER_REPORT_VERIFIER"),
+            (report_set("verification.verifier.version", 1), "VERIFIER_REPORT_VERIFIER"),
+            (report_set("verification.verifier.version", None), "VERIFIER_REPORT_VERIFIER"),
+        ])
+
+    def test_report_verifier_sha_not_confided_from_json(self):
+        self.assert_report_modes_rejected([
+            (report_set("verification.verifier.sha256", "0" * 64), "VERIFIER_REPORT_VERIFIER_IDENTITY"),
+            (report_set("verification.verifier.sha256", "f" * 64), "VERIFIER_REPORT_VERIFIER_IDENTITY"),
+            (report_set("verification.verifier.sha256", "not-a-sha"), "VERIFIER_REPORT_VERIFIER"),
+            (report_set("verification.verifier.sha256", "A" * 64), "VERIFIER_REPORT_VERIFIER"),
+        ])
+
+    def test_report_release_ready_must_be_false(self):
+        self.assert_report_modes_rejected([
+            (report_set("release_ready", True), "VERIFIER_REPORT_RELEASE_READY"),
+            (report_set("release_ready", "false"), "VERIFIER_REPORT_RELEASE_READY"),
+            (report_set("release_ready", 0), "VERIFIER_REPORT_RELEASE_READY"),
+            (report_set("release_ready", None), "VERIFIER_REPORT_RELEASE_READY"),
+        ])
+
+    def test_report_blockers_must_be_exact_zk030_zk007(self):
+        self.assert_report_modes_rejected([
+            (report_set("blockers", ["ZK-030"]), "VERIFIER_REPORT_BLOCKERS"),
+            (report_set("blockers", ["ZK-007"]), "VERIFIER_REPORT_BLOCKERS"),
+            (report_set("blockers", ["ZK-030", "ZK-007", "ZK-032"]), "VERIFIER_REPORT_BLOCKERS"),
+            (report_set("blockers", ["ZK-007", "ZK-030"]), "VERIFIER_REPORT_BLOCKERS"),
+            (report_set("blockers", ["ZK-030", "ZK-030"]), "VERIFIER_REPORT_BLOCKERS"),
+            (report_set("blockers", "ZK-030,ZK-007"), "VERIFIER_REPORT_BLOCKERS"),
+            (report_set("blockers", []), "VERIFIER_REPORT_BLOCKERS"),
+        ])
+
+    def test_report_positive_fresh_v1_exact_outcome(self):
+        fixture = self.authorized_fixture()
+        proc = self.run_cli(*self.snapshot_args(
+            fixture, "provenance",
+            keyring_pkgbuild=fixture["keyring"],
+            trust_anchor=fixture["anchor"],
+            verifier=fixture["verifier"],
+            verifier_sha256=fixture["verifier_sha"],
+        ))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("verification.performed=true", proc.stdout)
+        self.assertIn("verification.release_ready=false", proc.stdout)
+        self.assertIn("status=provenance-experimental-verified-domain-not-authorized", proc.stdout)
+        self.assertNotIn("Snapshot D y lock verificados", proc.stdout)
+
+    def test_lock_trust_domain_restricted_to_zankouria_domains(self):
+        proc = self.run_cli(*self.preflight_args(
+            trust_domain="upstream-arch",
+            allowed_trust_domains="upstream-arch",
+        ))
+        self.assert_fails_with(proc, "DOMAIN_LIST_INVALID")
+        proc = self.run_cli(*self.preflight_args(
+            trust_domain="upstream-arch",
+            allowed_trust_domains="zankouria-production",
+        ))
+        self.assert_fails_with(proc, "DOMAIN_NOT_ALLOWED")
+        fixture = build_fixture(self.root)
+        keyring = make_keyring(self.root, skip=False)
+        anchor = make_anchor(self.root)
+        verifier, verifier_sha = make_verifier(self.root, "pass")
+        proc = self.run_cli(*self.snapshot_args(
+            fixture, "authorized",
+            allowed_trust_domains="zankouria-production,upstream-arch",
+            keyring_pkgbuild=keyring,
+            trust_anchor=anchor,
+            verifier=verifier,
+            verifier_sha256=verifier_sha,
+        ))
+        self.assert_fails_with(proc, "DOMAIN_LIST_INVALID")
+
+    def test_strict_json_lock_rejects_bom_nan_and_infinity(self):
+        base = build_fixture(self.root / "lock-json-base")
+        valid_text = base["snapshot_lock"].read_text(encoding="utf-8")
+        raws = (
+            "\ufeff" + valid_text,
+            valid_text.replace('"schema_version": "1.0"', '"schema_version": NaN'),
+            valid_text.replace('"schema_version": "1.0"', '"schema_version": Infinity'),
+        )
+        for index, raw in enumerate(raws):
+            with self.subTest(index=index):
+                fixture = build_fixture(self.root / f"lock-json-{index}", lock_raw=raw)
+                proc = self.run_cli(*self.snapshot_args(fixture, "syntax"))
+                self.assert_fails_with(proc, "LOCK_JSON")
+
+    def test_syntax_and_hashes_stages_never_claim_verified_or_release(self):
+        fixture = build_fixture(self.root)
+        syntax = self.run_cli(*self.snapshot_args(fixture, "syntax"))
+        self.assertEqual(syntax.returncode, 0, syntax.stdout + syntax.stderr)
+        self.assertIn("release_ready=false", syntax.stdout)
+        self.assertIn("NO se verifico snapshot/lock", syntax.stdout)
+        self.assertNotIn("verification.performed=true", syntax.stdout)
+        self.assertNotIn("status=experimental-verification-passed-not-release", syntax.stdout)
+
+        hashes = self.run_cli(*self.snapshot_args(fixture, "hashes"))
+        self.assertEqual(hashes.returncode, 0, hashes.stdout + hashes.stderr)
+        self.assertIn("release_ready=false", hashes.stdout)
+        self.assertIn("NO se verifico procedencia", hashes.stdout)
+        self.assertNotIn("verification.performed=true", hashes.stdout)
+        self.assertNotIn("status=experimental-verification-passed-not-release", hashes.stdout)
+
+    def test_preflight_never_claims_snapshot_lock_verified(self):
+        proc = self.run_cli(*self.preflight_args())
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("release_ready=false", proc.stdout)
+        self.assertIn("NO se verifico snapshot/lock", proc.stdout)
+        self.assertNotIn("Snapshot D y lock verificados", proc.stdout)
+        self.assertNotIn("verification.performed=true", proc.stdout)
 
     def test_gate_fails_explicitly_disabled(self):
         proc = self.run_cli("gate", "--build-enabled", "false")
@@ -699,6 +1058,130 @@ class WorkflowStaticTest(unittest.TestCase):
         joined = "\n".join(self.walk_strings(doc))
         for item in ("self-hosted", "${{ secrets.", "--privileged", "--network host"):
             self.assertNotIn(item, joined)
+
+    def test_clean_chroot_workflow_no_event_or_input_bypass(self):
+        doc = self.load(WORKFLOW_CLEAN)
+        self.assertEqual(list(self.trigger(doc).keys()), ["workflow_dispatch"])
+        inputs = self.trigger(doc)["workflow_dispatch"]["inputs"]
+        self.assertEqual(set(inputs.keys()), {
+            "linux_build_sha", "arch_snapshot_id", "arch_snapshot_dir", "arch_snapshot_lock",
+        })
+        job = doc["jobs"]["contract-gate"]
+        self.assertEqual(job.get("if"), "${{ github.ref == 'refs/heads/main' }}")
+        self.assertNotIn("environment", job)
+        self.assertEqual(job["env"].get("ZANKOURIA_CLEAN_CHROOT_BUILD_ENABLED"), "false")
+        joined = "\n".join(self.walk_strings(doc))
+        for token in (
+            "github.event", "pull_request_target", "pull_request", "workflow_run",
+            "issue_comment", "schedule", "github.actor", "github.head_ref",
+            "github.ref_name", "inputs.enable", "inputs.build_enabled",
+        ):
+            self.assertNotIn(token, joined)
+        for step in job["steps"]:
+            if "run" in step:
+                self.assertNotIn("${{", step["run"], "los inputs no deben interpolarse en shell")
+        for key, value in job["env"].items():
+            if "inputs." in str(value):
+                self.assertRegex(str(value), r"^\$\{\{ inputs\.(linux_build_sha|arch_snapshot_id|arch_snapshot_dir|arch_snapshot_lock) \}\}$")
+        for step in job["steps"]:
+            for key, value in step.get("env", {}).items():
+                if "inputs." in str(value):
+                    self.assertRegex(str(value), r"^\$\{\{ inputs\.(linux_build_sha|arch_snapshot_id|arch_snapshot_dir|arch_snapshot_lock) \}\}$")
+                    self.assertNotIn("BUILD_ENABLED", key)
+                    self.assertNotIn("VERIFIER", key)
+
+    def test_clean_chroot_workflow_no_privileged_docker_network_secrets(self):
+        doc = self.load(WORKFLOW_CLEAN)
+        job = doc["jobs"]["contract-gate"]
+        self.assertEqual(job.get("runs-on"), "ubuntu-latest")
+        self.assertNotIn("container", job)
+        self.assertNotIn("services", job)
+        self.assertNotIn("environment", job)
+        joined = "\n".join(self.walk_strings(doc)).lower()
+        for token in (
+            "self-hosted", "docker", "podman", "--privileged", "--network host",
+            "--network=host", "network: host", "secrets", "upload-artifact",
+            "download-artifact", "gh release", "gh pr", "git push", "sudo", "curl",
+            "wget", "registry", "zankouria-dev-key", "zankouria_dev_key_file",
+        ):
+            self.assertNotIn(token, joined)
+        runs = "\n".join(step.get("run", "") for step in job["steps"])
+        for token in ("docker ", "podman ", "sudo ", "curl ", "wget ", "git push", "gh "):
+            self.assertNotIn(token, runs)
+
+    def test_clean_chroot_workflow_uses_pinned_action_and_isolated_python(self):
+        doc = self.load(WORKFLOW_CLEAN)
+        steps = doc["jobs"]["contract-gate"]["steps"]
+        uses = [step["uses"] for step in steps if "uses" in step]
+        self.assertEqual(len(uses), 1)
+        self.assertRegex(uses[0], r"^actions/checkout@[0-9a-f]{40}$")
+        checkout = steps[0]
+        self.assertEqual(checkout["with"].get("persist-credentials"), False)
+        self.assertEqual(checkout["with"].get("fetch-depth"), 1)
+        run_blocks = self.run_blocks(doc)
+        self.assertEqual(len(run_blocks), 2)
+        for block in run_blocks:
+            self.assertIn("set -euo pipefail", block)
+            self.assertIn("python3 -I .github/workflows/scripts/clean_chroot_contract.py", block)
+        self.assertIn("--ref \"$GITHUB_REF\"", run_blocks[0])
+        self.assertIn("gate \\", run_blocks[1])
+        self.assertIn("--build-enabled \"$BUILD_ENABLED\"", run_blocks[1])
+
+    def test_clean_chroot_workflow_documents_pending_activation_controls(self):
+        raw = WORKFLOW_CLEAN.read_text(encoding="utf-8")
+        for token in (
+            "zankouria-clean-chroot", "Required reviewers", "Prevent self-review",
+            "Selected branches", "ZANKOURIA_APPROVED_LINUX_BUILD_SHAS",
+            "verify-arch-snapshot", "ZK-032", "ZK-030", "runner",
+            "upstream-arch", "generated_at", "blockers", "release_ready=false",
+            "ZANKOURIA_VERIFIER_SHA256", "allowlist",
+        ):
+            self.assertIn(token, raw)
+
+    def test_clean_chroot_workflow_no_false_verified_claims_in_commands(self):
+        doc = self.load(WORKFLOW_CLEAN)
+        job = doc["jobs"]["contract-gate"]
+        texts = [step.get("name", "") for step in job["steps"]]
+        texts.extend(step.get("run", "") for step in job["steps"])
+        joined = "\n".join(texts)
+        self.assertIn("NO valida snapshot, lock ni firmas", joined)
+        self.assertIn("no release", joined)
+        self.assertNotIn("Snapshot D y lock verificados", joined)
+        self.assertNotIn("snapshot autorizado", joined.lower())
+        self.assertNotIn("status=authorized", joined)
+        gate_step = [step for step in job["steps"] if "gate" in step.get("run", "")][0]
+        self.assertEqual(
+            gate_step["env"].get("BUILD_ENABLED"),
+            "${{ env.ZANKOURIA_CLEAN_CHROOT_BUILD_ENABLED }}",
+        )
+
+    def test_ci_workflow_stays_hosted_validation_only_no_release(self):
+        doc = self.load(WORKFLOW_CI)
+        self.assertEqual(set(self.trigger(doc).keys()), {"push", "pull_request"})
+        self.assertEqual(doc.get("permissions"), {})
+        self.assertEqual(list(doc["jobs"].keys()), ["validate-hosted-nonrelease"])
+        job = doc["jobs"]["validate-hosted-nonrelease"]
+        self.assertEqual(job.get("runs-on"), "ubuntu-latest")
+        self.assertEqual(job.get("permissions"), {"contents": "read"})
+        self.assertRegex(job["container"]["image"], r"^archlinux@sha256:[0-9a-f]{64}$")
+        self.assertNotIn("environment", job)
+        joined = "\n".join(self.walk_strings(doc)).lower()
+        for token in (
+            "self-hosted", "secrets", "--privileged", "--network host",
+            "upload-artifact", "download-artifact", "gh release", "publish",
+            "workflow_dispatch", "docker run", "podman", "sudo", "zankouria-dev-key",
+        ):
+            self.assertNotIn(token, joined)
+
+    def test_ci_workflow_runs_all_contract_tests(self):
+        doc = self.load(WORKFLOW_CI)
+        job = doc["jobs"]["validate-hosted-nonrelease"]
+        runs = "\n".join(step.get("run", "") for step in job["steps"])
+        for token in (
+            "python-yaml", "make test test-coverage", "make validate",
+            "python3 -m unittest discover -s tests/ci -v",
+        ):
+            self.assertIn(token, runs)
 
 
 if __name__ == "__main__":

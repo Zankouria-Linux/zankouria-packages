@@ -13,7 +13,8 @@ name: packages-ci-validacion-hosted-no-release
 #   clean-chroot-build.yml (solo workflow_dispatch hosted, sin job self-hosted ni
 #   build): no existe verify-arch-snapshot (ZK-032), material de confianza real
 #   (ZK-030), snapshot Arch autorizado ni runner/Environment aprobado. Este workflow
-#   solo valida PKGBUILDs/tests del checkout y ejecuta los tests de contrato CI.
+#   solo valida PKGBUILDs/tests del checkout y ejecuta los tests de contrato CI,
+#   incluida la validacion del reporte experimental v1 (sin build ni release).
 # - Sin secretos ni claves de firma; sin eventos privilegiados de PR; sin publicar releases,
 #   repositorios binarios ni artifacts. Cualquier artifact CI futuro debe llamarse
 #   "*-ci-unsigned-non-release", declarar retention-days y no publicarse.
