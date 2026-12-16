@@ -22,13 +22,34 @@ TRUST_DOMAIN = "zankouria-production"
 ALLOWED_DOMAINS = "zankouria-production,zankouria-test"
 VALID_PACMAN_CONF = """[options]
 Architecture = x86_64
+HoldPkg = pacman glibc
+CheckSpace
+NoProgressBar
+VerbosePkgLists
 SigLevel = Required DatabaseOptional
 LocalFileSigLevel = Required
 RemoteFileSigLevel = Required
+NoExtract = etc/pacman.conf etc/pacman.d/mirrorlist
+GPGDir = /etc/pacman.d/gnupg
+DBPath = /var/lib/pacman
+CacheDir = /var/cache/pacman/pkg
+LogFile = /var/log/pacman.log
+HookDir = /etc/pacman.d/hooks
 
 [core]
+SigLevel = Required DatabaseOptional
+Server = file:///arch-snapshot/repos/$repo/os/$arch
+
+[extra]
+SigLevel = Required DatabaseOptional
 Server = file:///arch-snapshot/repos/$repo/os/$arch
 """
+VALID_ZANKOURIA_SECTION = """
+[zankouria]
+SigLevel = Required DatabaseRequired
+Server = file:///arch-snapshot/repos/$repo/os/$arch
+"""
+VALID_PACMAN_CONF_ZANKOURIA = VALID_PACMAN_CONF + VALID_ZANKOURIA_SECTION
 
 
 def sha256_bytes(data):
@@ -180,7 +201,8 @@ else:
 
 
 def build_fixture(root, *, snapshot_id=SNAPSHOT_ID, trust_domain=TRUST_DOMAIN,
-                  pacman_conf=VALID_PACMAN_CONF, lock_overrides=None, lock_raw=None):
+                  pacman_conf=VALID_PACMAN_CONF, lock_overrides=None, lock_raw=None,
+                  skip_repo_dbs=()):
     snap = root / "snapshots" / snapshot_id
     snap.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -193,12 +215,22 @@ def build_fixture(root, *, snapshot_id=SNAPSHOT_ID, trust_domain=TRUST_DOMAIN,
     write_json(manifest_path, manifest)
     pacman_path = snap / "pacman.conf"
     pacman_path.write_text(pacman_conf, encoding="utf-8")
-    checksums_path = snap / "checksums.sha256"
-    checksums_path.write_text(
-        f"{sha256_file(manifest_path)}  ARCH-SNAPSHOT.json\n"
+    checksum_lines = [
+        f"{sha256_file(manifest_path)}  ARCH-SNAPSHOT.json\n",
         f"{sha256_file(pacman_path)}  pacman.conf\n",
-        encoding="utf-8",
-    )
+    ]
+    for repo in ("core", "extra", "zankouria"):
+        if repo == "zankouria" and "[zankouria]" not in pacman_conf:
+            continue
+        if repo in skip_repo_dbs:
+            continue
+        db_rel = f"repos/{repo}/os/x86_64/{repo}.db"
+        db_path = snap / db_rel
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        db_path.write_bytes(f"SYNTHETIC-{repo}-DB-NOT-REAL\n".encode("utf-8"))
+        checksum_lines.append(f"{sha256_file(db_path)}  {db_rel}\n")
+    checksums_path = snap / "checksums.sha256"
+    checksums_path.write_text("".join(checksum_lines), encoding="utf-8")
     lock_path = root / "locks" / snapshot_id / "arch-snapshot.lock"
     lock = {
         "schema_version": "1.0",
@@ -290,6 +322,14 @@ class ContractTest(unittest.TestCase):
             "verifier_sha": verifier_sha,
         })
         return fixture
+
+    def assert_pacman_rejected(self, prefix, confs):
+        for index, conf in enumerate(confs):
+            with self.subTest(case=index):
+                fixture = build_fixture(self.root / f"{prefix}-{index}", pacman_conf=conf)
+                proc = self.run_cli(*self.snapshot_args(fixture, "hashes"))
+                self.assert_fails_with(proc, "SNAPSHOT_PACMAN_CONF")
+                self.assertNotIn("layer.snapshot_hashes=pass", proc.stdout + proc.stderr)
 
     # --- Capa 1: sintaxis del lock ---
     def test_valid_lock_syntax_positive_is_explicitly_unverified(self):
@@ -432,11 +472,351 @@ class ContractTest(unittest.TestCase):
             VALID_PACMAN_CONF + "Include = /etc/pacman.d/mirrorlist\n",
             VALID_PACMAN_CONF + "X-Placeholder = @PLACEHOLDER@\n",
         ]
-        for index, conf in enumerate(bad_confs):
-            root = self.root / f"bad-pacman-{index}"
-            fixture = build_fixture(root, pacman_conf=conf)
-            proc = self.run_cli(*self.snapshot_args(fixture, "hashes"))
-            self.assert_fails_with(proc, "SNAPSHOT_PACMAN_CONF")
+        self.assert_pacman_rejected("bad-pacman-basic", bad_confs)
+
+    def test_pacman_conf_rejects_weak_siglevel_and_invalid_architecture(self):
+        def options_sig(value):
+            return VALID_PACMAN_CONF.replace(
+                "SigLevel = Required DatabaseOptional\nLocalFileSigLevel",
+                f"SigLevel = {value}\nLocalFileSigLevel",
+                1,
+            )
+
+        def core_sig(conf, value):
+            return conf.replace(
+                "[core]\nSigLevel = Required DatabaseOptional",
+                f"[core]\nSigLevel = {value}",
+            )
+
+        zankouria_valid = VALID_PACMAN_CONF_ZANKOURIA
+        bad_confs = [
+            VALID_PACMAN_CONF.replace("Architecture = x86_64", "Architecture = auto"),
+            VALID_PACMAN_CONF.replace("Architecture = x86_64", "Architecture = aarch64"),
+            VALID_PACMAN_CONF.replace("Architecture = x86_64", "Architecture = X86_64"),
+            options_sig("Never"),
+            options_sig("Optional"),
+            options_sig("Required Optional"),
+            options_sig("Required Never"),
+            options_sig("Required TrustAll"),
+            options_sig("TrustAll"),
+            options_sig("Required PackageOptional"),
+            options_sig("Required PackageNever"),
+            options_sig("Required DatabaseNever"),
+            options_sig("Required DatabaseTrustAll"),
+            options_sig("Required DatabaseOptional DatabaseOptional"),
+            options_sig("Required"),
+            options_sig("DatabaseOptional"),
+            options_sig("PackageRequired"),
+            options_sig("Shiny DatabaseOptional"),
+            core_sig(VALID_PACMAN_CONF, "Optional DatabaseOptional"),
+            core_sig(VALID_PACMAN_CONF, "Required DatabaseRequired"),
+            VALID_PACMAN_CONF.replace(
+                "RemoteFileSigLevel = Required", "RemoteFileSigLevel = Never", 1
+            ),
+            VALID_PACMAN_CONF.replace(
+                "LocalFileSigLevel = Required", "LocalFileSigLevel = Optional", 1
+            ),
+            VALID_PACMAN_CONF.replace(
+                "LocalFileSigLevel = Required", "LocalFileSigLevel = PackageRequired", 1
+            ),
+            VALID_PACMAN_CONF.replace(
+                "RemoteFileSigLevel = Required", "RemoteFileSigLevel = Required Required", 1
+            ),
+            VALID_PACMAN_CONF.replace("CheckSpace\n", "CheckSpace\nTrustAll\n", 1),
+            zankouria_valid.replace(
+                "[zankouria]\nSigLevel = Required DatabaseRequired",
+                "[zankouria]\nSigLevel = Optional DatabaseOptional",
+            ),
+            zankouria_valid.replace(
+                "[zankouria]\nSigLevel = Required DatabaseRequired",
+                "[zankouria]\nSigLevel = Required DatabaseOptional",
+            ),
+            zankouria_valid.replace(
+                "[zankouria]\nSigLevel = Required DatabaseRequired",
+                "[zankouria]\nSigLevel = Required TrustAll",
+            ),
+        ]
+        self.assert_pacman_rejected("bad-pacman-policy", bad_confs)
+
+    def test_pacman_conf_rejects_unexpected_repos_servers_and_include(self):
+        core_extra = VALID_PACMAN_CONF
+        zankouria = VALID_PACMAN_CONF_ZANKOURIA
+        bad_confs = [
+            core_extra + "\n[multilib]\nSigLevel = Required DatabaseOptional\nServer = file:///arch-snapshot/repos/$repo/os/$arch\n",
+            core_extra + "\n[evil]\nSigLevel = Required DatabaseOptional\nServer = file:///arch-snapshot/repos/$repo/os/$arch\n",
+            core_extra.replace(
+                """[extra]
+SigLevel = Required DatabaseOptional
+Server = file:///arch-snapshot/repos/$repo/os/$arch
+""",
+                "",
+            ),
+            core_extra.replace(
+                """[core]
+SigLevel = Required DatabaseOptional
+Server = file:///arch-snapshot/repos/$repo/os/$arch
+
+""",
+                "",
+            ),
+            core_extra.replace(
+                "file:///arch-snapshot/repos/$repo/os/$arch",
+                "https://geo.mirror.pkgbuild.com/$repo/os/$arch",
+                1,
+            ),
+            core_extra.replace(
+                "file:///arch-snapshot/repos/$repo/os/$arch",
+                "http://mirror.local/$repo/os/$arch",
+                1,
+            ),
+            core_extra.replace(
+                "file:///arch-snapshot/repos/$repo/os/$arch",
+                "file:///etc/pacman.d/mirrorlist",
+                1,
+            ),
+            core_extra.replace(
+                "file:///arch-snapshot/repos/$repo/os/$arch",
+                "file:///arch-snapshot/repos/extra/os/x86_64",
+                1,
+            ),
+            core_extra.replace(
+                "file:///arch-snapshot/repos/$repo/os/$arch",
+                "file:///arch-snapshot/repos/$repo/os/$arch/",
+                1,
+            ),
+            core_extra.replace(
+                "GPGDir = /etc/pacman.d/gnupg\n",
+                "GPGDir = /etc/pacman.d/gnupg\nInclude = /etc/pacman.d/mirrorlist\n",
+                1,
+            ),
+            core_extra.replace(
+                "GPGDir = /etc/pacman.d/gnupg\n",
+                "GPGDir = /etc/pacman.d/gnupg\nInclude = /etc/pacman.d/custom.conf\n",
+                1,
+            ),
+            core_extra.replace(
+                "[core]\nSigLevel = Required DatabaseOptional\n",
+                "[core]\nSigLevel = Required DatabaseOptional\nInclude = /etc/pacman.d/mirrorlist\n",
+                1,
+            ),
+            core_extra.replace(
+                "[core]\nSigLevel = Required DatabaseOptional\nServer = file:///arch-snapshot/repos/$repo/os/$arch\n",
+                "[core]\nSigLevel = Required DatabaseOptional\nServer = file:///arch-snapshot/repos/$repo/os/$arch\nServer = file:///arch-snapshot/repos/$repo/os/$arch\n",
+                1,
+            ),
+            core_extra.replace(
+                "[extra]\nSigLevel = Required DatabaseOptional\n",
+                "[extra]\nSigLevel = Required DatabaseOptional\nSigLevel = Required DatabaseOptional\n",
+                1,
+            ),
+            core_extra.replace(
+                "[core]\nSigLevel = Required DatabaseOptional\n",
+                "[core]\nSigLevel = Required DatabaseOptional\nUnknownKey = x\n",
+                1,
+            ),
+            zankouria.replace(
+                "[zankouria]\nSigLevel = Required DatabaseRequired\nServer = file:///arch-snapshot/repos/$repo/os/$arch",
+                "[zankouria]\nSigLevel = Required DatabaseRequired\nServer = https://example.invalid/zankouria/os/$arch",
+            ),
+        ]
+        self.assert_pacman_rejected("bad-pacman-repos", bad_confs)
+
+    def test_pacman_conf_rejects_duplicates_unknown_and_partial_config(self):
+        base = VALID_PACMAN_CONF
+        bad_confs = [
+            base + "\n[core]\nSigLevel = Required DatabaseOptional\nServer = file:///arch-snapshot/repos/$repo/os/$arch\n",
+            base + "\n[options]\nArchitecture = x86_64\n",
+            base.replace("Architecture = x86_64\n", "Architecture = x86_64\nArchitecture = auto\n", 1),
+            base.replace("GPGDir = /etc/pacman.d/gnupg\n", "GPGDir = /etc/pacman.d/gnupg\nGPGDir = /etc/pacman.d/gnupg\n", 1),
+            base.replace("CheckSpace\n", "CheckSpace\nCheckSpace\n", 1),
+            base.replace(
+                "NoExtract = etc/pacman.conf etc/pacman.d/mirrorlist\n",
+                "NoExtract = etc/pacman.conf etc/pacman.d/mirrorlist\nNoExtract = etc/pacman.conf\n",
+                1,
+            ),
+            base.replace(
+                "GPGDir = /etc/pacman.d/gnupg\n",
+                "GPGDir = /etc/pacman.d/gnupg\nUnknownOption = x\n",
+                1,
+            ),
+            base.replace("CheckSpace\n", "CheckSpace\nUnknownFlag\n", 1),
+            base.replace(
+                "GPGDir = /etc/pacman.d/gnupg\n",
+                "GPGDir = /etc/pacman.d/gnupg\nRootDir = /tmp/root\n",
+                1,
+            ),
+            base.replace(
+                "GPGDir = /etc/pacman.d/gnupg\n",
+                "GPGDir = /etc/pacman.d/gnupg\nXferCommand = /bin/sh\n",
+                1,
+            ),
+            base.replace(
+                "GPGDir = /etc/pacman.d/gnupg\n",
+                "GPGDir = /etc/pacman.d/gnupg\nCacheServer = http://127.0.0.1\n",
+                1,
+            ),
+            base.replace(
+                "NoExtract = etc/pacman.conf etc/pacman.d/mirrorlist\n",
+                "NoExtract = etc/passwd\n",
+                1,
+            ),
+            base.replace(
+                "NoExtract = etc/pacman.conf etc/pacman.d/mirrorlist\n",
+                "NoExtract = *\n",
+                1,
+            ),
+            base.replace(
+                "[core]\nSigLevel = Required DatabaseOptional\n",
+                "[core]\nSigLevel = Required DatabaseOptional\nBogusFlag\n",
+                1,
+            ),
+            base.replace(
+                "[core]\nSigLevel = Required DatabaseOptional\n",
+                "[core]\nSigLevel = Required DatabaseOptional\nSigLevel = Required DatabaseOptional\n",
+                1,
+            ),
+            base.replace(
+                "SigLevel = Required DatabaseOptional\nLocalFileSigLevel",
+                "SigLevel = Required Unknown\nLocalFileSigLevel",
+                1,
+            ),
+            base.replace("Architecture = x86_64", "Architecture =", 1),
+            base.replace(
+                "[core]\nSigLevel = Required DatabaseOptional\nServer = file:///arch-snapshot/repos/$repo/os/$arch\n",
+                "[core]\nSigLevel = Required DatabaseOptional\n",
+                1,
+            ),
+            base.replace(
+                "[core]\nSigLevel = Required DatabaseOptional\nServer = file:///arch-snapshot/repos/$repo/os/$arch\n",
+                "[core]\nServer = file:///arch-snapshot/repos/$repo/os/$arch\n",
+                1,
+            ),
+            "Architecture = x86_64\n" + base,
+            base + "\n[]\n",
+            "\ufeff" + base,
+        ]
+        required_lines = [
+            "Architecture = x86_64\n",
+            "SigLevel = Required DatabaseOptional\n",
+            "LocalFileSigLevel = Required\n",
+            "RemoteFileSigLevel = Required\n",
+            "GPGDir = /etc/pacman.d/gnupg\n",
+            "DBPath = /var/lib/pacman\n",
+            "CacheDir = /var/cache/pacman/pkg\n",
+            "LogFile = /var/log/pacman.log\n",
+            "HookDir = /etc/pacman.d/hooks\n",
+        ]
+        for line in required_lines:
+            bad_confs.append(base.replace(line, "", 1))
+        bad_confs.append(
+            base.replace(
+                """[options]
+Architecture = x86_64
+HoldPkg = pacman glibc
+CheckSpace
+NoProgressBar
+VerbosePkgLists
+SigLevel = Required DatabaseOptional
+LocalFileSigLevel = Required
+RemoteFileSigLevel = Required
+NoExtract = etc/pacman.conf etc/pacman.d/mirrorlist
+GPGDir = /etc/pacman.d/gnupg
+DBPath = /var/lib/pacman
+CacheDir = /var/cache/pacman/pkg
+LogFile = /var/log/pacman.log
+HookDir = /etc/pacman.d/hooks
+
+""",
+                "",
+                1,
+            )
+        )
+        self.assert_pacman_rejected("bad-pacman-structure", bad_confs)
+
+    def test_pacman_conf_rejects_invalid_or_missing_keyring_gpgdir_and_paths(self):
+        base = VALID_PACMAN_CONF
+        bad_confs = [
+            base.replace("GPGDir = /etc/pacman.d/gnupg\n", "", 1),
+            base.replace("GPGDir = /etc/pacman.d/gnupg", "GPGDir = relative/gnupg", 1),
+            base.replace("GPGDir = /etc/pacman.d/gnupg", "GPGDir = /home/carlos/gnupg", 1),
+            base.replace("GPGDir = /etc/pacman.d/gnupg", "GPGDir = /root/gnupg", 1),
+            base.replace("GPGDir = /etc/pacman.d/gnupg", "GPGDir = /arch-snapshot/gnupg", 1),
+            base.replace("GPGDir = /etc/pacman.d/gnupg", "GPGDir = /sources/gnupg", 1),
+            base.replace("GPGDir = /etc/pacman.d/gnupg", "GPGDir = /out/gnupg", 1),
+            base.replace("GPGDir = /etc/pacman.d/gnupg", "GPGDir = /keys/gnupg", 1),
+            base.replace("GPGDir = /etc/pacman.d/gnupg", "GPGDir = /", 1),
+            base.replace("GPGDir = /etc/pacman.d/gnupg", "GPGDir = /etc/../gnupg", 1),
+            base.replace("GPGDir = /etc/pacman.d/gnupg", "GPGDir = @PINNED_GPGDIR@", 1),
+            base.replace("GPGDir = /etc/pacman.d/gnupg", "GPGDir = /etc/pacman.d/gnupg extra", 1),
+            base.replace("GPGDir = /etc/pacman.d/gnupg\n", "GPGDir = /etc/pacman.d/gnupg\nGPGDir = /etc/pacman.d/gnupg\n", 1),
+        ]
+        for key, value in (
+            ("DBPath", "/var/lib/pacman"),
+            ("CacheDir", "/var/cache/pacman/pkg"),
+            ("LogFile", "/var/log/pacman.log"),
+            ("HookDir", "/etc/pacman.d/hooks"),
+        ):
+            for bad_value in ("relative/path", "/root/x", "/arch-snapshot/x", "/"):
+                bad_confs.append(base.replace(f"{key} = {value}", f"{key} = {bad_value}", 1))
+        self.assert_pacman_rejected("bad-pacman-paths", bad_confs)
+
+    def test_pacman_conf_positive_policies_upstream_and_zankouria(self):
+        literal_servers = VALID_PACMAN_CONF.replace(
+            "[core]\nSigLevel = Required DatabaseOptional\nServer = file:///arch-snapshot/repos/$repo/os/$arch",
+            "[core]\nSigLevel = Required DatabaseOptional\nServer = file:///arch-snapshot/repos/core/os/x86_64",
+        ).replace(
+            "[extra]\nSigLevel = Required DatabaseOptional\nServer = file:///arch-snapshot/repos/$repo/os/$arch",
+            "[extra]\nSigLevel = Required DatabaseOptional\nServer = file:///arch-snapshot/repos/extra/os/x86_64",
+        )
+        global_strict = VALID_PACMAN_CONF.replace(
+            "SigLevel = Required DatabaseOptional\nLocalFileSigLevel",
+            "SigLevel = Required DatabaseRequired\nLocalFileSigLevel",
+            1,
+        )
+        commented = (
+            "# TrustAll SigLevel = Never Include = /etc/pacman.d/mirrorlist\n"
+            + VALID_PACMAN_CONF.replace(
+                "Architecture = x86_64",
+                "Architecture = x86_64 # TrustAll ignorado en comentario",
+                1,
+            )
+        )
+        zankouria_own_gpg = VALID_PACMAN_CONF_ZANKOURIA.replace(
+            "GPGDir = /etc/pacman.d/gnupg", "GPGDir = /var/lib/zankouria/gnupg", 1
+        ).replace(
+            "[zankouria]\nSigLevel = Required DatabaseRequired\nServer = file:///arch-snapshot/repos/$repo/os/$arch",
+            "[zankouria]\nSigLevel = Required DatabaseRequired\nServer = file:///arch-snapshot/repos/zankouria/os/x86_64",
+        )
+        positive_confs = [
+            VALID_PACMAN_CONF,
+            literal_servers,
+            global_strict,
+            commented,
+            VALID_PACMAN_CONF_ZANKOURIA,
+            zankouria_own_gpg,
+        ]
+        for index, conf in enumerate(positive_confs):
+            with self.subTest(case=index):
+                fixture = build_fixture(self.root / f"good-pacman-{index}", pacman_conf=conf)
+                proc = self.run_cli(*self.snapshot_args(fixture, "hashes"))
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertIn("layer.snapshot_hashes=pass", proc.stdout)
+                self.assertIn("status=hashes-match-unverified-not-authorized", proc.stdout)
+
+    def test_pacman_conf_requires_snapshot_dbs_for_policy(self):
+        for index, (conf, skip) in enumerate((
+            (VALID_PACMAN_CONF, ("extra",)),
+            (VALID_PACMAN_CONF_ZANKOURIA, ("zankouria",)),
+            (VALID_PACMAN_CONF, ("core",)),
+        )):
+            with self.subTest(case=index):
+                fixture = build_fixture(
+                    self.root / f"missing-db-{index}",
+                    pacman_conf=conf,
+                    skip_repo_dbs=skip,
+                )
+                proc = self.run_cli(*self.snapshot_args(fixture, "hashes"))
+                self.assert_fails_with(proc, "SNAPSHOT_PACMAN_CONF")
 
     def test_snapshot_symlink_rejected(self):
         fixture = build_fixture(self.root)
@@ -1208,6 +1588,19 @@ class WorkflowStaticTest(unittest.TestCase):
             "ZANKOURIA_VERIFIER_SHA256", "allowlist",
         ):
             self.assertIn(token, raw)
+
+    def test_clean_chroot_workflow_stub_is_disconnected_from_pacman_validator(self):
+        doc = self.load(WORKFLOW_CLEAN)
+        runs = "\n".join(self.run_blocks(doc))
+        self.assertIn("clean_chroot_contract.py preflight", runs)
+        self.assertIn("clean_chroot_contract.py gate", runs)
+        self.assertNotIn("validate-snapshot", runs)
+        self.assertNotIn("validate-config", runs)
+        self.assertNotIn("validate_pacman_conf", runs)
+        self.assertNotIn("pacman.conf", runs)
+        joined = "\n".join(self.walk_strings(doc))
+        self.assertNotIn("validate-snapshot", joined)
+        self.assertEqual(doc["jobs"]["contract-gate"]["env"]["ZANKOURIA_CLEAN_CHROOT_BUILD_ENABLED"], "false")
 
     def test_clean_chroot_workflow_no_false_verified_claims_in_commands(self):
         doc = self.load(WORKFLOW_CLEAN)
