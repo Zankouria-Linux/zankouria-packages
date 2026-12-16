@@ -33,7 +33,9 @@ name: packages-clean-chroot-build-contract
 #      identidad no coincidente -> fail-closed; nunca se afirma verificacion
 #      inexistente. El modo positivo no es release.
 #   4) trust_domain_authorization: solo tras (1)-(3), dominio permitido y material
-#      de confianza real (ancla + keyring sin SKIP). SKIP no es verificacion.
+#      de confianza presente (ancla JSON valida sin placeholders + keyring sin SKIP
+#      con SHA-256 real; esto no autentica criptograficamente el ancla). SKIP no es
+#      verificacion.
 #      El dominio de arch-snapshot.lock es zankouria-test|zankouria-production;
 #      upstream-arch es el dominio del reporte de verificacion upstream, nunca un
 #      dominio valido de lock.
@@ -104,7 +106,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - name: Validar sintaxis de inputs/allowlist y contrato experimental v1 (NO valida snapshot, lock ni firmas; no release)
+      - name: Validar sintaxis de inputs/allowlist y dominio (NO valida snapshot, lock ni firmas, ni reporte experimental; no release)
         env:
           LINUX_BUILD_SHA: ${{ inputs.linux_build_sha }}
           APPROVED_LINUX_SHAS: ${{ vars.ZANKOURIA_APPROVED_LINUX_BUILD_SHAS }}

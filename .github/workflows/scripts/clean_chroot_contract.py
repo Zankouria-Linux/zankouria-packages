@@ -14,9 +14,11 @@ Capas explicitas (nunca se afirma una capa no ejecutada):
    solo por el JSON), release_ready=false y blockers exactamente [ZK-030, ZK-007].
    Cualquier fail/ausencia/keyring/verificador ausente -> fail-closed.
 4. trust_domain_authorization: solo tras (1)-(3), dominio de lock Zankouria permitido
-   (zankouria-test|zankouria-production) y material de confianza real (ancla + keyring
-   sin SKIP). SKIP nunca es verificacion. upstream-arch es el dominio del reporte de
-   verificacion upstream, no un dominio valido de arch-snapshot.lock.
+   (zankouria-test|zankouria-production) y material de confianza presente: ancla JSON
+   regular no vacia sin placeholders y keyring con fuente local y SHA-256 real sin SKIP.
+   SKIP nunca es verificacion; esto no autentica criptograficamente el ancla.
+   upstream-arch es el dominio del reporte de verificacion upstream, no un dominio
+   valido de arch-snapshot.lock.
 
 Este script no implementa criptografia ni inventa claves/fingerprints; el modo
 positivo sigue siendo experimental y nunca release (blockers ZK-030/ZK-007).
@@ -500,7 +502,8 @@ def validate_verifier_report(report, expected_snapshot_id, expected_lock_sha256,
     }
 
 
-def run_real_verifier(verifier_path, verifier_sha, snapshot_dir, snapshot_id, lock_path, trust_domain):
+def run_real_verifier(verifier_path, verifier_sha, snapshot_dir, snapshot_id, lock_path, trust_domain,
+                      expected_lock_sha256):
     if not verifier_path:
         stop("VERIFIER_UNAVAILABLE", "verificador real verify-arch-snapshot ausente; procedencia/firmas upstream NO verificadas")
     if not verifier_sha or not HEX64_RE.fullmatch(verifier_sha):
@@ -533,6 +536,8 @@ def run_real_verifier(verifier_path, verifier_sha, snapshot_dir, snapshot_id, lo
             detail = (proc.stderr or proc.stdout or "").strip().splitlines()
             detail_text = detail[-1][:240] if detail else "sin salida"
             stop("VERIFIER_FAILED", f"verificador real devolvio rc={proc.returncode}: {detail_text}")
+        if sha256_file(lock_path) != expected_lock_sha256:
+            stop("LOCK_CHANGED_DURING_VERIFICATION", "arch-snapshot.lock cambio durante la verificacion; verificacion NO acreditada")
         if not report.is_file() or os.path.islink(report):
             stop("VERIFIER_REPORT_INCOMPLETE", "verificador real no genero reporte; verificacion NO acreditada")
         try:
@@ -542,7 +547,7 @@ def run_real_verifier(verifier_path, verifier_sha, snapshot_dir, snapshot_id, lo
         return validate_verifier_report(
             report_obj,
             snapshot_id,
-            sha256_file(lock_path),
+            expected_lock_sha256,
             actual_sha,
             verifier_sha,
         )
@@ -682,6 +687,7 @@ def cmd_validate_snapshot(args):
             args.snapshot_id,
             args.snapshot_lock,
             args.expected_trust_domain,
+            lock_info["lock_sha256"],
         )
         print("contract=experimental-v1")
         print("verification.scope=experimental")
