@@ -50,7 +50,7 @@ jobs:
           chown -R builder:builder "$GITHUB_WORKSPACE"
       - name: Pruebas unitarias y cobertura (CI no-release)
         run: su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE' && make test test-coverage"
-      - name: Validar PKGBUILDs (CI no-release)
+      - name: Validar PKGBUILDs y politica pacman.conf representativa (CI no-release)
         run: su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE' && make validate"
       - name: Pruebas de contrato CI/clean-chroot (CI no-release)
         run: su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE' && python3 -m unittest discover -s tests/ci -v"
