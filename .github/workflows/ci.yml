@@ -24,6 +24,10 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: packages-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate-hosted-nonrelease:
     name: "validacion-hosted-no-release (ubuntu-latest + contenedor sin privilegios; NO clean chroot/build)"
