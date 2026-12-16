@@ -3,8 +3,12 @@
 
 Capas explicitas (nunca se afirma una capa no ejecutada):
 1. lock_syntax: forma/coherencia cerrada de arch-snapshot.lock; no prueba contenido ni firmas.
-2. snapshot_hashes: SHA-256 de manifiesto/checksums/archivos coinciden con el lock;
-   no prueba procedencia, autenticidad ni firmas.
+2. snapshot_hashes: SHA-256 de manifiesto/checksums/archivos coinciden con el lock
+   y pacman.conf cumple politica estricta por repositorio (upstream [core]/[extra]
+   Required DatabaseOptional con DB fijada en checksums; [zankouria] Required
+   DatabaseRequired; Architecture=x86_64; rutas aisladas; sin TrustAll/Never/Optional
+   de paquete, Include/RootDir/XferCommand/CacheServer ni Server no local); no prueba
+   procedencia, autenticidad ni firmas.
 3. provenance_signatures: solo la verifica un verificador externo real
    verify-arch-snapshot fijado por SHA-256, con rc=0 y reporte conforme al contrato
    experimental v1 cerrado: schema_version=1 entero, result=pass, scope=experimental,
@@ -29,6 +33,7 @@ import datetime
 import hashlib
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -250,28 +255,257 @@ def validate_lock_syntax(lock_path, expected_id):
     }
 
 
-def validate_pacman_conf(path):
+PACMAN_PLACEHOLDER_RE = re.compile(
+    r"<[^<>]*>|@[A-Za-z0-9_./:+-]*[A-Za-z0-9_]@|\bPENDIENTE\b", re.IGNORECASE
+)
+PACMAN_SECTIONS = ("options", "core", "extra", "zankouria")
+PACMAN_REQUIRED_REPOS = ("core", "extra")
+PACMAN_REQUIRED_OPTIONS = {
+    "architecture",
+    "siglevel",
+    "localfilesiglevel",
+    "remotefilesiglevel",
+    "gpgdir",
+    "dbpath",
+    "cachedir",
+    "logfile",
+    "hookdir",
+}
+PACMAN_SENSITIVE_OPTIONS = PACMAN_REQUIRED_OPTIONS
+PACMAN_DENIED_OPTIONS = {"include", "rootdir", "xfercommand", "cacheserver"}
+PACMAN_BENIGN_FLAGS = {
+    "checkspace",
+    "color",
+    "disabledownloadtimeout",
+    "ilovecandy",
+    "noprogressbar",
+    "totaldownload",
+    "usesyslog",
+    "verbosepkglists",
+}
+PACMAN_BENIGN_VALUES = {
+    "cleanmethod",
+    "downloaduser",
+    "holdpkg",
+    "noextract",
+    "paralleldownloads",
+}
+PACMAN_FORBIDDEN_SIG = {
+    "optional",
+    "never",
+    "trustall",
+    "trustedall",
+    "packageoptional",
+    "packagenever",
+    "packagetrustall",
+    "databaseneutral",
+    "databasenever",
+    "databasetrustall",
+}
+PACMAN_UPSTREAM_SIG = {"required", "databaseoptional"}
+PACMAN_ZANKOURIA_SIG = {"required", "databaserequired"}
+PACMAN_HOST_PREFIXES = ("/home/", "/mnt/", "/media/", "/root/", "/Users/")
+PACMAN_READONLY_PREFIXES = ("/arch-snapshot", "/sources", "/out", "/keys")
+PACMAN_NOEXTRACT_ALLOWED = {"etc/pacman.conf", "etc/pacman.d/mirrorlist"}
+
+
+def pacman_has_placeholder(value):
+    return bool(PACMAN_PLACEHOLDER_RE.search(value))
+
+
+def split_pacman_siglevel(value, context, repo_name=None):
+    tokens = [token.lower() for token in value.split()]
+    if not tokens:
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: SigLevel vacio en {context}")
+    if any(token in PACMAN_FORBIDDEN_SIG for token in tokens):
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: SigLevel debilitado (Optional/Never/TrustAll) en {context}: {value}")
+    if len(set(tokens)) != len(tokens):
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: tokens SigLevel duplicados en {context}: {value}")
+    token_set = set(tokens)
+    if "required" not in token_set and "packagerequired" not in token_set:
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: SigLevel debe exigir Required en {context}: {value}")
+    if context == "options":
+        if token_set not in (PACMAN_UPSTREAM_SIG, PACMAN_ZANKOURIA_SIG):
+            stop("SNAPSHOT_PACMAN_CONF", "pacman.conf: SigLevel de [options] solo admite Required DatabaseOptional o Required DatabaseRequired")
+    elif repo_name in {"core", "extra"}:
+        if token_set != PACMAN_UPSTREAM_SIG:
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: [{repo_name}] debe usar exactamente 'SigLevel = Required DatabaseOptional' (DBs Arch sin .sig upstream)")
+    elif repo_name == "zankouria":
+        if token_set != PACMAN_ZANKOURIA_SIG:
+            stop("SNAPSHOT_PACMAN_CONF", "pacman.conf: [zankouria] debe usar exactamente 'SigLevel = Required DatabaseRequired'")
+    return token_set
+
+
+def validate_pacman_path(label, value):
+    if pacman_has_placeholder(value):
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: {label} contiene marcador sin renderizar")
+    if any(ch.isspace() for ch in value) or any(ord(ch) < 32 for ch in value):
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: {label} contiene espacios/control: {value!r}")
+    if not value.startswith("/"):
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: {label} debe ser ruta absoluta: {value!r}")
+    if value == "/":
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: {label} no puede ser '/'")
+    if ".." in value.split("/"):
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: {label} no puede contener '..': {value!r}")
+    normalized = posixpath.normpath(value)
+    if normalized != value.rstrip("/") and normalized != value:
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: {label} no esta normalizado: {value!r}")
+    if any(value == prefix.rstrip("/") or value.startswith(prefix) for prefix in PACMAN_HOST_PREFIXES):
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: {label} apunta a ruta de host no aislada: {value!r}")
+    if any(value == prefix or value.startswith(prefix + "/") for prefix in PACMAN_READONLY_PREFIXES):
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: {label} debe ser escribible y aislado, no bajo montaje de solo lectura: {value!r}")
+
+
+def parse_pacman_conf(text):
+    sections = {}
+    current = None
+    for lineno, raw_line in enumerate(text.splitlines(), 1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        code = re.split(r"\s+#", line, maxsplit=1)[0].strip()
+        if not code:
+            continue
+        if pacman_has_placeholder(code):
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: marcador sin renderizar en linea {lineno}")
+        if code.startswith("[") and code.endswith("]"):
+            name = code[1:-1].strip()
+            if not name:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: seccion vacia en linea {lineno}")
+            if name in sections:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: seccion duplicada [{name}]")
+            if name not in PACMAN_SECTIONS:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: seccion no permitida [{name}] (solo options, core, extra y zankouria)")
+            sections[name] = []
+            current = name
+            continue
+        if current is None:
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: directiva fuera de seccion en linea {lineno}")
+        if "=" in code:
+            key, value = code.split("=", 1)
+            key = key.strip()
+            value = value.strip()
+            if not key:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: clave vacia en linea {lineno}")
+            if not value:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: valor vacio para {key} en linea {lineno}")
+            sections[current].append((key.lower(), value, lineno, True))
+        else:
+            if current != "options":
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: directiva sin '=' fuera de [options] en linea {lineno}: {code}")
+            sections[current].append((code.lower(), None, lineno, False))
+    if "options" not in sections:
+        stop("SNAPSHOT_PACMAN_CONF", "pacman.conf: falta seccion [options]")
+    for repo in PACMAN_REQUIRED_REPOS:
+        if repo not in sections:
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: falta seccion obligatoria [{repo}]")
+    return sections
+
+
+def validate_pacman_options(sections):
+    options = {}
+    for key, value, lineno, has_equals in sections["options"]:
+        if key in PACMAN_DENIED_OPTIONS:
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: directiva no permitida en [options]: {key}")
+        if key in PACMAN_SENSITIVE_OPTIONS:
+            if key in options:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: directiva duplicada en [options]: {key}")
+            if not has_equals:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: {key} requiere valor en linea {lineno}")
+            options[key] = value
+        elif key in PACMAN_BENIGN_FLAGS:
+            if key in options:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: directiva duplicada en [options]: {key}")
+            if has_equals:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: {key} es flag sin valor en linea {lineno}")
+            options[key] = None
+        elif key in PACMAN_BENIGN_VALUES:
+            if key in options:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: directiva duplicada en [options]: {key}")
+            if not has_equals:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: {key} requiere valor en linea {lineno}")
+            options[key] = value
+        else:
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: directiva desconocida en [options]: {key}")
+    missing = sorted(PACMAN_REQUIRED_OPTIONS - set(options))
+    if missing:
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: faltan opciones obligatorias en [options]: {', '.join(missing)}")
+    if options["architecture"] != "x86_64":
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: Architecture debe ser x86_64 (recibido: {options['architecture']!r})")
+    for key in ("localfilesiglevel", "remotefilesiglevel"):
+        if [token.lower() for token in options[key].split()] != ["required"]:
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: {key} debe ser Required (recibido: {options[key]!r})")
+    split_pacman_siglevel(options["siglevel"], "options")
+    for key in ("gpgdir", "dbpath", "cachedir", "logfile", "hookdir"):
+        validate_pacman_path(key, options[key])
+    if "noextract" in options:
+        tokens = options["noextract"].split()
+        if not tokens or len(set(tokens)) != len(tokens) or any(token not in PACMAN_NOEXTRACT_ALLOWED for token in tokens):
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: NoExtract no permitido (solo etc/pacman.conf y etc/pacman.d/mirrorlist): {options['noextract']!r}")
+    if "paralleldownloads" in options:
+        if not options["paralleldownloads"].isdigit() or int(options["paralleldownloads"]) <= 0:
+            stop("SNAPSHOT_PACMAN_CONF", "pacman.conf: ParallelDownloads debe ser entero positivo")
+    if "cleanmethod" in options:
+        tokens = [token.lower() for token in options["cleanmethod"].split()]
+        if not tokens or any(token not in {"keepinstalled", "keepcurrent"} for token in tokens) or len(set(tokens)) != len(tokens):
+            stop("SNAPSHOT_PACMAN_CONF", "pacman.conf: CleanMethod invalido")
+    return options
+
+
+def validate_pacman_repos(sections, snapshot_dir, checksum_entries=None):
+    for repo_name, entries in sections.items():
+        if repo_name == "options":
+            continue
+        repo_keys = {}
+        for key, value, lineno, has_equals in entries:
+            if not has_equals:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: directiva sin '=' en [{repo_name}] linea {lineno}")
+            if key in PACMAN_DENIED_OPTIONS:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: directiva no permitida en [{repo_name}]: {key}")
+            if key not in {"server", "siglevel"}:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: clave desconocida en [{repo_name}]: {key}")
+            if key in repo_keys:
+                stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: directiva duplicada en [{repo_name}]: {key}")
+            repo_keys[key] = value
+        if "siglevel" not in repo_keys:
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: falta SigLevel explicito en [{repo_name}]")
+        if "server" not in repo_keys:
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: falta Server explicito en [{repo_name}]")
+        split_pacman_siglevel(repo_keys["siglevel"], f"repo [{repo_name}]", repo_name)
+        server = repo_keys["server"]
+        expected_template = "file:///arch-snapshot/repos/$repo/os/$arch"
+        expected_literal = f"file:///arch-snapshot/repos/{repo_name}/os/x86_64"
+        if server not in {expected_template, expected_literal}:
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf: Server no autorizado en [{repo_name}]: {server!r}; se exige {expected_template} (snapshot local en /arch-snapshot)")
+        repo_dir = Path(snapshot_dir) / "repos" / repo_name / "os" / "x86_64"
+        if os.path.islink(repo_dir) or not repo_dir.is_dir():
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf/snapshot: falta directorio de repo regular para [{repo_name}]: repos/{repo_name}/os/x86_64")
+        db_rel = f"repos/{repo_name}/os/x86_64/{repo_name}.db"
+        db_path = Path(snapshot_dir) / db_rel
+        if os.path.islink(db_path) or not db_path.is_file():
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf/snapshot: falta DB {repo_name}.db para [{repo_name}] (necesaria para verificar por checksums)")
+        if checksum_entries is not None and db_rel not in checksum_entries:
+            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf/snapshot: DB {db_rel} no esta fijada en checksums.sha256")
+
+
+def validate_pacman_conf(path, snapshot_dir, checksum_entries=None):
     if not path.is_file() or os.path.islink(path):
         stop("SNAPSHOT_INCOMPLETE", "falta pacman.conf regular del snapshot")
     try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
+        raw = path.read_bytes()
+    except OSError as exc:
         stop("SNAPSHOT_PACMAN_CONF", f"no se pudo leer pacman.conf: {exc}")
-    active = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-    if re.search(r"TrustAll", active, re.IGNORECASE):
-        stop("SNAPSHOT_PACMAN_CONF", "pacman.conf contiene TrustAll")
-    if re.search(r"SigLevel[^\n]*\bNever\b", active, re.IGNORECASE):
-        stop("SNAPSHOT_PACMAN_CONF", "pacman.conf contiene SigLevel Never")
-    if re.search(r"@[^@\s]+@", active) or re.search(r"<[A-Z][A-Z0-9_. -]*>", active):
-        stop("SNAPSHOT_PACMAN_CONF", "pacman.conf contiene marcadores sin renderizar")
-    if re.search(r"^\s*Include\s*=\s*/etc/pacman\.d/mirrorlist", active, re.IGNORECASE | re.MULTILINE):
-        stop("SNAPSHOT_PACMAN_CONF", "pacman.conf del snapshot no debe incluir /etc/pacman.d/mirrorlist")
-    servers = re.findall(r"^\s*Server\s*=\s*(\S+)\s*$", active, re.IGNORECASE | re.MULTILINE)
-    if not servers:
-        stop("SNAPSHOT_PACMAN_CONF", "pacman.conf del snapshot debe declarar Server local del snapshot")
-    for server in servers:
-        if not server.startswith("file:///arch-snapshot/"):
-            stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf del snapshot contiene Server no local/rolling: {server}")
+    if raw.startswith(b"\xef\xbb\xbf"):
+        stop("SNAPSHOT_PACMAN_CONF", "pacman.conf: BOM UTF-8 no permitido")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        stop("SNAPSHOT_PACMAN_CONF", f"pacman.conf no es UTF-8 valido: {exc}")
+    if "\x00" in text:
+        stop("SNAPSHOT_PACMAN_CONF", "pacman.conf contiene NUL")
+    sections = parse_pacman_conf(text)
+    validate_pacman_options(sections)
+    validate_pacman_repos(sections, snapshot_dir, checksum_entries)
 
 
 def validate_snapshot_hashes(snapshot_dir, lock_info):
@@ -343,7 +577,7 @@ def validate_snapshot_hashes(snapshot_dir, lock_info):
             stop("SNAPSHOT_SYMLINK", f"archivo listado no es regular: {rel}")
         if sha256_file(target) != expected:
             stop("CHECKSUM_MISMATCH", f"checksum SHA-256 no coincide: {rel}")
-    validate_pacman_conf(pacman_conf)
+    validate_pacman_conf(pacman_conf, snap, listed)
     return {
         "files": len(listed),
         "manifest_sha256": lock_info["manifest_sha256"],

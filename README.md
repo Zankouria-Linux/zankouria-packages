@@ -29,6 +29,28 @@ make validate
 El build completo se orquesta desde `zankouria-linux` con
 `dependencies.lock`, que fija el commit exacto de este repositorio.
 
+## Contrato clean-chroot (stub fail-closed, no operativo)
+
+`.github/workflows/clean-chroot-build.yml` sigue siendo un stub hosted
+deshabilitado: solo `workflow_dispatch`, sin runner self-hosted, secretos,
+Docker, privilegios ni build; el job solo ejecuta `preflight` y falla siempre
+en `gate`. No invoca `validate-snapshot`, por lo que hoy no valida ningun
+snapshot local y clean-chroot no es operativo.
+
+`.github/workflows/scripts/clean_chroot_contract.py` valida `pacman.conf` de
+forma estricta dentro de `validate-snapshot --stage hashes` (offline/tests):
+`[options]` cerrada (`Architecture=x86_64`, `SigLevel`, `LocalFileSigLevel` y
+`RemoteFileSigLevel=Required`, `GPGDir`/`DBPath`/`CacheDir`/`LogFile`/`HookDir`
+absolutos, normalizados y aislados, sin `Include`/`RootDir`/`XferCommand`/
+`CacheServer`, valores desconocidos ni duplicados); `[core]` y `[extra]`
+obligatorios con `SigLevel = Required DatabaseOptional` y DB `<repo>.db`
+presente en el snapshot y fijada en `checksums.sha256` (la DB upstream no
+tiene `.sig`); `[zankouria]` opcional con `SigLevel = Required DatabaseRequired`;
+`Server` solo `file:///arch-snapshot/repos/$repo/os/$arch` o la ruta literal
+del repo; se rechazan `TrustAll`, `Never`, `Optional` de paquete, overrides que
+debiliten la politica, repos inesperados, placeholders y rutas no permitidas.
+Esta validacion no acredita firmas ni procedencia ni autoriza release.
+
 ## Fuentes autocontenidas
 
 `zankouria-cli` declara un único `zankouria-cli-0.1.0.tar.gz` versionado en su
