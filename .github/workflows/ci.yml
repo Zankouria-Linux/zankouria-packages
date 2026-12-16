@@ -9,11 +9,12 @@ name: packages-ci-validacion-hosted-no-release
 # - La imagen está fijada por digest real (verificado 2026-12-15), pero es rolling:
 #   pacman -Syu resuelve paquetes Arch móviles en cada ejecución, por lo que el
 #   resultado no es reproducible.
-# - El contrato de build limpio se retiró de esta PR por hallazgos de auditoría
-#   (validación sintética de snapshot y job self-hosted privilegiado sin controles).
-#   Se reintroducirá cuando existan verify-arch-snapshot (ZK-032), claves/firmas de
-#   producción (ZK-030), snapshot Arch real y un runner aprobado; este workflow
-#   solo valida PKGBUILDs/tests como no-release.
+# - El contrato de build limpio permanece DESHABILITADO/stub fail-closed en
+#   clean-chroot-build.yml (solo workflow_dispatch hosted, sin job self-hosted ni
+#   build): no existe verify-arch-snapshot (ZK-032), material de confianza real
+#   (ZK-030), snapshot Arch autorizado ni runner/Environment aprobado. Este workflow
+#   solo valida PKGBUILDs/tests del checkout y ejecuta los tests de contrato CI,
+#   incluida la validacion del reporte experimental v1 (sin build ni release).
 # - Sin secretos ni claves de firma; sin eventos privilegiados de PR; sin publicar releases,
 #   repositorios binarios ni artifacts. Cualquier artifact CI futuro debe llamarse
 #   "*-ci-unsigned-non-release", declarar retention-days y no publicarse.
@@ -42,7 +43,7 @@ jobs:
         run: |
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm base-devel python git python-coverage
+          pacman -Syu --noconfirm base-devel python git python-coverage python-yaml
       - name: Preparar usuario de build no root
         run: |
           useradd -m -s /bin/bash builder
@@ -51,3 +52,5 @@ jobs:
         run: su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE' && make test test-coverage"
       - name: Validar PKGBUILDs (CI no-release)
         run: su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE' && make validate"
+      - name: Pruebas de contrato CI/clean-chroot (CI no-release)
+        run: su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE' && python3 -m unittest discover -s tests/ci -v"

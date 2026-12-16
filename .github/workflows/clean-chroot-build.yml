@@ -1,0 +1,135 @@
+name: packages-clean-chroot-build-contract
+
+# ESTADO: DESHABILITADO / STUB FAIL-CLOSED, NO OPERATIVO.
+# No existe verificador real verify-arch-snapshot (ZK-032), no existe material de
+# confianza/clave de produccion (ZK-030; zankouria-keyring sigue con sha256sums=SKIP),
+# no hay snapshot Arch real autorizado, no hay GitHub Environment protegido y no hay
+# runner self-hosted aprobado registrado.
+#
+# Por eso este workflow:
+# - NO contiene job self-hosted, NO usa runs-on self-hosted, NO invoca Docker y
+#   NO ejecuta ningun build. Cualquier dispatch valido falla explicitamente en el
+#   gate con "clean-chroot build DESHABILITADO".
+# - Solo existe workflow_dispatch (sin pull_request/push/pull_request_target) y solo
+#   admite refs/heads/main.
+# - Ejecuta unicamente validacion sintactica de inputs y allowlist en runner hosted.
+#   NO valida el lock/snapshot local, NO afirma verificacion criptografica y NO
+#   presenta el resultado como build limpio validado ni como snapshot/lock verificados.
+#   release_ready=false (bloqueadores ZK-030/ZK-007/ZK-032).
+# - Capas del contrato (en .github/workflows/scripts/clean_chroot_contract.py):
+#   1) lock_syntax: forma/coherencia del arch-snapshot.lock (no contenido/firmas).
+#   2) snapshot_hashes: hashes SHA-256 de manifiesto/checksums/archivos coincidentes
+#      (no procedencia ni firmas).
+#   3) provenance_signatures: solo la acredita un verificador externo real
+#      verify-arch-snapshot fijado por SHA-256 en pin/allowlist versionada (nunca
+#      tomado del JSON del reporte), con rc=0 y reporte JSON estricto conforme al
+#      contrato experimental v1: schema_version=1 (entero), result=pass,
+#      scope=experimental, trust_domain=upstream-arch, snapshot_id real,
+#      lock_sha256 real, generated_at RFC3339 UTC Z fresco (<=5 min, sin timestamp
+#      futuro), verification.performed=true, los 4 checks true, verifier
+#      {name=verify-arch-snapshot, version no vacia, sha256=SHA real del ejecutable
+#      y del pin externo}, release_ready=false y blockers exactamente
+#      ["ZK-030","ZK-007"]. Ausencia, fail, JSON invalido, campos faltantes/extra o
+#      identidad no coincidente -> fail-closed; nunca se afirma verificacion
+#      inexistente. El modo positivo no es release.
+#   4) trust_domain_authorization: solo tras (1)-(3), dominio permitido y material
+#      de confianza real (ancla + keyring sin SKIP). SKIP no es verificacion.
+#      El dominio de arch-snapshot.lock es zankouria-test|zankouria-production;
+#      upstream-arch es el dominio del reporte de verificacion upstream, nunca un
+#      dominio valido de lock.
+#
+# PARA HABILITAR EL BUILD EN UNA PR REVISADA FUTURA (no basta editar este archivo):
+# 1) Propietario (UI/API, no ejecutado por este cambio): crear GitHub Environment
+#    "zankouria-clean-chroot" con Required reviewers, "Prevent self-review" y
+#    Deployment branches = Selected branches -> main. API de referencia:
+#    PUT /repos/Zankouria-Linux/zankouria-packages/environments/zankouria-clean-chroot
+#    (con deployment_branch_policy protegido y reviewers); no modificar main,
+#    protecciones, rulesets ni bypass desde CI.
+# 2) Configurar variables de repositorio aprobadas (nunca inputs arbitrarios):
+#    ZANKOURIA_APPROVED_LINUX_BUILD_SHAS (allowlist de commits revisados, ancestros
+#    de main protegido de zankouria-linux), ZANKOURIA_SNAPSHOT_ROOT (raiz local
+#    permitida en runner), ZANKOURIA_ALLOWED_TRUST_DOMAINS,
+#    ZANKOURIA_CLEAN_CHROOT_TRUST_DOMAIN, ZANKOURIA_VERIFIER_PATH y
+#    ZANKOURIA_VERIFIER_SHA256 (verificador real ZK-032 fijado por SHA-256 en
+#    pin/allowlist versionada), ZANKOURIA_TRUST_ANCHOR_PATH.
+# 3) Provisionar material de confianza real ZK-030 (clave/ancla de produccion
+#    versionada, keyring sin SKIP) sin inventar claves/fingerprints y un runner
+#    aislado self-hosted efimero/dedicado aprobado; sin Docker --privileged ni
+#    --network host desde codigo no confiable. El validador validate-config rechaza
+#    configuraciones inseguras; los tests versionados cubren los negativos.
+# 4) Anadir el job self-hosted con environment, permisos contents: read, concurrencia,
+#    checkout fijado, validacion de origen del commit y gates de este contrato.
+#
+# Keyring: este workflow no depende de out/zankouria-dev-key.gpg ni de
+# ZANKOURIA_DEV_KEY_FILE; ausencia de material de confianza o SKIP -> fail-closed.
+on:
+  workflow_dispatch:
+    inputs:
+      linux_build_sha:
+        description: "SHA completo 40 hex de Zankouria-Linux/zankouria-linux (debe estar en allowlist aprobada)"
+        required: true
+        type: string
+      arch_snapshot_id:
+        description: "ID inmutable D: arch-x86_64-YYYY-MM-DD-<64 hex minusculas> (fecha real)"
+        required: true
+        type: string
+      arch_snapshot_dir:
+        description: "Ruta local bajo ZANKOURIA_SNAPSHOT_ROOT al bundle inmutable D (no se usa en hosted)"
+        required: true
+        type: string
+      arch_snapshot_lock:
+        description: "Ruta local bajo ZANKOURIA_SNAPSHOT_ROOT a arch-snapshot.lock (no se usa en hosted)"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: packages-clean-chroot-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  contract-gate:
+    name: "contract-gate hosted (NO build; clean-chroot DESHABILITADO hasta ZK-032/ZK-030/runner aprobado)"
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    env:
+      ZANKOURIA_CLEAN_CHROOT_BUILD_ENABLED: "false"
+    steps:
+      - name: Checkout sin credenciales persistidas
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Validar sintaxis de inputs/allowlist y contrato experimental v1 (NO valida snapshot, lock ni firmas; no release)
+        env:
+          LINUX_BUILD_SHA: ${{ inputs.linux_build_sha }}
+          APPROVED_LINUX_SHAS: ${{ vars.ZANKOURIA_APPROVED_LINUX_BUILD_SHAS }}
+          ARCH_SNAPSHOT_ID: ${{ inputs.arch_snapshot_id }}
+          ARCH_SNAPSHOT_DIR: ${{ inputs.arch_snapshot_dir }}
+          ARCH_SNAPSHOT_LOCK: ${{ inputs.arch_snapshot_lock }}
+          ALLOWED_SNAPSHOT_ROOT: ${{ vars.ZANKOURIA_SNAPSHOT_ROOT }}
+          TRUST_DOMAIN: ${{ vars.ZANKOURIA_CLEAN_CHROOT_TRUST_DOMAIN }}
+          ALLOWED_TRUST_DOMAINS: ${{ vars.ZANKOURIA_ALLOWED_TRUST_DOMAINS }}
+        run: |
+          set -euo pipefail
+          python3 -I .github/workflows/scripts/clean_chroot_contract.py preflight \
+            --ref "$GITHUB_REF" \
+            --linux-build-sha "$LINUX_BUILD_SHA" \
+            --approved-linux-shas "$APPROVED_LINUX_SHAS" \
+            --snapshot-id "$ARCH_SNAPSHOT_ID" \
+            --snapshot-dir "$ARCH_SNAPSHOT_DIR" \
+            --snapshot-lock "$ARCH_SNAPSHOT_LOCK" \
+            --allowed-snapshot-root "$ALLOWED_SNAPSHOT_ROOT" \
+            --trust-domain "$TRUST_DOMAIN" \
+            --allowed-trust-domains "$ALLOWED_TRUST_DOMAINS"
+      - name: "Gate de confianza fail-closed (falla explicitamente; build deshabilitado)"
+        env:
+          BUILD_ENABLED: ${{ env.ZANKOURIA_CLEAN_CHROOT_BUILD_ENABLED }}
+        run: |
+          set -euo pipefail
+          python3 -I .github/workflows/scripts/clean_chroot_contract.py gate \
+            --build-enabled "$BUILD_ENABLED"
