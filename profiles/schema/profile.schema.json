@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zankouria.invalid/schemas/profile.schema.json",
+  "title": "Zankouria profile manifest",
+  "description": "Contrato común de perfiles v1.0. Referencia declarativa; profiles/validate_profiles.py aplica las reglas fail-closed y de composición.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "description",
+    "kind",
+    "default_enabled",
+    "depends_on",
+    "conflicts_with",
+    "packages",
+    "hardware_requirements",
+    "warnings",
+    "documentation"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "base",
+        "development",
+        "ai-ml",
+        "data-engineering",
+        "local-llm",
+        "gaming",
+        "gpu-compute"
+      ]
+    },
+    "default_enabled": {
+      "type": "boolean"
+    },
+    "depends_on": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/profile_id"
+      },
+      "uniqueItems": true
+    },
+    "conflicts_with": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/profile_id"
+      },
+      "uniqueItems": true
+    },
+    "packages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/package"
+      }
+    },
+    "hardware_requirements": {
+      "$ref": "#/$defs/hardware_requirements"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "documentation": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "gpu_addon": {
+      "$ref": "#/$defs/gpu_addon"
+    }
+  },
+  "$defs": {
+    "profile_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "package_name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9@._+-]*$",
+      "minLength": 1
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "source",
+        "license_class",
+        "role",
+        "dependencies",
+        "hardware_conditions",
+        "justification"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/package_name"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "core",
+            "extra",
+            "multilib",
+            "zankouria",
+            "AUR revisado",
+            "upstream"
+          ]
+        },
+        "license_class": {
+          "type": "string",
+          "enum": [
+            "FOSS",
+            "Mixed",
+            "Proprietary",
+            "Unknown"
+          ]
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "required",
+            "recommended",
+            "optional"
+          ]
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/package_name"
+          },
+          "uniqueItems": true
+        },
+        "hardware_conditions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "justification": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "hardware_requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "architectures",
+        "min_ram_gb",
+        "min_disk_gb",
+        "requires_gpu",
+        "gpu_vendors",
+        "notes"
+      ],
+      "properties": {
+        "architectures": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "min_ram_gb": {
+          "type": "number",
+          "minimum": 0
+        },
+        "min_disk_gb": {
+          "type": "number",
+          "minimum": 0
+        },
+        "requires_gpu": {
+          "type": "boolean"
+        },
+        "gpu_vendors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "amd",
+              "intel",
+              "nvidia"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "gpu_addon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vendor",
+        "compute_stack",
+        "driver_auto_install",
+        "requires_explicit_consent",
+        "driver_packages"
+      ],
+      "properties": {
+        "vendor": {
+          "type": "string",
+          "enum": [
+            "amd",
+            "intel",
+            "nvidia"
+          ]
+        },
+        "compute_stack": {
+          "type": "string",
+          "enum": [
+            "rocm",
+            "cuda",
+            "oneapi"
+          ]
+        },
+        "driver_auto_install": {
+          "type": "boolean",
+          "const": false
+        },
+        "requires_explicit_consent": {
+          "type": "boolean"
+        },
+        "driver_packages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/package_name"
+          },
+          "uniqueItems": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,177 @@
+# Arquitectura de perfiles y composición de instalación
+
+**Alcance (H-03):** contrato experimental y hoja de ruta futura. No modifica el
+alcance formal de Zankouria 0.1 (ADR-0017; perfiles especializados fuera de
+0.1, ZK-046 en M4 como tarea futura) ni declara 0.1 finalizada. No se modifican
+ADR aprobadas ni `docs/TASK_BACKLOG.md`.
+
+## Principios
+
+- **Base ligero siempre presente:** el perfil `base` (`default_enabled: true`,
+  FOSS) aporta el sistema mínimo Arch + identidad/CLI Zankouria. Toda
+  composición lo incluye aunque no se pida.
+- **Perfiles especializados opcionales y desactivados por defecto:**
+  Development, AI/ML, Data Engineering, Local LLM y Gaming se activan por
+  selección explícita (`default_enabled: false`); no arrastran drivers GPU.
+- **Aceleradores GPU como complementos separados:** AMD/NVIDIA/Intel GPU Compute
+  son add-ons `kind: gpu-compute` opt-in, con `driver_auto_install: false`.
+  NVIDIA declara `Mixed`/`Proprietary` y `requires_explicit_consent: true`; no
+  se instala automáticamente ni en silencio.
+- **FOSS-first con excepciones explícitas:** `Mixed`/`Proprietary` solo con
+  justificación por paquete, avisos y consentimiento (flujo ADR-0010
+  pendiente). `Unknown` nunca se admite en perfil activo.
+- **Datos, no código:** añadir un perfil es añadir `profiles/<id>/profile.yaml`
+  validado; ni CLI ni instalador central contienen listas de perfiles.
+
+## Capas del producto
+
+```text
+archinstall 0.1 (instalador de referencia; KDE Plasma por defecto en la capa
+de escritorio/ISO, fuera del perfil Base ligero)
+        │
+        ├── perfil Base (siempre) ── sistema mínimo Arch + zankouria-base/cli
+        ├── perfiles de dominio opcionales (Development, AI/ML, Data Eng., Local LLM, Gaming)
+        └── add-ons GPU opcionales (AMD/NVIDIA/Intel GPU Compute; explícitos)
+```
+
+KDE Plasma sigue siendo el escritorio por defecto del producto y se gestiona en
+la selección de escritorio de `archinstall`/ISO (donde ya viven
+`zankouria-branding`, `zankouria-kde-theme`, `zankouria-wallpapers`). El perfil
+Base no incluye KDE ni `linux-firmware`/drivers GPU: el firmware es una
+excepción explícita de hardware (`FOSS_POLICY`) que se decide aparte. Esto
+mantiene Base pequeño y auditable; no reduce el compromiso de KDE por defecto
+en la instalación de escritorio.
+
+Los repositorios funcionales (`core`, `system`, `ai`, `gpu`, `dev`, `gaming`,
+`desktop`, `nvidia`) son destinos de artefactos; el perfil declara procedencia
+y licencia por paquete, no por repositorio.
+
+## Contrato de manifiesto y catálogo
+
+- Manifiesto: `profiles/<id>/profile.yaml` (`schema_version: "1.0"`), reglas en
+  `profiles/README.md` y `profiles/schema/profile.schema.json`.
+- Base: `profiles/base/profile.yaml`. Add-ons GPU en
+  `profiles/addons/<vendor>-gpu-compute/profile.yaml` (id = directorio).
+- Catálogo verificado: `profiles/catalog/verified-packages.yaml`, solo paquetes
+  reales de repos oficiales Arch (`core`/`extra`/`multilib`) o Zankouria
+  (`zankouria`), con `license_raw` exacta y `license_class`
+  `FOSS`/`Mixed`/`Proprietary`; sin `Unknown`, sin AUR, sin paquetes
+  inventados. `AUR revisado` y `upstream` existen en el enum del schema para
+  trazabilidad/futuro, pero el catálogo publicado no los incluye y el validador
+  rechaza AUR en perfiles activos (`PACKAGE_POLICY`). Cualquier propuesta
+  upstream futura requeriría entrada verificada propia, `role` recommended u
+  optional y aviso de instalación vía venv/upstream, nunca required.
+- La matriz humana y evidencia de la consulta Arch del 2026-12-17 está en
+  `profiles/docs/CATALOG.md` y `agent-01-evidence/arch-packages-2026-12-17.json`.
+- Clasificación de licencias: se registra la licencia propia verificada y se
+  anotan cierres conocidos (p. ej. `nvidia-open-dkms`/`nvidia-settings` Mixed
+  por `nvidia-utils`; `python-pytorch`/`tensorflow` Mixed por `intel-oneapi-*`
+  propietario; `cuda`/`cudnn`/`nvidia-utils` Proprietary). La auditoría de
+  cierre/SBOM ZK-022 sigue pendiente; este contrato no certifica licencias.
+
+## Resolución de composición
+
+Algoritmo en `profiles/validate_profiles.py::resolve_profiles` (fail-closed):
+
+1. Validar selección: ID desconocido → `UNKNOWN_PROFILE`; Base siempre se
+   añade; `depends_on` se expande en DFS con detección de ciclos
+   (`DEPENDENCY_CYCLE`) y dependencias inexistentes (`UNKNOWN_DEPENDENCY`).
+2. Conflictos: se comprueba la unión de `conflicts_with` de todos los perfiles
+   seleccionados (aunque solo un lado lo declare) → `PROFILE_CONFLICT`. La
+   validación global rechaza además un perfil cuyo cierre de dependencias
+   incluya un conflicto.
+3. Hardware: intersección de `architectures` (vacía →
+   `ARCHITECTURE_INCOMPATIBLE`), `max` de RAM/disco, unión de `gpu_vendors` y
+   `requires_gpu` si algún perfil lo exige, unión de notas.
+4. Paquetes: deduplicación por `name`; si el mismo paquete aparece en varios
+   perfiles se conserva el rol más fuerte (`required > recommended > optional`)
+   y se registran los perfiles de origen; `source`/`license_class` deben
+   coincidir con el catálogo y entre apariciones
+   (`PACKAGE_METADATA_MISMATCH`/`PACKAGE_METADATA_CONFLICT`).
+5. Licencias/seguridad: cualquier `Unknown` o AUR falla
+   (`LICENSE_UNKNOWN_FORBIDDEN`/`SOURCE_NOT_ADMISSIBLE`); cualquier paquete
+   GPU protegido fuera de `kind: gpu-compute` falla
+   (`GPU_PACKAGE_OUTSIDE_ADDON`). `requires_explicit_consent` del plan es
+   `true` si hay cualquier `Mixed`/`Proprietary` o si un add-on GPU lo declara.
+6. Salida: plan JSON estable con `profiles` (base primero, resto ordenado),
+   `packages` por rol, `pacman_packages` (core/extra/multilib/Zankouria),
+   `upstream_packages` (solo si existiera catálogo upstream verificado),
+   `warnings`, `hardware_requirements`, `license_summary`,
+   `requires_explicit_consent`, `documentation`.
+
+### Ejemplos de combinación conceptual
+
+- **`Base + Development + AI/ML + AMD GPU Compute`**: Base aporta sistema y
+  CLI; Development toolchain; AI/ML frameworks CPU (`python-pytorch` Mixed por
+  Intel MKL → aviso/consentimiento en el plan); AMD add-on aporta
+  `hip-runtime-amd`/`rocminfo` y opcionales ROCm. Sin duplicados: `python`,
+  `git`, etc. se deduplican con rol más fuerte; no se instala driver NVIDIA ni
+  paquetes oneAPI. Advertencias agregadas de AI/ML (si Mixed) y del add-on AMD
+  (experimental, firmware/ROCm). Plan: `requires_explicit_consent: true` si
+  AI/ML incluye PyTorch/TensorFlow Mixed.
+- **`Base + Local LLM + NVIDIA GPU Compute`**: Local LLM aporta `ollama`/
+  `llama-cpp` CPU-capaz; NVIDIA add-on aporta driver/DKMS/CUDA/opcionales con
+  inventario no libre, `requires_explicit_consent: true`, `driver_auto_install:
+  false`. Nunca se instala el add-on por detectar GPU; el instalador debe pedir
+  confirmación explícita y rechazar modo `foss-only`.
+- **`Base + Gaming + AMD/Intel GPU Compute`**: Gaming aporta Mesa/Vulkan/Wine/
+  GameMode/MangoHud/Lutris (y `steam` solo si se acepta su licencia
+  propietaria/multilib con aviso); el add-on GPU es independiente y explícito.
+- **`Base` sola**: 9 paquetes FOSS, 0 Mixed/Proprietary, sin GPU; válido para
+  servidor/estación ligera (el escritorio KDE se decide en la capa del
+  instalador).
+
+## Compatibilidad de versiones y evolución
+
+- `schema_version` de manifiestos y catálogo es `"1.0"`. El validador soporta
+  exactamente `"1.0"`; una versión desconocida falla cerrado
+  (`UNSUPPORTED_SCHEMA_VERSION`). Cambios incompatibles futuros subirán versión
+  de contrato/validador de forma explícita; no se reinterpretan manifiestos
+  viejos en silencio.
+- Los perfiles no fijan versiones de paquetes Arch (rolling). La resolución de
+  versiones y reproducibilidad corresponden al snapshot fechado/artefacto
+  futuro (ADR-0008/ZK-032, pendiente); el perfil es la selección lógica y la
+  procedencia/licencia, no un lock de versiones.
+- Los add-ons GPU registran `vendor` y `compute_stack`; la elección de flavor
+  NVIDIA (open vs 580), doble kernel, transición y consentimiento
+  (`/var/lib/zankouria/consent/`) siguen siendo trabajo futuro (ADR-0007,
+  ADR-0010, ADR-0014, ZK-113/ZK-114/ZK-118). `nvidia-580xx-*` no existe en
+  repos oficiales Arch (solo AUR, prohibido) y no se simula su disponibilidad.
+
+## Consumo por CLI e instalador (sin tocar el instalador central)
+
+1. Los consumidores (CLI `zankouria` o wrapper de `archinstall`) invocan
+   `python3 profiles/validate_profiles.py resolve --profile <id>... --json` o
+   importan `load_catalog`, `load_profiles`, `validate_all`, `resolve_profiles`.
+2. El plan JSON es el contrato de salida: el consumidor instala
+   `pacman_packages` (o el subconjunto según rol) con pacman/archinstall,
+   muestra `warnings`, `license_summary` y `hardware_requirements`, y exige
+   confirmación explícita cuando `requires_explicit_consent` es `true`. Los
+   `upstream_packages` (si existieran) no se instalan con pacman: requerirán
+   plantillas/venv `uv` futuras y no están cubiertos por el instalador 0.1.
+3. Añadir un perfil nuevo solo requiere crear `profiles/<id>/profile.yaml`
+   validado contra schema/catálogo; no se parchea el instalador ni la CLI. Los
+   perfiles de Agentes 4–8 se incorporan como datos cuando se integren sus
+   ramas/PRs; cualquier cambio de CLI/instalador para consumir el plan es un
+   trabajo posterior separado.
+4. La validación de `profiles/` se puede ejecutar en CI (test
+   `tests/ci/test_profiles_contract.py` incluido en `tests/ci` y por tanto en
+   `make test`/`ci.yml` vía `unittest discover -s tests/ci`) y localmente. En
+   esta rama no se modifica `Makefile`, `.github/workflows/**`, PKGBUILDs ni
+   `packages/tools/zankouria-cli/**`.
+
+## Requisitos de hardware, licencias y modelos
+
+- `hardware_requirements` es una cota declarativa (no certificación): mínimo
+  RAM/disco, arquitectura, GPU/vendor. La detección real (`zankouria gpu info`/
+  `doctor` y futura base PCI ID ADR-0009) pertenece al consumidor; no
+  auto-selecciona add-ons GPU.
+- Los modelos LLM/datasets no viajan en la ISO ni en los paquetes: se
+  descargan/versiones aparte, con licencia propia (Open Source AI Definition
+  1.0) y requisitos de disco/VRAM; el catálogo no los empaqueta ni promete
+  soporte.
+- `multilib` requiere habilitar `[multilib]` en `pacman.conf` (los perfiles que
+  lo usan deben avisarlo en `warnings`); los paquetes `upstream`/venv no se
+  instalan automáticamente.
+- Firmware (`linux-firmware` y firmware GPU) es excepción explícita no FOSS:
+  fuera de Base y add-ons; debe aceptarse/decidirse aparte.

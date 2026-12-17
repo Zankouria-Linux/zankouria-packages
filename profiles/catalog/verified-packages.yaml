@@ -1,0 +1,2919 @@
+schema_version: '1.0'
+checked_at: '2026-12-17'
+sources:
+- name: Arch Linux official package API (search/json)
+  url: https://archlinux.org/packages/search/json/
+  accessed: '2026-12-17'
+- name: zankouria-packages/zankouria-branding PKGBUILDs locales (main packages 2f6aa02,
+    branding 5e2d9e1)
+  url: https://github.com/Zankouria-Linux/zankouria-packages
+  accessed: '2026-12-17'
+- name: Licencias upstream verificadas para tokens custom/LicenseRef (sudo, NumPy,
+    JupyterLab, OpenJDK, ReShade)
+  url: https://raw.githubusercontent.com/sudo-project/sudo/main/LICENSE.md
+  accessed: '2026-12-17'
+packages:
+- name: amdsmi
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-only WITH Linux-syscall-note
+  - MIT
+  - NCSA
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/amdsmi/
+  installed_size_bytes: 13588148
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: arrow
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 26.0.1-5
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/arrow/
+  installed_size_bytes: 46120671
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: autoconf
+  source: core
+  license_class: FOSS
+  license_raw:
+  - GPL2
+  - GPL3
+  - custom
+  version_checked: 2.73-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/any/autoconf/
+  installed_size_bytes: 2359671
+  notes: GPL-2.0-or-later/GPL-3.0-or-later con excepción de autoconf; campo Arch custom
+    por elección GPL2/GPL3.
+- name: automake
+  source: core
+  license_class: FOSS
+  license_raw:
+  - GPL
+  version_checked: 1.20-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/any/automake/
+  installed_size_bytes: 1770197
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: base
+  source: core
+  license_class: FOSS
+  license_raw:
+  - GPL
+  version_checked: 3-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/any/base/
+  installed_size_bytes: 0
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: base-devel
+  source: core
+  license_class: FOSS
+  license_raw:
+  - GPL
+  version_checked: 1-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/any/base-devel/
+  installed_size_bytes: 0
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: binutils
+  source: core
+  license_class: FOSS
+  license_raw:
+  - FSFAP
+  - GFDL-1.3
+  - GPL-2.0-or-later
+  - GPL-3.0-or-later
+  - LGPL-2.0-or-later
+  - LGPL-3.0-or-later
+  version_checked: 2.47-4
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/binutils/
+  installed_size_bytes: 45888135
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: bluez
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-only
+  version_checked: 5.88-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/bluez/
+  installed_size_bytes: 1896804
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: bluez-utils
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-only
+  version_checked: 5.88-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/bluez-utils/
+  installed_size_bytes: 3970846
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: breeze
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LGPL-2.0-or-later
+  version_checked: 6.8.4-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/breeze/
+  installed_size_bytes: 40669771
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: buildah
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1:1.46.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/buildah/
+  installed_size_bytes: 34489564
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: clang
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0 WITH LLVM-exception
+  version_checked: 23.1.7-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/clang/
+  installed_size_bytes: 103377667
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-15T13:11:02.732Z.
+- name: cmake
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  - MIT
+  version_checked: 4.5.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/cmake/
+  installed_size_bytes: 111059326
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: comgr
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - NCSA
+  version_checked: 2:10.2-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/comgr/
+  installed_size_bytes: 8564062
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: cuda
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-NVIDIA-CUDA
+  version_checked: 13.5.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/cuda/
+  installed_size_bytes: 6393251832
+  notes: CUDA Toolkit propietario NVIDIA (LicenseRef-NVIDIA-CUDA).
+- name: cudnn
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-NVIDIA-cuDNN
+  version_checked: 9.29.0.40-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/cudnn/
+  installed_size_bytes: 863204395
+  notes: cuDNN propietario NVIDIA (LicenseRef-NVIDIA-cuDNN).
+- name: cudss
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-NVIDIA-cuDSS
+  version_checked: 1.0.0.35-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/cudss/
+  installed_size_bytes: 171438660
+  notes: cuDSS propietario NVIDIA (LicenseRef-NVIDIA-cuDSS).
+- name: curl
+  source: core
+  license_class: FOSS
+  license_raw:
+  - curl
+  version_checked: 8.24.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/curl/
+  installed_size_bytes: 2412900
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: cutensor
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-NVIDIA-cuTENSOR
+  version_checked: 2.9.0.5-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/cutensor/
+  installed_size_bytes: 350409326
+  notes: cuTENSOR propietario NVIDIA (LicenseRef-NVIDIA-cuTENSOR).
+- name: direnv
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.38.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/direnv/
+  installed_size_bytes: 9296111
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: dkms
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-or-later
+  version_checked: 3.5.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/dkms/
+  installed_size_bytes: 172361
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: docker
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1:29.10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/docker/
+  installed_size_bytes: 126414277
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: docker-compose
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 5.8.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/docker-compose/
+  installed_size_bytes: 30567285
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: duckdb
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.0.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/duckdb/
+  installed_size_bytes: 139139032
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: fd
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT OR Apache-2.0
+  version_checked: 10.5.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/fd/
+  installed_size_bytes: 3649786
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: ffmpeg
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-3.0-only
+  version_checked: 2:9.1-4
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/ffmpeg/
+  installed_size_bytes: 52681997
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: fzf
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.75.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/fzf/
+  installed_size_bytes: 5766898
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-14T18:00:48.827Z.
+- name: gamemode
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 1.8.2-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/gamemode/
+  installed_size_bytes: 291165
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: gamescope
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-2-Clause
+  - BSD-3-Clause
+  - LicenseRef-Reshade
+  version_checked: 3.17.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/gamescope/
+  installed_size_bytes: 4820109
+  notes: Incluye LicenseRef-Reshade; ReShade declara BSD-3-Clause (API GitHub crosire/reshade,
+    2026-12-17).
+- name: gcc
+  source: core
+  license_class: FOSS
+  license_raw:
+  - GFDL-1.3-or-later
+  - GPL-3.0-or-later WITH GCC-exception-3.1
+  version_checked: 16.2.1+r23+gd564253eb6c8-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/gcc/
+  installed_size_bytes: 231619683
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: gdb
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-3.0-or-later
+  - LGPL-3.0-or-later
+  version_checked: 18.1-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/gdb/
+  installed_size_bytes: 33492733
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: ggml
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1.2.0-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/ggml/
+  installed_size_bytes: 19577756
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-16T13:22:09.121Z.
+- name: git
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-only
+  version_checked: 2.56.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/git/
+  installed_size_bytes: 35172677
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: git-lfs
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 3.8.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/git-lfs/
+  installed_size_bytes: 14167207
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: go
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 2:1.27.5-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/go/
+  installed_size_bytes: 238101611
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: goverlay
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-3.0-or-later
+  version_checked: 2.1.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/goverlay/
+  installed_size_bytes: 40253045
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: grafana
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - AGPL
+  - Apache
+  version_checked: 13.4.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/grafana/
+  installed_size_bytes: 723138679
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: gst-plugin-whisper
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MPL-2.0
+  version_checked: 0.15.4-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/gst-plugin-whisper/
+  installed_size_bytes: 40275070
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: gunicorn
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 27.0.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/gunicorn/
+  installed_size_bytes: 3292296
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: hicolor-icon-theme
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-or-later
+  version_checked: 0.18-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/hicolor-icon-theme/
+  installed_size_bytes: 55627
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: hip-runtime-amd
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/hip-runtime-amd/
+  installed_size_bytes: 14713457
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: hipblas
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/hipblas/
+  installed_size_bytes: 3245535
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: hipblaslt
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/hipblaslt/
+  installed_size_bytes: 3125184761
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: hipcub
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - NCSA
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/hipcub/
+  installed_size_bytes: 1387852
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: hipfft
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/hipfft/
+  installed_size_bytes: 436585
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: hiprand
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/hiprand/
+  installed_size_bytes: 216514
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: hipsolver
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/hipsolver/
+  installed_size_bytes: 839828
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: hipsparse
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/hipsparse/
+  installed_size_bytes: 1423891
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: hsa-rocr
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - NCSA
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/hsa-rocr/
+  installed_size_bytes: 6288759
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: hypercorn
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.18.0-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/hypercorn/
+  installed_size_bytes: 915186
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: hyperfine
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0 OR MIT
+  version_checked: 2.0.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/hyperfine/
+  installed_size_bytes: 1436869
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: influxdb
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.9.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/influxdb/
+  installed_size_bytes: 129607750
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-08-11T18:44:48.661Z.
+- name: intel-compute-runtime
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 26.44.40734.8-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/intel-compute-runtime/
+  installed_size_bytes: 126198775
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: intel-gpu-tools
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.6-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/intel-gpu-tools/
+  installed_size_bytes: 36694199
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: intel-oneapi-common
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-Intel-EULA-Developer-Tools AND LicenseRef-Intel-Simplified
+  version_checked: 2026.3.0_102-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/intel-oneapi-common/
+  installed_size_bytes: 158418
+  notes: Licencia propietaria Intel (LicenseRef-Intel-EULA-Developer-Tools / LicenseRef-Intel-Simplified);
+    no es FOSS; no incluida en add-on Intel por defecto.
+- name: intel-oneapi-compiler-dpcpp-cpp-runtime
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-Intel-EULA-Developer-Tools
+  version_checked: 2026.3.0_625-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/intel-oneapi-compiler-dpcpp-cpp-runtime/
+  installed_size_bytes: 30121343
+  notes: Licencia propietaria Intel (LicenseRef-Intel-EULA-Developer-Tools / LicenseRef-Intel-Simplified);
+    no es FOSS; no incluida en add-on Intel por defecto.
+- name: intel-oneapi-compiler-shared-runtime
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-Intel-EULA-Developer-Tools
+  version_checked: 2026.3.0_625-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/intel-oneapi-compiler-shared-runtime/
+  installed_size_bytes: 406159124
+  notes: Licencia propietaria Intel (LicenseRef-Intel-EULA-Developer-Tools / LicenseRef-Intel-Simplified);
+    no es FOSS; no incluida en add-on Intel por defecto.
+- name: intel-oneapi-compiler-shared-runtime-libs
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-Intel-EULA-Developer-Tools
+  version_checked: 2026.3.0_625-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/intel-oneapi-compiler-shared-runtime-libs/
+  installed_size_bytes: 275783061
+  notes: Licencia propietaria Intel (LicenseRef-Intel-EULA-Developer-Tools / LicenseRef-Intel-Simplified);
+    no es FOSS; no incluida en add-on Intel por defecto.
+- name: intel-oneapi-dpcpp-cpp
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-Intel-EULA-Developer-Tools
+  version_checked: 2026.3.0_625-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/intel-oneapi-dpcpp-cpp/
+  installed_size_bytes: 627494052
+  notes: Licencia propietaria Intel (LicenseRef-Intel-EULA-Developer-Tools / LicenseRef-Intel-Simplified);
+    no es FOSS; no incluida en add-on Intel por defecto.
+- name: intel-oneapi-mkl
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-Intel-Simplified
+  version_checked: 2026.3.0_543-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/intel-oneapi-mkl/
+  installed_size_bytes: 1752562601
+  notes: Licencia propietaria Intel (LicenseRef-Intel-EULA-Developer-Tools / LicenseRef-Intel-Simplified);
+    no es FOSS; no incluida en add-on Intel por defecto.
+- name: intel-oneapi-mkl-sycl
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-Intel-Simplified
+  version_checked: 2026.3.0_543-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/intel-oneapi-mkl-sycl/
+  installed_size_bytes: 336258792
+  notes: Licencia propietaria Intel (LicenseRef-Intel-EULA-Developer-Tools / LicenseRef-Intel-Simplified);
+    no es FOSS; no incluida en add-on Intel por defecto.
+- name: intel-oneapi-openmp
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-Intel-EULA-Developer-Tools
+  version_checked: 2026.3.0_625-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/intel-oneapi-openmp/
+  installed_size_bytes: 2857043
+  notes: Licencia propietaria Intel (LicenseRef-Intel-EULA-Developer-Tools / LicenseRef-Intel-Simplified);
+    no es FOSS; no incluida en add-on Intel por defecto.
+- name: jdk-openjdk
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LicenseRef-Java
+  version_checked: 27.0.1.1.u4-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/jdk-openjdk/
+  installed_size_bytes: 632264278
+  notes: Campo Arch LicenseRef-Java; OpenJDK GPL-2.0-only con Classpath exception
+    verificado en openjdk/jdk LICENSE (2026-12-17).
+- name: jdk17-openjdk
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LicenseRef-Java
+  version_checked: 17.0.21.1.u2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/jdk17-openjdk/
+  installed_size_bytes: 444920066
+  notes: Campo Arch LicenseRef-Java; OpenJDK GPL-2.0-only con Classpath exception
+    verificado en openjdk/jdk LICENSE (2026-12-17).
+- name: jdk21-openjdk
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LicenseRef-Java
+  version_checked: 21.0.13.1.u2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/jdk21-openjdk/
+  installed_size_bytes: 529884709
+  notes: Campo Arch LicenseRef-Java; OpenJDK GPL-2.0-only con Classpath exception
+    verificado en openjdk/jdk LICENSE (2026-12-17).
+- name: jq
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1.8.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/jq/
+  installed_size_bytes: 492406
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: jupyter-console
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 6.6.3-5
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/jupyter-console/
+  installed_size_bytes: 191955
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: jupyter-nbconvert
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 7.18.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/jupyter-nbconvert/
+  installed_size_bytes: 1676818
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: jupyter-notebook
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 7.7.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/jupyter-notebook/
+  installed_size_bytes: 17535450
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: jupyterlab
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LicenseRef-JupyterLab
+  version_checked: 4.7.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/jupyterlab/
+  installed_size_bytes: 38129097
+  notes: Campo Arch LicenseRef-JupyterLab; upstream BSD-3-Clause verificado en jupyterlab/jupyterlab
+    LICENSE (2026-12-17).
+- name: just
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - CC0-1.0
+  version_checked: 1.59.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/just/
+  installed_size_bytes: 5558393
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: kafka
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 4.4.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/kafka/
+  installed_size_bytes: 140462687
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: level-zero-headers
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1.34.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/level-zero-headers/
+  installed_size_bytes: 2628550
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-11-07T14:35:35.704Z.
+- name: level-zero-loader
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1.34.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/level-zero-loader/
+  installed_size_bytes: 3595775
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-11-07T14:35:35.704Z.
+- name: lib32-gamemode
+  source: multilib
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 1.8.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/multilib/x86_64/lib32-gamemode/
+  installed_size_bytes: 31852
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: lib32-mangohud
+  source: multilib
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.8.4-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/multilib/x86_64/lib32-mangohud/
+  installed_size_bytes: 7025332
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: lib32-mesa
+  source: multilib
+  license_class: FOSS
+  license_raw:
+  - MIT AND BSD-3-Clause AND SGI-B-2.0
+  version_checked: 1:26.3.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/multilib/x86_64/lib32-mesa/
+  installed_size_bytes: 57811068
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: lib32-pipewire
+  source: multilib
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1:1.6.12-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/multilib/x86_64/lib32-pipewire/
+  installed_size_bytes: 1907310
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: lib32-vkd3d
+  source: multilib
+  license_class: FOSS
+  license_raw:
+  - LGPL-2.1-or-later
+  version_checked: 2.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/multilib/x86_64/lib32-vkd3d/
+  installed_size_bytes: 2213709
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-11-02T23:37:02.786Z.
+- name: lib32-vulkan-icd-loader
+  source: multilib
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.4.370.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/multilib/x86_64/lib32-vulkan-icd-loader/
+  installed_size_bytes: 594986
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: lib32-vulkan-intel
+  source: multilib
+  license_class: FOSS
+  license_raw:
+  - MIT AND BSD-3-Clause AND SGI-B-2.0
+  version_checked: 1:26.3.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/multilib/x86_64/lib32-vulkan-intel/
+  installed_size_bytes: 45382628
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: lib32-vulkan-radeon
+  source: multilib
+  license_class: FOSS
+  license_raw:
+  - MIT AND BSD-3-Clause AND SGI-B-2.0
+  version_checked: 1:26.3.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/multilib/x86_64/lib32-vulkan-radeon/
+  installed_size_bytes: 18498940
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: libnvidia-container
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  - GPL-2.0-only
+  - GPL-3.0-or-later
+  - LGPL-3.0-or-later
+  version_checked: 1.20.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/libnvidia-container/
+  installed_size_bytes: 3580720
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-15T00:04:45.085Z.
+- name: librdkafka
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  - BSD-2-Clause
+  - BSD-3-Clause
+  - MIT
+  - Zlib
+  version_checked: 2.15.1-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/librdkafka/
+  installed_size_bytes: 4669074
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-10-13T09:30:04.752Z.
+- name: libtool
+  source: core
+  license_class: FOSS
+  license_raw:
+  - LGPL-2.0-or-later WITH Libtool-exception
+  version_checked: 2.6.2-5
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/libtool/
+  installed_size_bytes: 2452271
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: linux
+  source: core
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-only
+  version_checked: 7.3.9.arch1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/linux/
+  installed_size_bytes: 159131727
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: linux-headers
+  source: core
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-only
+  version_checked: 7.3.9.arch1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/linux-headers/
+  installed_size_bytes: 344841662
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: linux-lts
+  source: core
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0 OR MIT
+  - BSD-2-Clause OR GPL-2.0-or-later
+  - BSD-3-Clause
+  - BSD-3-Clause OR GPL-2.0-only
+  - BSD-3-Clause OR GPL-2.0-or-later
+  - BSD-3-Clause-Clear
+  - GPL-1.0-or-later
+  - GPL-1.0-or-later OR BSD-3-Clause
+  - GPL-2.0-only
+  - GPL-2.0-only OR Apache-2.0
+  - GPL-2.0-only OR BSD-2-Clause
+  - GPL-2.0-only OR BSD-3-Clause
+  - GPL-2.0-only OR CDDL-1.0
+  - GPL-2.0-only OR Linux-OpenIB
+  - GPL-2.0-only OR MIT
+  - GPL-2.0-only OR MPL-1.1
+  - GPL-2.0-only OR X11
+  - GPL-2.0-only WITH Linux-syscall-note
+  - GPL-2.0-or-later
+  - GPL-2.0-or-later OR BSD-2-Clause
+  - GPL-2.0-or-later OR BSD-3-Clause
+  - GPL-2.0-or-later OR MIT
+  - GPL-2.0-or-later OR X11
+  - GPL-2.0-or-later WITH GCC-exception-2.0
+  - ISC
+  - LGPL-2.0-or-later
+  - LGPL-2.1-only
+  - LGPL-2.1-only OR BSD-2-Clause
+  - LGPL-2.1-or-later
+  - MIT
+  - MPL-1.1
+  - X11
+  - Zlib
+  version_checked: 6.18.68-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/linux-lts/
+  installed_size_bytes: 163674127
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: linux-lts-headers
+  source: core
+  license_class: FOSS
+  license_raw:
+  - (GPL-2.0-only WITH Linux-syscall-note) AND MIT
+  - (GPL-2.0-only WITH Linux-syscall-note) OR BSD-2-Clause
+  - (GPL-2.0-only WITH Linux-syscall-note) OR BSD-3-Clause
+  - (GPL-2.0-only WITH Linux-syscall-note) OR CDDL-1.0
+  - (GPL-2.0-only WITH Linux-syscall-note) OR Linux-OpenIB
+  - (GPL-2.0-only WITH Linux-syscall-note) OR MIT
+  - (GPL-2.0-or-later WITH Linux-syscall-note) OR BSD-3-Clause
+  - (GPL-2.0-or-later WITH Linux-syscall-note) OR MIT
+  - BSD-3-Clause
+  - BSD-3-Clause OR GPL-2.0-only
+  - GPL-1.0-or-later
+  - GPL-1.0-or-later WITH Linux-syscall-note
+  - GPL-2.0-only
+  - GPL-2.0-only OR Apache-2.0
+  - GPL-2.0-only OR BSD-2-Clause
+  - GPL-2.0-only OR BSD-3-Clause
+  - GPL-2.0-only OR CDDL-1.0
+  - GPL-2.0-only OR Linux-OpenIB
+  - GPL-2.0-only OR Linux-OpenIB OR BSD-2-Clause
+  - GPL-2.0-only OR MIT
+  - GPL-2.0-only OR MPL-1.1
+  - GPL-2.0-only OR X11
+  - GPL-2.0-only WITH Linux-syscall-note
+  - GPL-2.0-or-later
+  - GPL-2.0-or-later OR BSD-2-Clause
+  - GPL-2.0-or-later OR BSD-3-Clause
+  - GPL-2.0-or-later OR MIT
+  - GPL-2.0-or-later WITH Linux-syscall-note
+  - ISC
+  - LGPL-2.0-or-later OR BSD-2-Clause
+  - LGPL-2.0-or-later OR BSD-2-Clause
+  - LGPL-2.0-or-later WITH Linux-syscall-note
+  - LGPL-2.0-or-later WITH Linux-syscall-note
+  - LGPL-2.1-only
+  - LGPL-2.1-only OR BSD-2-Clause
+  - LGPL-2.1-only OR MIT
+  - LGPL-2.1-only WITH Linux-syscall-note
+  - LGPL-2.1-or-later
+  - LGPL-2.1-or-later OR BSD-2-Clause
+  - LGPL-2.1-or-later WITH Linux-syscall-note
+  - MIT
+  - Zlib
+  version_checked: 6.18.68-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/linux-lts-headers/
+  installed_size_bytes: 288408796
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: llama-cpp
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1.1.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/llama-cpp/
+  installed_size_bytes: 24208745
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-16T15:23:49.240Z.
+- name: lld
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0 WITH LLVM-exception
+  version_checked: 23.1.7-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/lld/
+  installed_size_bytes: 5712023
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-15T13:11:02.732Z.
+- name: llm-manager
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 1.2.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/llm-manager/
+  installed_size_bytes: 11174
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: llvm
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0 WITH LLVM-exception
+  version_checked: 23.1.7-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/llvm/
+  installed_size_bytes: 99902980
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-15T13:11:02.732Z.
+- name: lutris
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-3.0-only
+  version_checked: 0.5.23-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/lutris/
+  installed_size_bytes: 14865988
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: make
+  source: core
+  license_class: FOSS
+  license_raw:
+  - GPL3
+  version_checked: 4.4.1-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/make/
+  installed_size_bytes: 1741499
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: mangohud
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.8.4-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/mangohud/
+  installed_size_bytes: 10370130
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: mariadb
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-only
+  version_checked: 13.1.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/mariadb/
+  installed_size_bytes: 224636780
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: mesa
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT AND BSD-3-Clause AND SGI-B-2.0
+  version_checked: 1:26.3.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/mesa/
+  installed_size_bytes: 57278088
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: mesa-utils
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 9.0.0-7
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/mesa-utils/
+  installed_size_bytes: 800052
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: meson
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.12.1-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/meson/
+  installed_size_bytes: 17699567
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: minio-client
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - AGPL-3.0-or-later
+  version_checked: 2025.08.13-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/minio-client/
+  installed_size_bytes: 30768112
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: mkinitcpio
+  source: core
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-only
+  version_checked: 42.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/any/mkinitcpio/
+  installed_size_bytes: 224249
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: nano
+  source: core
+  license_class: FOSS
+  license_raw:
+  - GPL-3.0-or-later
+  version_checked: 9.3-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/nano/
+  installed_size_bytes: 2980106
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-17T12:35:43.281Z.
+- name: nccl
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 2.32.7-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/nccl/
+  installed_size_bytes: 277176055
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: neovim
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  - LicenseRef-vim
+  version_checked: 0.13.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/neovim/
+  installed_size_bytes: 33585263
+  notes: 'Incluye LicenseRef-vim: Vim License (FOSS, compatible GPL).'
+- name: networkmanager
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-or-later
+  - LGPL-2.1-or-later
+  version_checked: 1.58.1-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/networkmanager/
+  installed_size_bytes: 18973568
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: ninja
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.13.2-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/ninja/
+  installed_size_bytes: 433251
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: nodejs
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 26.15.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/nodejs/
+  installed_size_bytes: 67080874
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: npm
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Artistic-2.0
+  version_checked: 12.2.3-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/npm/
+  installed_size_bytes: 9933418
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: nvidia-container-toolkit
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.20.2-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/nvidia-container-toolkit/
+  installed_size_bytes: 49210549
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-15T01:05:07.500Z.
+- name: nvidia-open
+  source: extra
+  license_class: Mixed
+  license_raw:
+  - MIT AND GPL-2.0-only
+  version_checked: 620.85.02-4
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/nvidia-open/
+  installed_size_bytes: 9869102
+  notes: Licencia propia MIT AND GPL-2.0-only; cierre Mixed por dependencia obligatoria
+    nvidia-utils (Proprietary), según FOSS_POLICY/PLATFORM_MATRIX. Arch flag_date=2026-12-05T01:06:16.464Z.
+- name: nvidia-open-dkms
+  source: extra
+  license_class: Mixed
+  license_raw:
+  - MIT AND GPL-2.0-only
+  version_checked: 620.85.02-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/nvidia-open-dkms/
+  installed_size_bytes: 114370110
+  notes: Licencia propia MIT AND GPL-2.0-only; cierre Mixed por dependencia obligatoria
+    nvidia-utils (Proprietary), según FOSS_POLICY/PLATFORM_MATRIX. Arch flag_date=2026-12-05T01:06:16.470Z.
+- name: nvidia-open-lts
+  source: extra
+  license_class: Mixed
+  license_raw:
+  - MIT AND GPL-2.0-only
+  version_checked: 1:620.85.02-4
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/nvidia-open-lts/
+  installed_size_bytes: 9893847
+  notes: Licencia propia MIT AND GPL-2.0-only; cierre Mixed por dependencia obligatoria
+    nvidia-utils (Proprietary), según FOSS_POLICY/PLATFORM_MATRIX.
+- name: nvidia-settings
+  source: extra
+  license_class: Mixed
+  license_raw:
+  - GPL-2.0-only
+  version_checked: 620.85.02-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/nvidia-settings/
+  installed_size_bytes: 1624248
+  notes: Licencia propia GPL-2.0-only; cierre Mixed por dependencia obligatoria nvidia-utils
+    (Proprietary), según FOSS_POLICY/PLATFORM_MATRIX.
+- name: nvidia-utils
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-NVIDIA-Driver-License-Agreement
+  version_checked: 620.85.02-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/nvidia-utils/
+  installed_size_bytes: 1061977219
+  notes: Userspace propietario NVIDIA (LicenseRef-NVIDIA-Driver-License-Agreement).
+    Arch flag_date=2026-12-05T01:06:16.470Z.
+- name: ollama
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.40.23-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/ollama/
+  installed_size_bytes: 85353862
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: ollama-docs
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.40.23-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/ollama-docs/
+  installed_size_bytes: 19562684
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: onnx
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1:1.23.2-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/onnx/
+  installed_size_bytes: 5935650
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: onnxruntime-cpu
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1.32.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/onnxruntime-cpu/
+  installed_size_bytes: 31380833
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: openblas
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 0.3.34-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/openblas/
+  installed_size_bytes: 34002303
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: opencl-nvidia
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-NVIDIA-Driver-License-Agreement
+  version_checked: 620.85.02-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/opencl-nvidia/
+  installed_size_bytes: 96742406
+  notes: Userspace OpenCL propietario NVIDIA (LicenseRef-NVIDIA-Driver-License-Agreement).
+    Arch flag_date=2026-12-05T01:06:16.470Z.
+- name: openssh
+  source: core
+  license_class: FOSS
+  license_raw:
+  - 0BSD
+  - BSD-2-Clause
+  - BSD-3-Clause
+  - ISC
+  - LicenseRef-Public-Domain
+  - MIT
+  version_checked: 10.6p2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/openssh/
+  installed_size_bytes: 7092155
+  notes: Incluye LicenseRef-Public-Domain; componentes de dominio público/BSD/ISC/MIT.
+- name: pacman
+  source: core
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-or-later
+  version_checked: 7.1.0.r9.g54d9411-4
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/pacman/
+  installed_size_bytes: 5284716
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: patch
+  source: core
+  license_class: FOSS
+  license_raw:
+  - GPL-3.0-or-later
+  version_checked: 2.8.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/patch/
+  installed_size_bytes: 173875
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: pipewire
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LGPL-2.1-or-later
+  - MIT
+  version_checked: 1:1.6.12-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/pipewire/
+  installed_size_bytes: 1361016
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: pipewire-pulse
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1:1.6.12-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/pipewire-pulse/
+  installed_size_bytes: 579652
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: pkgconf
+  source: core
+  license_class: FOSS
+  license_raw:
+  - ISC
+  version_checked: 3.0.11-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/pkgconf/
+  installed_size_bytes: 361592
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: plasma-desktop
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LGPL-2.0-or-later
+  version_checked: 6.8.4-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/plasma-desktop/
+  installed_size_bytes: 44366611
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: plasma-workspace
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LGPL-2.0-or-later
+  version_checked: 6.8.4-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/plasma-workspace/
+  installed_size_bytes: 60692880
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: pnpm
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 12.29.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/pnpm/
+  installed_size_bytes: 58909362
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-17T03:30:47.728Z.
+- name: podman
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 6.2.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/podman/
+  installed_size_bytes: 90095584
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: postgresql
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - PostgreSQL
+  version_checked: 18.7-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/postgresql/
+  installed_size_bytes: 75187790
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-11-19T14:47:54.590Z.
+- name: postgresql-libs
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - PostgreSQL
+  version_checked: 18.7-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/postgresql-libs/
+  installed_size_bytes: 11360126
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-11-19T14:47:54.590Z.
+- name: pre-commit
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 4.7.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/pre-commit/
+  installed_size_bytes: 1144722
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: prometheus
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 3.17.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/prometheus/
+  installed_size_bytes: 211700150
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: protobuf
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 37.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/protobuf/
+  installed_size_bytes: 20319530
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python
+  source: core
+  license_class: FOSS
+  license_raw:
+  - PSF-2.0
+  version_checked: 3.14.10-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/python/
+  installed_size_bytes: 77615457
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-11-10T10:11:41.665Z.
+- name: python-anyio
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 4.16.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-anyio/
+  installed_size_bytes: 2399054
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-arrow
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.4.0-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-arrow/
+  installed_size_bytes: 922854
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-arrow-adbc
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 25-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-arrow-adbc/
+  installed_size_bytes: 2260838
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-arrow-adbc-driver-postgresql
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 25-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-arrow-adbc-driver-postgresql/
+  installed_size_bytes: 735168
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-arrow-adbc-driver-sqlite
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 25-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-arrow-adbc-driver-sqlite/
+  installed_size_bytes: 517223
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-build
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1.6.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-build/
+  installed_size_bytes: 345629
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-dask
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 2026.11.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-dask/
+  installed_size_bytes: 23572452
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-distributed
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 2026.11.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-distributed/
+  installed_size_bytes: 9732565
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-duckdb
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.0.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-duckdb/
+  installed_size_bytes: 74588230
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-fastapi
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.168.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-fastapi/
+  installed_size_bytes: 2630224
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-fastparquet
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 2026.9.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-fastparquet/
+  installed_size_bytes: 4924404
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-11-28T00:25:04.983Z.
+- name: python-geopandas
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 1.1.4-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-geopandas/
+  installed_size_bytes: 5403186
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-09-28T20:48:21.477Z.
+- name: python-hatchling
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1.33.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-hatchling/
+  installed_size_bytes: 1161097
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-huggingface-hub
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1:2.7.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-huggingface-hub/
+  installed_size_bytes: 11375233
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-17T13:36:45.220Z.
+- name: python-ipykernel
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 7.4.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-ipykernel/
+  installed_size_bytes: 1245587
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-jinja
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 1:3.1.6-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-jinja/
+  installed_size_bytes: 2141842
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-llvmlite
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-2-Clause AND Apache-2.0 WITH LLVM-exception
+  version_checked: 0.50.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-llvmlite/
+  installed_size_bytes: 2795704
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-matplotlib
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Bitstream-Vera
+  - CC0-1.0
+  - LicenseRef-Public-Domain
+  - MIT
+  - OFL-1.1
+  - PSF-2.0
+  version_checked: 3.11.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-matplotlib/
+  installed_size_bytes: 34026655
+  notes: Incluye LicenseRef-Public-Domain; componentes MIT/PSF/BSD/OFL/CC0/Bitstream.
+- name: python-ml-dtypes
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  - MPL-2.0
+  version_checked: 0.7.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-ml-dtypes/
+  installed_size_bytes: 2429917
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-networkx
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 3.7-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-networkx/
+  installed_size_bytes: 26543499
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-numba
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-1-Clause
+  version_checked: 0.68.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-numba/
+  installed_size_bytes: 43287907
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-numpy
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - custom
+  version_checked: 2.5.5-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-numpy/
+  installed_size_bytes: 51997158
+  notes: Campo Arch custom; NumPy BSD-3-Clause verificado en numpy/numpy LICENSE.txt
+    (2026-12-17).
+- name: python-onnxruntime-cpu
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1.32.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-onnxruntime-cpu/
+  installed_size_bytes: 77336920
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-openai
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  - BSD-3-Clause
+  version_checked: 3.19.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-openai/
+  installed_size_bytes: 23287913
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-17T00:28:37.234Z.
+- name: python-openai-whisper
+  source: extra
+  license_class: Mixed
+  license_raw:
+  - MIT
+  version_checked: 20250625-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-openai-whisper/
+  installed_size_bytes: 2323506
+  notes: Licencia propia MIT; cierre Mixed por dependencia obligatoria python-pytorch
+    -> intel-oneapi-mkl (LicenseRef-Intel-Simplified, no FOSS) según API Arch 2026-12-17;
+    auditoría SBOM completa pendiente ZK-022.
+- name: python-opencv
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 5.1.0-6
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-opencv/
+  installed_size_bytes: 12241616
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-openpyxl
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 3.1.5-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-openpyxl/
+  installed_size_bytes: 3101895
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-pandas
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 2.3.3-7
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-pandas/
+  installed_size_bytes: 115742159
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-01-24T18:12:52.002Z.
+- name: python-pillow
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT-CMU
+  version_checked: 13.0.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-pillow/
+  installed_size_bytes: 5167642
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-pip
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 26.3.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-pip/
+  installed_size_bytes: 19283357
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-polars
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.1.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-polars/
+  installed_size_bytes: 14026137
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-11-25T20:01:34.810Z.
+- name: python-protobuf
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 37.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-protobuf/
+  installed_size_bytes: 4076699
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-psycopg
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LGPL-3.0-only
+  version_checked: 3.3.10-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-psycopg/
+  installed_size_bytes: 4594813
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-psycopg2
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LGPL-3.0-or-later
+  version_checked: 2.9.13-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-psycopg2/
+  installed_size_bytes: 729772
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-pyarrow
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 26.0.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-pyarrow/
+  installed_size_bytes: 20463172
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-pydantic
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.14.4-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-pydantic/
+  installed_size_bytes: 6555142
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-pytest
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1:9.2.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-pytest/
+  installed_size_bytes: 5465569
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-pytorch
+  source: extra
+  license_class: Mixed
+  license_raw:
+  - BSD-3-Clause-Modification
+  version_checked: 2.15.0-5
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-pytorch/
+  installed_size_bytes: 524038855
+  notes: Licencia propia BSD-3-Clause-Modification; cierre Mixed por dependencia obligatoria
+    intel-oneapi-mkl (LicenseRef-Intel-Simplified, no FOSS) según API Arch 2026-12-17;
+    auditoría SBOM completa pendiente ZK-022.
+- name: python-redis
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 8.2.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-redis/
+  installed_size_bytes: 11460154
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-requests
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 2.34.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-requests/
+  installed_size_bytes: 796237
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-safetensors
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 0.8.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-safetensors/
+  installed_size_bytes: 1146849
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-scikit-learn
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 1.10.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-scikit-learn/
+  installed_size_bytes: 60357473
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-scipy
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 1.18.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-scipy/
+  installed_size_bytes: 124356491
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-seaborn
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 0.13.2-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-seaborn/
+  installed_size_bytes: 3495684
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-sentencepiece
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 0.2.3-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-sentencepiece/
+  installed_size_bytes: 862805
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-setuptools
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1:84.2.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-setuptools/
+  installed_size_bytes: 5184413
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-sqlalchemy
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.0.54-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-sqlalchemy/
+  installed_size_bytes: 29002311
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-09-24T22:07:56.072Z.
+- name: python-statsmodels
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 0.15.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-statsmodels/
+  installed_size_bytes: 79318934
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-sympy
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD
+  version_checked: 1.14.0-6
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-sympy/
+  installed_size_bytes: 106433236
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-tensorflow
+  source: extra
+  license_class: Mixed
+  license_raw:
+  - Apache-2.0
+  version_checked: 2.22.0-4
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-tensorflow/
+  installed_size_bytes: 1184467904
+  notes: Licencia propia Apache-2.0; cierre Mixed por dependencias obligatorias intel-oneapi-*
+    (LicenseRef-Intel-EULA-Developer-Tools) según API Arch 2026-12-17; auditoría SBOM
+    completa pendiente ZK-022.
+- name: python-tiktoken
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.14.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-tiktoken/
+  installed_size_bytes: 2954447
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-tomli
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.5.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-tomli/
+  installed_size_bytes: 127802
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-triton
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 3.9.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-triton/
+  installed_size_bytes: 614823730
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-virtualenv
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 21.14.7-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-virtualenv/
+  installed_size_bytes: 10365830
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-10-16T00:59:42.946Z.
+- name: python-wheel
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.48.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-wheel/
+  installed_size_bytes: 354987
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-xlrd
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  - BSD-4-Clause
+  version_checked: 2.0.2-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-xlrd/
+  installed_size_bytes: 1076694
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: python-yaml
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 6.0.5-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-yaml/
+  installed_size_bytes: 1038665
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rccl
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rccl/
+  installed_size_bytes: 404522643
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: ripgrep
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT OR Unlicense
+  version_checked: 16.0.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/ripgrep/
+  installed_size_bytes: 4387381
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocalution
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocalution/
+  installed_size_bytes: 481547520
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocblas
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocblas/
+  installed_size_bytes: 1273234963
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocfft
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-4
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocfft/
+  installed_size_bytes: 4033340626
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocm-core
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocm-core/
+  installed_size_bytes: 146691
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocm-device-libs
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - NCSA
+  version_checked: 2:10.2-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocm-device-libs/
+  installed_size_bytes: 3554123
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocm-llvm
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0 WITH LLVM-exception
+  version_checked: 2:10.2-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocm-llvm/
+  installed_size_bytes: 68424646
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocm-opencl-runtime
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocm-opencl-runtime/
+  installed_size_bytes: 2402104
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocm-openmp
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0 WITH LLVM-exception
+  version_checked: 10.2-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocm-openmp/
+  installed_size_bytes: 4068653
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocm-smi-lib
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - NCSA
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocm-smi-lib/
+  installed_size_bytes: 9048803
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocminfo
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - NCSA
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocminfo/
+  installed_size_bytes: 87509
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocprim
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/rocprim/
+  installed_size_bytes: 6404479
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocprofiler-sdk
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  - BSD-3-Clause
+  - LGPL-2.1-only
+  - MIT
+  version_checked: 10.2-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocprofiler-sdk/
+  installed_size_bytes: 38166493
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocsolver
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-2-Clause
+  version_checked: 10.2-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocsolver/
+  installed_size_bytes: 216156594
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocsparse
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-4
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocsparse/
+  installed_size_bytes: 202799149
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rocthrust
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rocthrust/
+  installed_size_bytes: 5322878
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: roctracer
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 10.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/roctracer/
+  installed_size_bytes: 4572253
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: ruff
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.17.7-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/ruff/
+  installed_size_bytes: 25891985
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: rust
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0 OR MIT
+  version_checked: 1:1.100.1-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/rust/
+  installed_size_bytes: 456602338
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: sddm
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-or-later
+  version_checked: 0.21.0-7
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/sddm/
+  installed_size_bytes: 5597848
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: shellcheck
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL
+  version_checked: 0.12.0-5
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/shellcheck/
+  installed_size_bytes: 27930244
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: shfmt
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 3.14.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/shfmt/
+  installed_size_bytes: 3605489
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-01T14:42:35.435Z.
+- name: skopeo
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.25.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/skopeo/
+  installed_size_bytes: 27798362
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: sqlite
+  source: core
+  license_class: FOSS
+  license_raw:
+  - LicenseRef-Sqlite
+  version_checked: 3.55.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/sqlite/
+  installed_size_bytes: 16502731
+  notes: 'LicenseRef-Sqlite: SQLite es dominio público (blessing oficial).'
+- name: sqlitebrowser
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-3.0-only
+  version_checked: 3.13.1-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/sqlitebrowser/
+  installed_size_bytes: 5339860
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: steam
+  source: multilib
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-steam-subscriber-agreement
+  version_checked: 1.0.0.87-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/multilib/x86_64/steam/
+  installed_size_bytes: 20475439
+  notes: Cliente Steam propietario (LicenseRef-steam-subscriber-agreement); multilib.
+- name: strace
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LGPL-2.1-or-later
+  version_checked: 7.3-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/strace/
+  installed_size_bytes: 1750903
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: sudo
+  source: core
+  license_class: FOSS
+  license_raw:
+  - custom
+  version_checked: 1.9.17.p2-7
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/sudo/
+  installed_size_bytes: 8232381
+  notes: Campo Arch custom; licencia ISC-style verificada en sudo-project/sudo LICENSE.md
+    (2026-12-17).
+- name: systemd
+  source: core
+  license_class: FOSS
+  license_raw:
+  - CC0-1.0
+  - GPL-2.0-or-later
+  - LGPL-2.1-or-later
+  - MIT-0
+  version_checked: 262.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/systemd/
+  installed_size_bytes: 42620976
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: tensorboard
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 2.22.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/tensorboard/
+  installed_size_bytes: 21594703
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: tensorflow
+  source: extra
+  license_class: Mixed
+  license_raw:
+  - Apache-2.0
+  version_checked: 2.22.0-4
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/tensorflow/
+  installed_size_bytes: 1733909421
+  notes: Licencia propia Apache-2.0; cierre Mixed por dependencias obligatorias intel-oneapi-*
+    (LicenseRef-Intel-EULA-Developer-Tools) según API Arch 2026-12-17; auditoría SBOM
+    completa pendiente ZK-022.
+- name: tmux
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD
+  version_checked: 3.8_a-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/tmux/
+  installed_size_bytes: 1510071
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: uv
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  - MIT
+  version_checked: 0.13.17-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/uv/
+  installed_size_bytes: 51117774
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: uvicorn
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 0.54.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/uvicorn/
+  installed_size_bytes: 1184575
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-11-28T15:31:21.285Z.
+- name: valgrind
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-or-later
+  version_checked: 3.25.1-9
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/valgrind/
+  installed_size_bytes: 78623097
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2025-10-29T18:50:18.752Z.
+- name: valkey
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - BSD-2-Clause
+  - BSD-3-Clause
+  version_checked: 9.2.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/valkey/
+  installed_size_bytes: 5205408
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: vim
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - custom:vim
+  version_checked: 9.2.1453-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/vim/
+  installed_size_bytes: 5675877
+  notes: 'custom:vim: Vim License (FOSS, compatible GPL). Arch flag_date=2026-12-03T01:02:31.809Z.'
+- name: vkd3d
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LGPL-2.1-or-later
+  version_checked: 2.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/vkd3d/
+  installed_size_bytes: 3965398
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-11-23T12:37:05.958Z.
+- name: vulkan-icd-loader
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.4.370.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/vulkan-icd-loader/
+  installed_size_bytes: 604174
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: vulkan-intel
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT AND BSD-3-Clause AND SGI-B-2.0
+  version_checked: 1:26.3.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/vulkan-intel/
+  installed_size_bytes: 45848496
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: vulkan-nouveau
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT AND BSD-3-Clause AND SGI-B-2.0
+  version_checked: 1:26.3.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/vulkan-nouveau/
+  installed_size_bytes: 16025859
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: vulkan-radeon
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT AND BSD-3-Clause AND SGI-B-2.0
+  version_checked: 1:26.3.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/vulkan-radeon/
+  installed_size_bytes: 18480468
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: vulkan-swrast
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT AND BSD-3-Clause AND SGI-B-2.0
+  version_checked: 1:26.3.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/vulkan-swrast/
+  installed_size_bytes: 14400911
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: vulkan-tools
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.4.370.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/vulkan-tools/
+  installed_size_bytes: 2091867
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: vulkan-validation-layers
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.4.370.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/vulkan-validation-layers/
+  installed_size_bytes: 35346548
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: wget
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-3.0-or-later
+  version_checked: 1.25.0-6
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/wget/
+  installed_size_bytes: 5974018
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: whisper-cpp
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1.9.5-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/whisper-cpp/
+  installed_size_bytes: 3591054
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-11-23T22:41:11.576Z.
+- name: wine
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LGPL-2.1-or-later
+  version_checked: 11.23-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/wine/
+  installed_size_bytes: 621731039
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-04T23:05:52.546Z.
+- name: wine-gecko
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MPL-2.0
+  version_checked: 2.47.4-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/wine-gecko/
+  installed_size_bytes: 217229300
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: wine-mono
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-or-later
+  - LGPL-2.1-only
+  - MPL-1.1
+  version_checked: 11.3.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/wine-mono/
+  installed_size_bytes: 229933041
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: wine-staging
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LGPL-2.1-or-later
+  version_checked: 11.23-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/wine-staging/
+  installed_size_bytes: 628587990
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022. Arch flag_date=2026-12-05T07:08:56.659Z.
+- name: winetricks
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - LGPL-2.1-or-later
+  version_checked: 20260125-2
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/winetricks/
+  installed_size_bytes: 896117
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: wireplumber
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.5.21-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/wireplumber/
+  installed_size_bytes: 1389188
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: yq
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 4.4.5-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/yq/
+  installed_size_bytes: 296102
+  notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
+    de auditoría SBOM ZK-022.
+- name: zankouria-base
+  source: zankouria
+  license_class: FOSS
+  license_raw:
+  - GPL-3.0-or-later
+  version_checked: 0.1.0-1
+  checked_at: '2026-12-17'
+  url: https://github.com/Zankouria-Linux/zankouria-packages/blob/main/packages/core/zankouria-base/PKGBUILD
+  installed_size_bytes: null
+  notes: PKGBUILD real de identidad/defaults; sin binarios versionados.
+- name: zankouria-branding
+  source: zankouria
+  license_class: FOSS
+  license_raw:
+  - CC-BY-SA-4.0
+  version_checked: 0.1.0-1
+  checked_at: '2026-12-17'
+  url: https://github.com/Zankouria-Linux/zankouria-branding/blob/main/packages/branding/zankouria-branding/PKGBUILD
+  installed_size_bytes: null
+  notes: PKGBUILD real de marca/SDDM; depende de plasma-desktop/sddm/breeze.
+- name: zankouria-cli
+  source: zankouria
+  license_class: FOSS
+  license_raw:
+  - GPL-3.0-or-later
+  version_checked: 0.1.0-1
+  checked_at: '2026-12-17'
+  url: https://github.com/Zankouria-Linux/zankouria-packages/blob/main/packages/tools/zankouria-cli/PKGBUILD
+  installed_size_bytes: null
+  notes: PKGBUILD real de CLI Python stdlib (doctor/system/gpu/repo).
+- name: zankouria-kde-theme
+  source: zankouria
+  license_class: FOSS
+  license_raw:
+  - CC-BY-SA-4.0
+  version_checked: 0.1.0-1
+  checked_at: '2026-12-17'
+  url: https://github.com/Zankouria-Linux/zankouria-branding/blob/main/packages/branding/zankouria-kde-theme/PKGBUILD
+  installed_size_bytes: null
+  notes: PKGBUILD real de tema KDE; depende de plasma-desktop/breeze/plasma-workspace.
+- name: zankouria-wallpapers
+  source: zankouria
+  license_class: FOSS
+  license_raw:
+  - CC-BY-SA-4.0
+  version_checked: 0.1.0-1
+  checked_at: '2026-12-17'
+  url: https://github.com/Zankouria-Linux/zankouria-branding/blob/main/packages/branding/zankouria-wallpapers/PKGBUILD
+  installed_size_bytes: null
+  notes: PKGBUILD real de fondos; sin depends.

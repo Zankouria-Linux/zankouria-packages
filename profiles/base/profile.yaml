@@ -1,0 +1,87 @@
+schema_version: "1.0"
+id: base
+name: "Base"
+description: "Sistema base mínimo de Zankouria Linux (Arch + identidad y CLI propias). Se incluye siempre en toda instalación; no instala drivers GPU, firmware ni stacks especializados."
+kind: base
+default_enabled: true
+depends_on: []
+conflicts_with: []
+packages:
+  - name: base
+    source: core
+    license_class: FOSS
+    role: required
+    dependencies: []
+    hardware_conditions: []
+    justification: "Conjunto base mínimo de Arch Linux; pacman resuelve sus dependencias esenciales."
+  - name: linux
+    source: core
+    license_class: FOSS
+    role: required
+    dependencies: ["coreutils", "initramfs", "kmod"]
+    hardware_conditions: []
+    justification: "Kernel por defecto del sistema; incluye drivers en árbol, entre ellos amdgpu/i915/xe/nouveau, sin stacks de cómputo propietarios."
+  - name: mkinitcpio
+    source: core
+    license_class: FOSS
+    role: required
+    dependencies: ["bash", "binutils", "coreutils"]
+    hardware_conditions: []
+    justification: "Generación del initramfs requerido para arranque."
+  - name: systemd
+    source: core
+    license_class: FOSS
+    role: required
+    dependencies: ["glibc", "dbus", "libcap"]
+    hardware_conditions: []
+    justification: "Gestor de servicios e init del sistema base."
+  - name: pacman
+    source: core
+    license_class: FOSS
+    role: required
+    dependencies: ["bash", "glibc", "gnupg", "gpgme"]
+    hardware_conditions: []
+    justification: "Gestor de paquetes y transacciones del sistema."
+  - name: networkmanager
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["glib2", "dbus", "iproute2"]
+    hardware_conditions: []
+    justification: "Gestión de red por defecto para el sistema instalado."
+  - name: sudo
+    source: core
+    license_class: FOSS
+    role: required
+    dependencies: ["glibc", "openssl", "pam"]
+    hardware_conditions: []
+    justification: "Elevación controlada de privilegios; licencia ISC-style verificada en catálogo."
+  - name: zankouria-base
+    source: zankouria
+    license_class: FOSS
+    role: required
+    dependencies: []
+    hardware_conditions: []
+    justification: "Identidad de Zankouria Linux: os-release, /etc/zankouria/ y defaults propios."
+  - name: zankouria-cli
+    source: zankouria
+    license_class: FOSS
+    role: required
+    dependencies: ["python"]
+    hardware_conditions: []
+    justification: "CLI zankouria (doctor, system, gpu, repo) empaquetada como fuente propia; python es dependencia de PKGBUILD."
+hardware_requirements:
+  architectures: ["x86_64"]
+  min_ram_gb: 1
+  min_disk_gb: 4
+  requires_gpu: false
+  gpu_vendors: []
+  notes:
+    - "No incluye linux-firmware ni drivers GPU: el firmware es una excepción explícita de hardware según docs/FOSS_POLICY.md y se decide aparte."
+    - "KDE Plasma es el escritorio por defecto del producto y se gestiona en la capa de instalador/archinstall; no forma parte de este perfil Base ligero."
+    - "Sin paquetes Mixed/Proprietary ni Unknown en Base."
+warnings: []
+documentation:
+  - "profiles/README.md"
+  - "profiles/docs/ARCHITECTURE.md"
+  - "profiles/docs/CATALOG.md"

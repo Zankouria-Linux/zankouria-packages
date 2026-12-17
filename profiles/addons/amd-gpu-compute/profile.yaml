@@ -1,0 +1,76 @@
+schema_version: "1.0"
+id: amd-gpu-compute
+name: "AMD GPU Compute"
+description: "Complemento GPU opcional y experimental de cómputo ROCm/HIP para GPU AMD; se selecciona explícitamente y nunca se instala automáticamente."
+kind: gpu-compute
+default_enabled: false
+depends_on: ["base"]
+conflicts_with: []
+packages:
+  - name: hip-runtime-amd
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["comgr", "rocm-core", "rocm-llvm", "rocminfo"]
+    hardware_conditions: ["GPU AMD soportada por ROCm/HIP; comprobar gfx con rocminfo"]
+    justification: "Runtime HIP de AMD empaquetado en Arch; base del cómputo ROCm."
+  - name: rocminfo
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["hsa-rocr", "pciutils", "python"]
+    hardware_conditions: ["GPU AMD con HSA/ROCm; salida gfx para validar compatibilidad"]
+    justification: "Inspección de GPU/agentes HSA para verificar soporte ROCm antes de usar frameworks."
+  - name: rocm-opencl-runtime
+    source: extra
+    license_class: FOSS
+    role: recommended
+    dependencies: ["comgr", "hsa-rocr", "mesa", "opencl-icd-loader"]
+    hardware_conditions: ["GPU AMD con runtime OpenCL ROCm"]
+    justification: "Runtime OpenCL de ROCm para cargas de cómputo no-HIP."
+  - name: hipblas
+    source: extra
+    license_class: FOSS
+    role: optional
+    dependencies: ["hip-runtime-amd", "rocblas", "rocsolver"]
+    hardware_conditions: ["GPU AMD soportada por hipBLAS/rocBLAS"]
+    justification: "Biblioteca BLAS sobre HIP; opcional porque arrastra rocBLAS/rocSOLVER de gran tamaño."
+  - name: amdsmi
+    source: extra
+    license_class: FOSS
+    role: optional
+    dependencies: ["rocm-core", "libdrm", "python"]
+    hardware_conditions: ["GPU AMD con amdgpu y herramientas de gestión ROCm"]
+    justification: "Interfaz de gestión/monitorización AMD SMI; útil para diagnóstico."
+  - name: rocm-smi-lib
+    source: extra
+    license_class: FOSS
+    role: optional
+    dependencies: ["hsa-rocr", "python"]
+    hardware_conditions: ["GPU AMD con ROCm"]
+    justification: "Biblioteca de estado/gestión ROCm SMI para diagnóstico."
+hardware_requirements:
+  architectures: ["x86_64"]
+  min_ram_gb: 8
+  min_disk_gb: 20
+  requires_gpu: true
+  gpu_vendors: ["amd"]
+  notes:
+    - "No instala drivers automáticamente: amdgpu viene en el kernel linux; el stack gráfico Mesa y el firmware AMD no forman parte de este add-on."
+    - "El meta rocm-hip-sdk (y otros metas ROCm) declara LicenseRef-None en Arch y queda excluido del catálogo verificado; este add-on usa paquetes concretos con licencia FOSS verificada."
+    - "Soporte experimental: sin prueba en hardware física del proyecto; depende de gfx soportado por ROCm y de versiones Arch móviles."
+warnings:
+  - "Complemento opcional y experimental de cómputo AMD; no se selecciona automáticamente por detectar una GPU."
+  - "No incluye linux-firmware; alguna GPU AMD puede requerir firmware para funcionar. Verificar gfx con rocminfo y la matriz de plataforma."
+  - "Los metas rocm-hip-sdk/rocm-hip-libraries/rocm-language-runtime quedan excluidos por LicenseRef-None (licencia no verificada/Unknown)."
+documentation:
+  - "profiles/README.md"
+  - "profiles/docs/ARCHITECTURE.md"
+  - "profiles/docs/CATALOG.md"
+  - "https://github.com/Zankouria-Linux/zankouria-linux/blob/main/docs/GPU_SUPPORT.md"
+gpu_addon:
+  vendor: amd
+  compute_stack: rocm
+  driver_auto_install: false
+  requires_explicit_consent: false
+  driver_packages: []
