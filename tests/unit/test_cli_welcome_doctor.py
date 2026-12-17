@@ -468,11 +468,34 @@ class TestWelcomeAutostart(unittest.TestCase):
         self.assertTrue(os.access(self.SCRIPT, os.X_OK))
         script = self.SCRIPT.read_text(encoding="utf-8")
         self.assertNotIn("sudo", script.lower())
-        self.assertIn("kdialog --msgbox --title \"Zankouria Welcome\"", script)
+        # Orden correcto: --title antes de --msgbox; el orden inverso hace que
+        # KDialog consuma --title como texto del mensaje (bug F2.4).
+        self.assertIn('kdialog --title "Zankouria Welcome" --msgbox "$text"', script)
+        self.assertNotIn("kdialog --msgbox --title", script)
         self.assertNotIn("--textbox", script)
         self.assertIn("welcome-seen NO se marca", script)
         self.assertIn("autostart.log", script)
         self.assertIn("X-KDE-autostart-after=panel", self.DESKTOP.read_text(encoding="utf-8"))
+
+    def test_plasma_welcomerc_system_config_suppresses_kde_welcome(self):
+        config_path = self.PACKAGE_DIR / "plasma-welcomerc"
+        self.assertTrue(config_path.is_file())
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read(config_path, encoding="utf-8")
+        general = parser["General"]
+        self.assertEqual(general["LastSeenVersion"], "99.0.0")
+        self.assertEqual(general["ShowUpdatePage"].lower(), "false")
+        pkgbuild = (self.PACKAGE_DIR / "PKGBUILD").read_text(encoding="utf-8")
+        self.assertIn(
+            'install -Dm644 "$src/plasma-welcomerc" "$pkgdir/etc/xdg/plasma-welcomerc"',
+            pkgbuild,
+        )
+        readme = (self.PACKAGE_DIR / "README.md").read_text(encoding="utf-8")
+        self.assertIn("/etc/xdg/plasma-welcomerc", readme)
+        self.assertIn("LastSeenVersion=99.0.0", readme)
+        self.assertIn("ShowUpdatePage=false", readme)
+        self.assertIn('kdialog --title "Zankouria Welcome" --msgbox', readme)
+        self.assertNotIn("kdialog --msgbox --title", readme)
 
     def _fake_bin(
         self,
@@ -604,10 +627,13 @@ class TestWelcomeAutostart(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             kd_calls = log.read_text(encoding="utf-8").splitlines()
             self.assertEqual(len(kd_calls), 1)
-            self.assertIn("--msgbox", kd_calls[0])
-            self.assertIn("--title Zankouria Welcome", kd_calls[0])
-            self.assertIn("WELCOME-TEXT-FAKE", kd_calls[0])
-            self.assertNotIn("--textbox", kd_calls[0])
+            call = kd_calls[0]
+            self.assertIn("--title Zankouria Welcome", call)
+            self.assertIn("--msgbox WELCOME-TEXT-FAKE", call)
+            # El orden es semántico en KDialog: --title debe preceder a --msgbox.
+            self.assertLess(call.index("--title"), call.index("--msgbox"))
+            self.assertIn("--msgbox WELCOME-TEXT-FAKE", call)
+            self.assertNotIn("--textbox", call)
             self.assertEqual(sleep_log.read_text(encoding="utf-8").strip(), "2")
             sentinel = Path(tmp) / "state" / "zankouria" / "welcome-seen"
             self.assertTrue(sentinel.is_file())
@@ -615,7 +641,7 @@ class TestWelcomeAutostart(unittest.TestCase):
             start_log = (Path(tmp) / "state" / "zankouria" / "autostart.log").read_text(
                 encoding="utf-8"
             )
-            self.assertIn("kdialog --msgbox mostrado y confirmado", start_log)
+            self.assertIn('kdialog --title "Zankouria Welcome" --msgbox mostrado y confirmado', start_log)
             self.assertIn("welcome-seen actualizado", start_log)
             # Segundo login: no reaparece.
             result = self._run_script(tmp)
@@ -645,7 +671,7 @@ class TestWelcomeAutostart(unittest.TestCase):
             text = (Path(tmp) / "state" / "zankouria" / "autostart.log").read_text(
                 encoding="utf-8"
             )
-            self.assertIn("kdialog --msgbox no confirmado (rc=1)", text)
+            self.assertIn('kdialog --title "Zankouria Welcome" --msgbox no confirmado (rc=1)', text)
             self.assertIn("welcome-seen NO se marca", text)
 
     def test_autostart_zenity_confirmed_marks_sentinel(self):

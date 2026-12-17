@@ -27,6 +27,7 @@ INCLUDE = (
     "zankourialib",
     "completions",
     "autostart",
+    "plasma-welcomerc",
     "zankouria-welcome-autostart",
 )
 EXECUTABLE = {"zankouria", "zankouria-welcome-autostart"}

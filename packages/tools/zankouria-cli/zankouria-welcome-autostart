@@ -52,8 +52,9 @@ if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
     exit 0
 fi
 
-# Deja pasar el arranque de Plasma/panel y de plasma-welcome (KDED) para que
-# la ventana modal de Zankouria sea la más reciente y quede visible encima.
+# Deja pasar el arranque de Plasma/panel para que la ventana modal quede
+# visible una vez iniciado el escritorio. Plasma Welcome Center está suprimido
+# por /etc/xdg/plasma-welcomerc (instalado por zankouria-cli).
 # Override documentado: ZANKOURIA_WELCOME_DELAY=0 desactiva la espera.
 delay="${ZANKOURIA_WELCOME_DELAY:-2}"
 if [ "$delay" != "0" ]; then
@@ -64,13 +65,13 @@ text="$(cat "$tmp")"
 confirmed=0
 
 if command -v kdialog >/dev/null 2>&1; then
-    kdialog --msgbox --title "Zankouria Welcome" "$text" >/dev/null 2>&1
+    kdialog --title "Zankouria Welcome" --msgbox "$text" >/dev/null 2>&1
     rc=$?
     if [ "$rc" = "0" ]; then
         confirmed=1
-        log "kdialog --msgbox mostrado y confirmado (rc=0); botón Aceptar/Cerrar pulsado"
+        log "kdialog --title \"Zankouria Welcome\" --msgbox mostrado y confirmado (rc=0); botón Aceptar/Cerrar pulsado"
     else
-        log "kdialog --msgbox no confirmado (rc=$rc); welcome-seen NO se marca"
+        log "kdialog --title \"Zankouria Welcome\" --msgbox no confirmado (rc=$rc); welcome-seen NO se marca"
     fi
 elif command -v zenity >/dev/null 2>&1; then
     zenity --info --title="Zankouria Welcome" --width=760 --height=560 \

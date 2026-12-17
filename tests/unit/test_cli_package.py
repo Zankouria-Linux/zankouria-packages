@@ -29,6 +29,7 @@ EXPECTED_MEMBERS = {
     "zankouria-cli-0.1.0/NOTICE",
     "zankouria-cli-0.1.0/zankouria-welcome-autostart",
     "zankouria-cli-0.1.0/autostart/zankouria-welcome.desktop",
+    "zankouria-cli-0.1.0/plasma-welcomerc",
     "zankouria-cli-0.1.0/completions/zankouria.bash",
     "zankouria-cli-0.1.0/completions/_zankouria",
     "zankouria-cli-0.1.0/zankourialib/cli.py",
@@ -63,6 +64,7 @@ class PackageTest(unittest.TestCase):
             "/usr/lib/zankouria/zankourialib",
             "/usr/lib/zankouria/zankouria-welcome-autostart",
             "/etc/xdg/autostart/zankouria-welcome.desktop",
+            "/etc/xdg/plasma-welcomerc",
             "/usr/share/licenses/zankouria-cli/NOTICE",
             "/usr/share/bash-completion/completions/zankouria",
             "/usr/share/zsh/site-functions/_zankouria",
@@ -77,9 +79,16 @@ class PackageTest(unittest.TestCase):
                 "zankouria-cli-0.1.0/zankouria-welcome-autostart"
             ).read().decode("utf-8")
         self.assertTrue(EXPECTED_MEMBERS <= set(members))
-        self.assertIn('kdialog --msgbox --title "Zankouria Welcome"', script)
+        self.assertIn('kdialog --title "Zankouria Welcome" --msgbox "$text"', script)
+        self.assertNotIn("kdialog --msgbox --title", script)
         self.assertIn("welcome-seen NO se marca", script)
         self.assertIn("autostart.log", script)
+        with tarfile.open(TARBALL, "r:gz") as archive:
+            welcomerc = archive.extractfile(
+                "zankouria-cli-0.1.0/plasma-welcomerc"
+            ).read().decode("utf-8")
+        self.assertIn("LastSeenVersion=99.0.0", welcomerc)
+        self.assertIn("ShowUpdatePage=false", welcomerc)
         self.assertEqual(members["zankouria-cli-0.1.0/zankouria"].mode & 0o777, 0o755)
         self.assertEqual(
             members["zankouria-cli-0.1.0/zankouria-welcome-autostart"].mode & 0o777, 0o755
@@ -217,7 +226,10 @@ class PackageTest(unittest.TestCase):
             "`--accept-mixed`",
             "`--accept-proprietary`",
             "kdialog",
-            "--msgbox",
+            '--title "Zankouria Welcome" --msgbox',
+            "/etc/xdg/plasma-welcomerc",
+            "LastSeenVersion=99.0.0",
+            "ShowUpdatePage=false",
             "X-KDE-autostart-after=panel",
             "autostart.log",
             "**no** se marca `welcome-seen`",

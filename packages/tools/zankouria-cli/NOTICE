@@ -18,3 +18,7 @@ Estado y preferencias de usuario:
 - La bienvenida de primer inicio usa un marcador de usuario en
   ~/.local/state/zankouria/welcome-seen (nunca root/SDDM) y no descarga ni
   instala nada.
+- /etc/xdg/plasma-welcomerc (configuración de sistema KConfig, sin modificar el
+  paquete plasma-welcome) fija LastSeenVersion=99.0.0 y ShowUpdatePage=false
+  para que Plasma Welcome Center no se lance automáticamente y Zankouria
+  Welcome sea la bienvenida de primer inicio KDE.

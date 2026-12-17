@@ -206,11 +206,14 @@ destructivos. Si falta el catálogo muestra error comprensible indicando
 
 El paquete depende de `kdialog` e instala
 `/etc/xdg/autostart/zankouria-welcome.desktop` (`OnlyShowIn=KDE;`,
-`X-KDE-autostart-after=panel`) y
-`/usr/lib/zankouria/zankouria-welcome-autostart`. Se ejecuta en la sesión
-gráfica del usuario normal (nunca root ni desde SDDM/greeter) y muestra la
-bienvenida en una ventana real cerrable priorizando
-`kdialog --msgbox --title "Zankouria Welcome" <texto>` (botón Aceptar/Cerrar);
+`X-KDE-autostart-after=panel`),
+`/usr/lib/zankouria/zankouria-welcome-autostart` y
+`/etc/xdg/plasma-welcomerc`. Se ejecuta en la sesión gráfica del usuario
+normal (nunca root ni desde SDDM/greeter) y muestra la bienvenida en una
+ventana real cerrable priorizando
+`kdialog --title "Zankouria Welcome" --msgbox <texto>` (botón Aceptar/Cerrar).
+**Orden correcto:** `--title` va antes de `--msgbox`; al revés KDialog toma
+`--title` como texto del mensaje y muestra una ventana mínima sin cuerpo.
 `zenity --info` y `konsole` son fallbacks de ventana, y `notify-send` es solo
 aviso transitorio.
 
@@ -221,13 +224,35 @@ aviso transitorio.
   `~/.local/state/zankouria/autostart.log`; se reintentará en el siguiente
   login. El cierre con botón Aceptar/Cerrar (o `--force`) actualiza el
   marcador.
-- **Orden/visibilidad frente a Plasma Welcome:** el `.desktop` usa
-  `X-KDE-autostart-after=panel` y el script espera 2 s por defecto
-  (`ZANKOURIA_WELCOME_DELAY=0` lo desactiva) tras el arranque del panel para
-  que `kdialog` sea la ventana modal más reciente y quede encima de
-  `plasma-welcome` (KDED). No se modifica el paquete `plasma-welcome` ni
-  configuraciones de usuario ajenas; si `plasma-welcome` aparece, Zankouria
-  Welcome se muestra después y el botón Aceptar/Cerrar la cierra.
+- **Supresión limpia de Plasma Welcome Center (KDE `plasma-welcome`):** el
+  paquete instala la configuración de sistema KConfig
+  `/etc/xdg/plasma-welcomerc`:
+
+  ```ini
+  [General]
+  LastSeenVersion=99.0.0
+  ShowUpdatePage=false
+  ```
+
+  El daemon KDED `kded_plasma_welcome` abre `KConfig("plasma-welcomerc")`
+  grupo `General`; KConfig lee `/etc/xdg/plasma-welcomerc` como configuración
+  de sistema y la superpone con `~/.config/plasma-welcomerc` (el usuario solo
+  sobrescribe claves locales). Con `LastSeenVersion=99.0.0`, la versión previa
+  es mayor que la actual de Plasma, no es un primer inicio ni una actualización
+  significativa (`ShowUpdatePage=false` evita además el Welcome Center tras
+  futuras actualizaciones), por lo que no se lanza `plasma-welcome`; el daemon
+  escribe después la versión actual en la configuración de usuario. Funciona
+  también para usuarios existentes sin configuración local ni `/etc/skel`
+  (verificado con `kreadconfig6 --file plasma-welcomerc` usando
+  `XDG_CONFIG_DIRS` como cadena de sistema; no se requiere copia en
+  `/etc/skel`, aunque el usuario puede lanzar `plasma-welcome` manualmente si
+  lo desea). No se modifica el paquete `plasma-welcome` ni se mata su proceso;
+  Zankouria Welcome es la bienvenida de primer inicio KDE.
+- **Orden/visibilidad:** el `.desktop` usa `X-KDE-autostart-after=panel` y el
+  script espera 2 s por defecto (`ZANKOURIA_WELCOME_DELAY=0` lo desactiva) tras
+  el arranque del panel para que `kdialog` quede visible con el escritorio ya
+  iniciado; con Plasma Welcome Center suprimido no hay otra ventana que la
+  tape y no se depende de su orden de arranque.
 - Reinicio manual: `rm -f ~/.local/state/zankouria/welcome-seen` y volver a
   iniciar sesión, o ejecutar
   `/usr/lib/zankouria/zankouria-welcome-autostart --force` /
