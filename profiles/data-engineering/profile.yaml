@@ -1,0 +1,166 @@
+schema_version: "1.0"
+id: data-engineering
+name: "Data Science & Data Engineering"
+description: "Perfil opcional CPU-first y FOSS-first para análisis de datos y ingeniería de datos local: JupyterLab, NumPy, pandas, Polars, DuckDB, Arrow/Parquet, SQLAlchemy, SQLite y Dask; sin drivers GPU ni servicios cloud de pago. Herramientas pesadas/upstream (Spark, dbt, Kafka, DBeaver, observabilidad) se documentan en subprofiles.yaml y catalog.yaml."
+kind: data-engineering
+default_enabled: false
+depends_on: ["base"]
+conflicts_with: []
+packages:
+  - name: jupyterlab
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["jupyter-server", "python-ipykernel", "python-jupyterlab-server", "python"]
+    hardware_conditions: []
+    justification: "Entorno de notebooks JupyterLab local en navegador; sin cuenta ni servicio cloud."
+  - name: python-numpy
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["cblas", "lapack", "python"]
+    hardware_conditions: []
+    justification: "Cómputo numérico base del stack tabular y científico; binario oficial Arch x86_64 para Python del sistema."
+  - name: python-pandas
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["python-numpy", "python-dateutil", "python-pytz"]
+    hardware_conditions: []
+    justification: "Manipulación tabular clásica; interoperable con Parquet/Arrow mediante python-pyarrow."
+  - name: python-polars
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["python", "python-numpy", "python-polars-runtime"]
+    hardware_conditions: ["Seleccionar exactamente un proveedor de python-polars-runtime (runtime-64 recomendado para datasets grandes; runtime-compat para CPU antiguas); ~178 MB instalados."]
+    justification: "DataFrames columnar rápido sobre Arrow en memoria; alternativa moderna a pandas."
+  - name: python-duckdb
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["glibc", "libgcc", "libstdc++", "python", "python-typing_extensions"]
+    hardware_conditions: []
+    justification: "Motor analítico embebido DuckDB para Parquet/CSV/Arrow local sin servidor."
+  - name: python-pyarrow
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["arrow", "glibc", "libgcc", "libstdc++", "python", "python-numpy"]
+    hardware_conditions: []
+    justification: "Lectura/escritura Parquet, Feather y Arrow IPC desde Python; enlazado a arrow nativo oficial."
+  - name: python-sqlalchemy
+    source: extra
+    license_class: FOSS
+    role: recommended
+    dependencies: ["glibc", "python", "python-greenlet"]
+    hardware_conditions: []
+    justification: "Toolkit SQL/ORM local; drivers PostgreSQL/MySQL son paquetes separados."
+  - name: sqlite
+    source: core
+    license_class: FOSS
+    role: recommended
+    dependencies: ["glibc", "readline", "zlib"]
+    hardware_conditions: []
+    justification: "Motor y CLI SQLite local para análisis SQL ligero sin servidor."
+  - name: sqlitebrowser
+    source: extra
+    license_class: FOSS
+    role: optional
+    dependencies: ["qt5-base", "sqlcipher"]
+    hardware_conditions: ["Requiere entorno gráfico Qt5 para la GUI; la CLI sqlite funciona sin GUI."]
+    justification: "Cliente GUI libre para SQLite; alternativa local a clientes comerciales."
+  - name: python-matplotlib
+    source: extra
+    license_class: FOSS
+    role: recommended
+    dependencies: ["python-numpy", "freetype2", "python-pillow"]
+    hardware_conditions: []
+    justification: "Gráficos estáticos locales en notebooks; sin servicios de visualización cloud."
+  - name: python-scipy
+    source: extra
+    license_class: FOSS
+    role: recommended
+    dependencies: ["python-numpy", "blas", "lapack"]
+    hardware_conditions: ["~124 MB instalados."]
+    justification: "Estadística y álgebra numérica para análisis de datos local."
+  - name: python-dask
+    source: extra
+    license_class: FOSS
+    role: recommended
+    dependencies: ["python", "python-cloudpickle", "python-fsspec", "python-toolz"]
+    hardware_conditions: []
+    justification: "Paralelismo local y colecciones distribuidas ligeras sin JVM; alternativa FOSS a Spark."
+  - name: python-distributed
+    source: extra
+    license_class: FOSS
+    role: recommended
+    dependencies: ["python-dask", "python-tornado", "python-zict"]
+    hardware_conditions: []
+    justification: "Scheduler Dask distribuido local/red; sin JVM ni servicios gestionados."
+  - name: uv
+    source: extra
+    license_class: FOSS
+    role: recommended
+    dependencies: ["glibc", "zstd", "bzip2"]
+    hardware_conditions: []
+    justification: "Crear venvs aislados para herramientas upstream (dbt, calidad de datos, clientes Kafka) sin tocar el Python del sistema."
+  - name: python-psycopg
+    source: extra
+    license_class: FOSS
+    role: optional
+    dependencies: ["glibc", "postgresql-libs", "python"]
+    hardware_conditions: []
+    justification: "Driver PostgreSQL psycopg3 para clientes locales; no instala servidor."
+  - name: python-openpyxl
+    source: extra
+    license_class: FOSS
+    role: optional
+    dependencies: ["python"]
+    hardware_conditions: []
+    justification: "Lectura/escritura Excel XLSX local en flujos de datos."
+  - name: python-seaborn
+    source: extra
+    license_class: FOSS
+    role: optional
+    dependencies: ["python-pandas", "python-matplotlib"]
+    hardware_conditions: []
+    justification: "Visualización estadística sobre matplotlib para análisis exploratorio."
+  - name: python-scikit-learn
+    source: extra
+    license_class: FOSS
+    role: optional
+    dependencies: ["python-numpy", "python-scipy", "python-joblib"]
+    hardware_conditions: []
+    justification: "ML clásico tabular; puede solaparse con perfil AI/ML y deduplicarse por nombre."
+  - name: python-arrow-adbc
+    source: extra
+    license_class: FOSS
+    role: optional
+    dependencies: ["python-pandas", "python-pyarrow"]
+    hardware_conditions: []
+    justification: "Conectividad ADBC/Arrow local opcional; sin drivers cloud."
+hardware_requirements:
+  architectures: ["x86_64"]
+  min_ram_gb: 4
+  min_disk_gb: 10
+  requires_gpu: false
+  gpu_vendors: []
+  notes:
+    - "Arquitectura x86_64: los binarios nativos Arch del perfil (numpy/pandas/polars/duckdb/arrow/pyarrow/scipy/matplotlib) no asumen aarch64."
+    - "Núcleo con Polars runtime (~178 MB), Arrow/PyArrow (~67 MB), DuckDB (~214 MB con CLI), NumPy/pandas/scipy/matplotlib (~326 MB) y JupyterLab (~38 MB): ~1 GB instalado más dependencias; 10 GB de disco deja margen."
+    - "Spark upstream opcional (subperfil distributed-processing) añade tarball ~535 MiB + extracción y JRE17 ~131 MB; requiere >=8 GB RAM recomendados y no está incluido en este perfil plano."
+    - "Kafka/JRE17 (~271 MB), DBeaver+JRE21 (~297 MB), servidores PostgreSQL/MariaDB, Prometheus/Grafana y dbt están en subprofiles.yaml/catalog.yaml, no se instalan automáticamente."
+    - "Sin GPU ni drivers CUDA/ROCm/oneAPI; los add-ons GPU se seleccionan explícitamente."
+warnings:
+  - "Perfil opcional (default_enabled: false); no se instala automáticamente ni promete build/instalación probada en hardware real (manifiesto de contrato 0.1)."
+  - "No instalar paquetes Python upstream con pip en el Python del sistema Arch: usar uv/venv aislado; wheels PyPI y paquetes pacman no deben mezclarse en el mismo intérprete."
+  - "Spark, dbt y adaptadores, clientes Kafka, Great Expectations/Pandera/OpenLineage/MLflow y otros upstream no están empaquetados en Arch/Zankouria ni cubiertos por el instalador 0.1; se documentan en subprofiles.yaml y catalog.yaml como pendientes de catálogo central/instalación manual."
+  - "Herramientas pesadas opcionales (Kafka, DBeaver, PostgreSQL/MariaDB servidores, Prometheus/Grafana/Loki/Alloy) quedan fuera de profile.yaml y en subperfiles/catálogo para evitar un perfil monolítico pesado; no hay dependencias de servicios cloud de pago."
+  - "El paquete AUR 'spark' NO es Apache Spark (es un cliente de mensajería); AUR no es admisible en perfil activo y Apache Spark upstream requiere JRE 17 y tarball ~535 MiB."
+documentation:
+  - "profiles/data-engineering/README.md"
+  - "profiles/data-engineering/COMPATIBILITY.md"
+  - "profiles/data-engineering/LICENSES.md"
+  - "profiles/data-engineering/catalog.yaml"
+  - "profiles/data-engineering/subprofiles.yaml"
