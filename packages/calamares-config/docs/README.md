@@ -171,12 +171,14 @@ rutas relativas, symlinks y raíces sin `/etc/pacman.conf` o `/usr/bin`.
 
 1. Invoca `/usr/local/bin/zankouria-sanitize-installed-pacman "$ROOT"`
    (contrato Agente 5) y verifica `pacman.conf`: sin `[zankouria]`, sin
-   `file:///opt/zankouria`, sin `TrustAll`/`Never`/`SigLevel` `Optional`
-   standalone, con `SigLevel = Required DatabaseOptional`,
+   `file:///opt/zankouria` **en líneas activas** (ignora líneas comentadas
+   `^[[:space:]]*#` y comentarios tras espacios), sin
+   `TrustAll`/`Never`/`SigLevel` `Optional` standalone, con
+   `SigLevel = Required DatabaseOptional`,
    `LocalFileSigLevel = Required`, `RemoteFileSigLevel = Required`,
    `[options]`, `[core]`, `[extra]`, `Include = /etc/pacman.d/mirrorlist`;
-   mirrorlist con `Server = https?://`; `/etc/zankouria/repo-status.txt` no
-   vacío.
+   mirrorlist con `Server = https?://` en línea activa (sin
+   `file:///opt/zankouria` activo); `/etc/zankouria/repo-status.txt` no vacío.
 2. Sanea autologin SDDM heredado del live y retira drop-ins serial/getty.
 3. Retira paquetes live-only con `pacman -R --noconfirm`, archivos/launchers
    live-only, `/etc/sudoers.d/10-zankouria-live`, unidad/symlink de

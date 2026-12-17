@@ -30,33 +30,61 @@ validate_target_root() {
     echo "$resolved"
 }
 
+active_lines() {
+    local file="$1"
+    awk '
+        /^[[:space:]]*#/ { next }
+        {
+            line = $0
+            sub(/[[:space:]]+#.*$/, "", line)
+            if (line ~ /^[[:space:]]*$/) next
+            print line
+        }
+    ' "$file"
+}
+
+match_active() {
+    local active="$1"
+    local pattern="$2"
+    grep -Eq -- "$pattern" <<< "$active"
+}
+
 verify_pacman_conf() {
     local conf="$1"
     local mirror="$2"
     local status="$3"
-    [ -f "$conf" ] && [ ! -L "$conf" ] || die "pacman.conf ausente o symlink"
-    grep -Eq '^[[:space:]]*\[options\][[:space:]]*$' "$conf" || die "pacman.conf sin [options]"
-    grep -Eq '^[[:space:]]*\[core\][[:space:]]*$' "$conf" || die "pacman.conf sin [core]"
-    grep -Eq '^[[:space:]]*\[extra\][[:space:]]*$' "$conf" || die "pacman.conf sin [extra]"
-    if grep -Eq '^[[:space:]]*\[zankouria\][[:space:]]*$' "$conf"; then
-        die "pacman.conf conserva seccion [zankouria]"
+    [ -f "$conf" ] && [ -r "$conf" ] && [ ! -L "$conf" ] || \
+        die "pacman.conf ausente, ilegible o symlink"
+    local active
+    active="$(active_lines "$conf")" || die "no se pudo leer pacman.conf"
+    match_active "$active" '^[[:space:]]*\[options\][[:space:]]*$' || die "pacman.conf sin [options]"
+    match_active "$active" '^[[:space:]]*\[core\][[:space:]]*$' || die "pacman.conf sin [core]"
+    match_active "$active" '^[[:space:]]*\[extra\][[:space:]]*$' || die "pacman.conf sin [extra]"
+    if match_active "$active" '^[[:space:]]*\[zankouria\][[:space:]]*$'; then
+        die "pacman.conf conserva seccion [zankouria] activa"
     fi
-    if grep -Eq 'file:///opt/zankouria' "$conf"; then
-        die "pacman.conf conserva file:///opt/zankouria"
+    if match_active "$active" 'file:///opt/zankouria'; then
+        die "pacman.conf conserva file:///opt/zankouria activo"
     fi
-    if grep -Eq '^[[:space:]]*SigLevel[[:space:]]*=.*(TrustAll|Never|\bOptional\b)' "$conf"; then
+    if match_active "$active" '^[[:space:]]*SigLevel[[:space:]]*=.*(TrustAll|Never|\bOptional\b)'; then
         die "pacman.conf debilita SigLevel"
     fi
-    grep -Eq '^[[:space:]]*SigLevel[[:space:]]*=[[:space:]]*Required DatabaseOptional[[:space:]]*$' "$conf" || \
+    match_active "$active" '^[[:space:]]*SigLevel[[:space:]]*=[[:space:]]*Required DatabaseOptional[[:space:]]*$' || \
         die "pacman.conf sin SigLevel = Required DatabaseOptional"
-    grep -Eq '^[[:space:]]*LocalFileSigLevel[[:space:]]*=[[:space:]]*Required[[:space:]]*$' "$conf" || \
+    match_active "$active" '^[[:space:]]*LocalFileSigLevel[[:space:]]*=[[:space:]]*Required[[:space:]]*$' || \
         die "pacman.conf sin LocalFileSigLevel = Required"
-    grep -Eq '^[[:space:]]*RemoteFileSigLevel[[:space:]]*=[[:space:]]*Required[[:space:]]*$' "$conf" || \
+    match_active "$active" '^[[:space:]]*RemoteFileSigLevel[[:space:]]*=[[:space:]]*Required[[:space:]]*$' || \
         die "pacman.conf sin RemoteFileSigLevel = Required"
-    grep -Eq '^[[:space:]]*Include[[:space:]]*=[[:space:]]*/etc/pacman\.d/mirrorlist[[:space:]]*$' "$conf" || \
+    match_active "$active" '^[[:space:]]*Include[[:space:]]*=[[:space:]]*/etc/pacman\.d/mirrorlist[[:space:]]*$' || \
         die "pacman.conf sin Include = /etc/pacman.d/mirrorlist"
-    [ -f "$mirror" ] && [ ! -L "$mirror" ] || die "falta /etc/pacman.d/mirrorlist regular"
-    grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https?://[^[:space:]]+' "$mirror" || \
+    [ -f "$mirror" ] && [ -r "$mirror" ] && [ ! -L "$mirror" ] || \
+        die "falta /etc/pacman.d/mirrorlist regular"
+    local mirror_active
+    mirror_active="$(active_lines "$mirror")" || die "no se pudo leer /etc/pacman.d/mirrorlist"
+    if match_active "$mirror_active" 'file:///opt/zankouria'; then
+        die "mirrorlist conserva file:///opt/zankouria activo"
+    fi
+    match_active "$mirror_active" '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https?://[^[:space:]]+' || \
         die "mirrorlist sin Server https valido"
     [ -s "$status" ] || die "falta /etc/zankouria/repo-status.txt"
 }
@@ -203,7 +231,10 @@ verify_target() {
         chroot "$root" /usr/lib/zankouria/hardware/mkinitcpio-check >/dev/null || \
             die "hook microcode ausente en /etc/mkinitcpio.conf (mkinitcpio-check)"
     else
-        grep -Eq '^HOOKS=\(.*microcode' "$root/etc/mkinitcpio.conf" || \
+        local mk_active
+        mk_active="$(active_lines "$root/etc/mkinitcpio.conf")" || \
+            die "no se pudo leer /etc/mkinitcpio.conf"
+        match_active "$mk_active" '^[[:space:]]*HOOKS=\(.*microcode([[:space:]]|\))' || \
             die "hook microcode ausente en /etc/mkinitcpio.conf"
     fi
     verify_pacman_conf \

@@ -83,6 +83,17 @@ def parse_srcinfo(text: str) -> dict[str, list[str]]:
     return fields
 
 
+def active_config_text(text: str) -> str:
+    lines = []
+    for line in text.splitlines():
+        if re.match(r"^\s*#", line):
+            continue
+        line = re.sub(r"[ \t]+#.*$", "", line)
+        if line.strip():
+            lines.append(line)
+    return "\n".join(lines)
+
+
 def run_bash_function(script: Path, function: str, *args: str):
     command = 'source "$1"; shift; fn="$1"; shift; "$fn" "$@"'
     return subprocess.run(
@@ -872,6 +883,37 @@ Include = /etc/pacman.d/mirrorlist
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
 
+            # Comentarios como los del pacman.conf live endurecido (Agente 10):
+            # mencionan [zankouria], file:///opt/zankouria y opciones sin estar activos.
+            comments = """# pacman.conf del sistema LIVE de Zankouria (solo live, no del instalado).
+# El repositorio [zankouria] vive en /opt/zankouria/repo de esta ISO y exige
+# firma de base de datos y de paquetes con la clave pública dev confiada en el
+# keyring horneado en build (sin claves privadas en la ISO).
+# El sistema instalado NO debe copiar este archivo: no debe heredar
+# file:///opt/zankouria ni la confianza en la clave dev (lo sanean los
+# instaladores y el repo de producción queda pendiente ZK-030/ZK-031).
+# [zankouria]
+# Server = file:///opt/zankouria/repo/$arch
+# SigLevel = TrustAll
+# Include = /etc/pacman.d/mirrorlist
+"""
+            safe_conf = comments + (root / "etc" / "pacman.conf").read_text(encoding="utf-8")
+            safe_conf = safe_conf.replace(
+                "Include = /etc/pacman.d/mirrorlist\n",
+                "Include = /etc/pacman.d/mirrorlist # file:///opt/zankouria comentario\n",
+                1,
+            )
+            safe_path = Path(tmp) / "comments-safe.conf"
+            safe_path.write_text(safe_conf, encoding="utf-8")
+            proc = run_bash_function(
+                FINALIZE_SCRIPT,
+                "verify_pacman_conf",
+                str(safe_path),
+                str(root / "etc" / "pacman.d" / "mirrorlist"),
+                str(root / "etc" / "zankouria" / "repo-status.txt"),
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
             bad_conf = (root / "etc" / "pacman.conf").read_text(encoding="utf-8")
             cases = {
                 "zankouria_section": bad_conf + "\n[zankouria]\nServer = file:///opt/zankouria/repo/$arch\n",
@@ -896,6 +938,8 @@ Include = /etc/pacman.d/mirrorlist
                     1,
                 ),
                 "missing_include": bad_conf.replace("Include = /etc/pacman.d/mirrorlist\n", ""),
+                "active_zankouria_comment_prefix": bad_conf + "\n  [zankouria]\n",
+                "active_file_url_line": bad_conf + "\nXferCommand = file:///opt/zankouria/repo/$arch\n",
             }
             for name, conf in cases.items():
                 with self.subTest(case=name):
@@ -929,6 +973,27 @@ Include = /etc/pacman.d/mirrorlist
                     str(root3 / "etc" / "zankouria" / "repo-status.txt"),
                 )
                 self.assertNotEqual(proc.returncode, 0)
+            mirror_cases = [
+                ("comment_server_only", "# Server = https://comment.example/$repo/os/$arch\n", 1),
+                ("comment_file_ok", "# file:///opt/zankouria/repo/$arch\nServer = https://geo.mirror.pkgbuild.com/$repo/os/$arch\n", 0),
+                ("active_file_url", "Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch\nServer = file:///opt/zankouria/repo/$arch\n", 1),
+                ("active_https_with_comment", "Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch # comentario\n", 0),
+            ]
+            for name, mirror_text, expected_rc in mirror_cases:
+                with self.subTest(mirror_case=name):
+                    with tempfile.TemporaryDirectory(prefix="zankouria-pacman-mirror-case-") as tmp4:
+                        root4 = self._write_pacman_fixture(Path(tmp4), mirror=mirror_text)
+                        proc = run_bash_function(
+                            FINALIZE_SCRIPT,
+                            "verify_pacman_conf",
+                            str(root4 / "etc" / "pacman.conf"),
+                            str(root4 / "etc" / "pacman.d" / "mirrorlist"),
+                            str(root4 / "etc" / "zankouria" / "repo-status.txt"),
+                        )
+                        if expected_rc == 0:
+                            self.assertEqual(proc.returncode, 0, proc.stderr)
+                        else:
+                            self.assertNotEqual(proc.returncode, 0, name)
 
     def test_write_profile_selection_contract(self):
         proc = run_bash_function(PROFILES_SCRIPT, "validate_target_root", "/")
@@ -1001,7 +1066,14 @@ Include = /etc/pacman.d/mirrorlist
             (root / "usr" / "share" / "zankouria" / "keys").mkdir(parents=True)
             (root / "opt" / "zankouria" / "repo" / "x86_64").mkdir(parents=True)
             (root / "etc" / "pacman.conf").write_text(
-                """[options]
+                """# pacman.conf del sistema LIVE de Zankouria (solo live, no del instalado).
+# El repositorio [zankouria] vive en /opt/zankouria/repo de esta ISO y exige
+# firma de base de datos y de paquetes con la clave pública dev confiada en el
+# keyring horneado en build (sin claves privadas en la ISO).
+# El sistema instalado NO debe copiar este archivo: no debe heredar
+# file:///opt/zankouria ni la confianza en la clave dev (lo sanean los
+# instaladores y el repo de producción queda pendiente ZK-030/ZK-031).
+[options]
 SigLevel = Required DatabaseOptional
 LocalFileSigLevel = Required
 RemoteFileSigLevel = Required
@@ -1155,8 +1227,11 @@ sys.exit(1)
             )
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             conf = (root / "etc" / "pacman.conf").read_text(encoding="utf-8")
-            self.assertNotIn("[zankouria]", conf)
-            self.assertNotIn("file:///opt/zankouria", conf)
+            active_conf = active_config_text(conf)
+            self.assertNotIn("[zankouria]", active_conf)
+            self.assertNotIn("file:///opt/zankouria", active_conf)
+            self.assertIn("# El repositorio [zankouria]", conf)
+            self.assertIn("# file:///opt/zankouria", conf)
             selection = json.loads(
                 (root / "etc" / "zankouria" / "profile-selection.json").read_text(encoding="utf-8")
             )
