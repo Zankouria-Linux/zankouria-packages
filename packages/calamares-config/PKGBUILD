@@ -23,7 +23,7 @@ optdepends=()
 backup=()
 source=("zankouria-calamares-config-$pkgver.tar.gz" 'NOTICE')
 sha256sums=(
-    '2a939c26c4383dae4314201241dfd9d06a7d6e9cb627897aa6ed7791b3714552'
+    '911e6ff0bec628ca245659508ff21a7fb9a3aa16496cd9735c67aeb446cffe95'
     'e3bb2f3be91c08a26798e33d5ea75be7d5234f5cde8fe674cb75df19a6740d01'
 )
 
@@ -44,6 +44,8 @@ package() {
         "$pkgdir/usr/lib/zankouria/calamares/finalize-target.sh"
     install -Dm755 "$src/usr/lib/zankouria/calamares/write-profile-selection.sh" \
         "$pkgdir/usr/lib/zankouria/calamares/write-profile-selection.sh"
+    install -Dm755 "$src/usr/lib/zankouria/calamares/install-kernel.sh" \
+        "$pkgdir/usr/lib/zankouria/calamares/install-kernel.sh"
 
     install -Dm644 "$src/usr/share/doc/zankouria-calamares-config/README.md" \
         "$pkgdir/usr/share/doc/zankouria-calamares-config/README.md"

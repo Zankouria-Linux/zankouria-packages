@@ -7,6 +7,7 @@ cd zankouria-packages
 python3 -m unittest tests.ci.test_calamares_config -v
 bash -n packages/calamares-config/files/usr/lib/zankouria/calamares/install-microcode.sh
 bash -n packages/calamares-config/files/usr/lib/zankouria/calamares/write-profile-selection.sh
+bash -n packages/calamares-config/files/usr/lib/zankouria/calamares/install-kernel.sh
 bash -n packages/calamares-config/files/usr/lib/zankouria/calamares/finalize-target.sh
 make validate
 python3 -m unittest discover -s tests/ci -v
@@ -68,8 +69,14 @@ test ! -e /etc/calamares/settings.conf && echo sin-calamares-en-destino
 test ! -e /usr/share/zankouria/keys/zankouria-dev.gpg && echo sin-clave-dev
 grep -R "file:///opt/zankouria\|TrustAll" /etc/pacman.conf /etc/pacman.d/mirrorlist && echo FALLO || true
 pacman -Q intel-ucode amd-ucode 2>&1 || true   # solo el de la CPU; ninguno en VM
+ls -l /boot/vmlinuz-linux /boot/initramfs-linux.img
 ls /var/log/Calamares.log
 ```
+
+En el log de Calamares debe aparecer la copia del kernel por
+`shellprocess@zankouria-kernel` antes de `initcpiocfg`/`initcpio` y
+`mkinitcpio -p linux` sin el error `Invalid option -k -- '/boot/vmlinuz-linux'
+must be readable`.
 
 Verificar en BIOS que arranca GRUB y en UEFI systemd-boot; en VM no debe
 haber `intel-ucode` ni `amd-ucode` instalados en destino. Revisar
@@ -89,6 +96,13 @@ haber `intel-ucode` ni `amd-ucode` instalados en destino. Revisar
   destino: fallo.
 - Cualquier fallo de `pacman`, `pacman-key` o `systemctl` en la finalización:
   fallo (no se continúa).
+- Kernel live ausente/inválido/symlink, kernel destino/symlink o `$ROOT/boot`
+  symlink: `shellprocess@zankouria-kernel` falla cerrado antes de
+  `initcpiocfg`/`initcpio`; no se continúa ni se genera initramfs sin kernel.
+- En UEFI el ESP debe quedar montado en `/boot` (`partition.conf`:
+  `efi.mountPoint: /boot`); el kernel copiado a `$ROOT/boot/vmlinuz-linux` y el
+  initramfs se escriben en ese ESP. En BIOS `/boot` es el directorio de la
+  raíz ext4.
 
 ## Evidencia a recoger (Agente 11)
 

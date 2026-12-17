@@ -188,6 +188,12 @@ verify_target() {
     local root="$1"
     [ -s "$root/etc/fstab" ] || die "destino sin /etc/fstab"
     [ -s "$root/etc/machine-id" ] || die "destino sin /etc/machine-id"
+    [ -f "$root/boot/vmlinuz-linux" ] && [ ! -L "$root/boot/vmlinuz-linux" ] && \
+       [ -r "$root/boot/vmlinuz-linux" ] && [ -s "$root/boot/vmlinuz-linux" ] || \
+        die "destino sin /boot/vmlinuz-linux regular legible"
+    [ -f "$root/boot/initramfs-linux.img" ] && [ ! -L "$root/boot/initramfs-linux.img" ] && \
+       [ -r "$root/boot/initramfs-linux.img" ] && [ -s "$root/boot/initramfs-linux.img" ] || \
+        die "destino sin /boot/initramfs-linux.img generado por initcpio"
     [ -f "$root/etc/zankouria/profile-selection.json" ] || \
         die "destino sin /etc/zankouria/profile-selection.json (shellprocess@zankouria-profiles no se ejecuto)"
     [ -s "$root/etc/zankouria/perfiles-pendientes.txt" ] || \
@@ -226,6 +232,7 @@ verify_target() {
         linux
         mkinitcpio
         linux-firmware
+        kdialog
     )
     local pkg
     for pkg in "${required[@]}"; do

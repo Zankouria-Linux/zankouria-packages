@@ -26,6 +26,7 @@ MODULES = ETC_CALAMARES / "modules"
 SCRIPTS = FILES / "usr" / "lib" / "zankouria" / "calamares"
 MICROCODE_SCRIPT = SCRIPTS / "install-microcode.sh"
 PROFILES_SCRIPT = SCRIPTS / "write-profile-selection.sh"
+KERNEL_SCRIPT = SCRIPTS / "install-kernel.sh"
 FINALIZE_SCRIPT = SCRIPTS / "finalize-target.sh"
 
 OFFICIAL_MODULES = {
@@ -218,12 +219,14 @@ class PackagingTest(unittest.TestCase):
             self.assertIn("etc/calamares/modules/partition.conf", installed)
             self.assertIn("usr/lib/zankouria/calamares/install-microcode.sh", installed)
             self.assertIn("usr/lib/zankouria/calamares/write-profile-selection.sh", installed)
+            self.assertIn("usr/lib/zankouria/calamares/install-kernel.sh", installed)
             self.assertIn("usr/lib/zankouria/calamares/finalize-target.sh", installed)
             self.assertIn("usr/share/licenses/zankouria-calamares-config/NOTICE", installed)
             self.assertFalse(any("branding/zankouria" in path for path in installed))
             for rel in (
                 "usr/lib/zankouria/calamares/install-microcode.sh",
                 "usr/lib/zankouria/calamares/write-profile-selection.sh",
+                "usr/lib/zankouria/calamares/install-kernel.sh",
                 "usr/lib/zankouria/calamares/finalize-target.sh",
             ):
                 self.assertEqual(stat.S_IMODE((pkgdir / rel).stat().st_mode), 0o755)
@@ -248,6 +251,8 @@ class SettingsAndModulesTest(unittest.TestCase):
         self.assertEqual(instances["zankouria-microcode"]["config"], "shellprocess-microcode.conf")
         self.assertEqual(instances["zankouria-profiles"]["module"], "shellprocess")
         self.assertEqual(instances["zankouria-profiles"]["config"], "shellprocess-profiles.conf")
+        self.assertEqual(instances["zankouria-kernel"]["module"], "shellprocess")
+        self.assertEqual(instances["zankouria-kernel"]["config"], "shellprocess-kernel.conf")
         self.assertEqual(instances["zankouria-finalize"]["module"], "shellprocess")
         self.assertEqual(instances["zankouria-finalize"]["config"], "shellprocess-finalize.conf")
 
@@ -275,6 +280,7 @@ class SettingsAndModulesTest(unittest.TestCase):
                 "shellprocess@zankouria-microcode",
                 "packages",
                 "shellprocess@zankouria-profiles",
+                "shellprocess@zankouria-kernel",
                 "initcpiocfg",
                 "initcpio",
                 "users",
@@ -293,6 +299,11 @@ class SettingsAndModulesTest(unittest.TestCase):
         self.assertNotIn("timezone", show1 + exec1)
         self.assertNotIn("initramfscfg", exec1)
         self.assertNotIn("initramfs", exec1)
+        self.assertLess(
+            exec1.index("shellprocess@zankouria-kernel"),
+            exec1.index("initcpiocfg"),
+        )
+        self.assertLess(exec1.index("initcpiocfg"), exec1.index("initcpio"))
         for name in show1 + show2 + exec1:
             base = name.split("@", 1)[0]
             self.assertIn(base, OFFICIAL_MODULES)
@@ -303,6 +314,7 @@ class SettingsAndModulesTest(unittest.TestCase):
             self.assertIn(conf.name, {f"{m}.conf" for m in OFFICIAL_MODULES} | {
                 "shellprocess-microcode.conf",
                 "shellprocess-profiles.conf",
+                "shellprocess-kernel.conf",
                 "shellprocess-finalize.conf",
             })
 
@@ -513,6 +525,13 @@ class SettingsAndModulesTest(unittest.TestCase):
             ['/usr/lib/zankouria/calamares/write-profile-selection.sh "${ROOT}"'],
         )
         self.assertGreaterEqual(profiles["timeout"], 30)
+        kernel = load_yaml(MODULES / "shellprocess-kernel.conf")
+        self.assertIs(kernel["dontChroot"], True)
+        self.assertEqual(
+            kernel["script"],
+            ['/usr/lib/zankouria/calamares/install-kernel.sh "${ROOT}"'],
+        )
+        self.assertGreaterEqual(kernel["timeout"], 60)
         final = load_yaml(MODULES / "shellprocess-finalize.conf")
         self.assertIs(final["dontChroot"], True)
         self.assertEqual(
@@ -524,7 +543,7 @@ class SettingsAndModulesTest(unittest.TestCase):
 
 class ScriptsTest(unittest.TestCase):
     def test_scripts_syntax_and_security_constraints(self):
-        for script in (MICROCODE_SCRIPT, PROFILES_SCRIPT, FINALIZE_SCRIPT):
+        for script in (MICROCODE_SCRIPT, PROFILES_SCRIPT, KERNEL_SCRIPT, FINALIZE_SCRIPT):
             proc = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertTrue(os.access(script, os.X_OK))
@@ -548,13 +567,28 @@ class ScriptsTest(unittest.TestCase):
         self.assertIn('"source": "calamares"', profiles_text)
         self.assertIn('"include_optional": false', profiles_text)
         self.assertNotIn("pacman", profiles_text)
+        kernel_text = KERNEL_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("/run/archiso/bootmnt", kernel_text)
+        self.assertIn("zankouria/boot/x86_64/vmlinuz-linux", kernel_text)
+        self.assertIn("vmlinuz-linux", kernel_text)
+        self.assertIn("kernel_magic_ok", kernel_text)
+        self.assertIn("path_has_no_symlinks", kernel_text)
+        self.assertIn("chmod 0644", kernel_text)
+        self.assertIn("mv -f --", kernel_text)
+        self.assertNotIn("/mnt", kernel_text)
+        self.assertNotIn("http://", kernel_text)
+        self.assertNotIn("https://", kernel_text)
+        self.assertNotIn("ZANKOURIA_", kernel_text.split("main()", 1)[1])
         final = FINALIZE_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("kdialog", final)
         self.assertIn("/usr/local/bin/zankouria-sanitize-installed-pacman", final)
         self.assertIn("profile-selection.json", final)
         self.assertIn("LocalFileSigLevel", final)
         self.assertIn("RemoteFileSigLevel", final)
         self.assertIn("pacman-key --populate archlinux", final)
         self.assertIn("systemctl set-default graphical.target", final)
+        self.assertIn("boot/vmlinuz-linux", final)
+        self.assertIn("boot/initramfs-linux.img", final)
         self.assertNotIn("pacman -Rs", final)
         self.assertIn("etc/sudoers.d/10-zankouria-live", final)
 
@@ -588,6 +622,204 @@ class ScriptsTest(unittest.TestCase):
             missing = self._fixture(tmp_path / "missing", None, {})
             proc = run_bash_function(MICROCODE_SCRIPT, "select_microcode_package", str(missing))
             self.assertNotEqual(proc.returncode, 0)
+
+    def _kernel_fixture(self, path: Path, magic: str = "mz") -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if magic == "mz":
+            data = bytearray(1024)
+            data[0:2] = b"MZ"
+            data[0x202:0x206] = b"HdrS"
+            path.write_bytes(bytes(data))
+        elif magic == "elf":
+            path.write_bytes(b"\x7fELF" + b"\0" * 1020)
+        elif magic == "empty":
+            path.write_bytes(b"")
+        else:
+            path.write_text("no es un kernel\n", encoding="utf-8")
+        return path
+
+    def _kernel_target_root(self, path: Path) -> Path:
+        (path / "etc" / "mkinitcpio.d").mkdir(parents=True)
+        (path / "usr" / "bin").mkdir(parents=True)
+        (path / "etc" / "pacman.conf").write_text("[options]\n", encoding="utf-8")
+        (path / "etc" / "mkinitcpio.d" / "linux.preset").write_text(
+            'ALL_config="/etc/mkinitcpio.conf"\n', encoding="utf-8"
+        )
+        return path
+
+    def test_install_kernel_logic_fail_closed_and_initcpio_input(self):
+        with tempfile.TemporaryDirectory(prefix="zankouria-kernel-") as tmp:
+            tmp_path = Path(tmp)
+            bootmnt = tmp_path / "bootmnt"
+            primary = bootmnt / "zankouria" / "boot" / "x86_64" / "vmlinuz-linux"
+            self._kernel_fixture(primary, "mz")
+
+            root = self._kernel_target_root(tmp_path / "root")
+            proc = run_bash_function(KERNEL_SCRIPT, "validate_target_root", str(root))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stdout.strip(), str(root.resolve()))
+            for bad in ("/", "relative/root"):
+                proc = run_bash_function(KERNEL_SCRIPT, "validate_target_root", bad)
+                self.assertNotEqual(proc.returncode, 0)
+            missing_preset = self._kernel_target_root(tmp_path / "no-preset")
+            (missing_preset / "etc" / "mkinitcpio.d" / "linux.preset").unlink()
+            proc = run_bash_function(KERNEL_SCRIPT, "validate_target_root", str(missing_preset))
+            self.assertNotEqual(proc.returncode, 0)
+            proc = subprocess.run(
+                ["bash", str(KERNEL_SCRIPT), "/"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+
+            proc = run_bash_function(KERNEL_SCRIPT, "find_live_kernel", str(bootmnt))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stdout.strip(), str(primary))
+            self._kernel_fixture(
+                tmp_path / "elf-bootmnt" / "zankouria" / "boot" / "x86_64" / "vmlinuz-linux",
+                "elf",
+            )
+            proc = run_bash_function(
+                KERNEL_SCRIPT,
+                "find_live_kernel",
+                str(tmp_path / "elf-bootmnt"),
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            fallback_bootmnt = tmp_path / "fallback-bootmnt"
+            fallback = self._kernel_fixture(
+                fallback_bootmnt / "zankouria-alt" / "boot" / "x86_64" / "vmlinuz-linux",
+                "mz",
+            )
+            proc = run_bash_function(
+                KERNEL_SCRIPT, "find_live_kernel", str(fallback_bootmnt)
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stdout.strip(), str(fallback))
+
+            bad_primary_bootmnt = tmp_path / "bad-primary"
+            self._kernel_fixture(
+                bad_primary_bootmnt / "zankouria" / "boot" / "x86_64" / "vmlinuz-linux",
+                "text",
+            )
+            proc = run_bash_function(
+                KERNEL_SCRIPT, "find_live_kernel", str(bad_primary_bootmnt)
+            )
+            self.assertNotEqual(proc.returncode, 0)
+
+            symlink_primary_bootmnt = tmp_path / "symlink-primary"
+            symlink_primary = (
+                symlink_primary_bootmnt / "zankouria" / "boot" / "x86_64" / "vmlinuz-linux"
+            )
+            symlink_primary.parent.mkdir(parents=True)
+            symlink_primary.symlink_to(primary)
+            proc = run_bash_function(
+                KERNEL_SCRIPT, "find_live_kernel", str(symlink_primary_bootmnt)
+            )
+            self.assertNotEqual(proc.returncode, 0)
+
+            symlink_fallback_bootmnt = tmp_path / "symlink-fallback"
+            symlink_fallback = (
+                symlink_fallback_bootmnt / "other" / "boot" / "x86_64" / "vmlinuz-linux"
+            )
+            symlink_fallback.parent.mkdir(parents=True)
+            symlink_fallback.symlink_to(primary)
+            proc = run_bash_function(
+                KERNEL_SCRIPT, "find_live_kernel", str(symlink_fallback_bootmnt)
+            )
+            self.assertNotEqual(proc.returncode, 0)
+
+            ambiguous_bootmnt = tmp_path / "ambiguous"
+            self._kernel_fixture(
+                ambiguous_bootmnt / "label1" / "boot" / "x86_64" / "vmlinuz-linux",
+                "mz",
+            )
+            self._kernel_fixture(
+                ambiguous_bootmnt / "label2" / "boot" / "x86_64" / "vmlinuz-linux",
+                "elf",
+            )
+            proc = run_bash_function(
+                KERNEL_SCRIPT, "find_live_kernel", str(ambiguous_bootmnt)
+            )
+            self.assertNotEqual(proc.returncode, 0)
+
+            bootmnt_link = tmp_path / "bootmnt-link"
+            bootmnt_link.symlink_to(bootmnt)
+            proc = run_bash_function(
+                KERNEL_SCRIPT, "find_live_kernel", str(bootmnt_link)
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            proc = run_bash_function(
+                KERNEL_SCRIPT, "find_live_kernel", str(tmp_path / "missing-bootmnt")
+            )
+            self.assertNotEqual(proc.returncode, 0)
+
+            proc = run_bash_function(
+                KERNEL_SCRIPT, "install_kernel", str(root), str(bootmnt)
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            dest = root / "boot" / "vmlinuz-linux"
+            self.assertTrue(dest.is_file())
+            self.assertFalse(dest.is_symlink())
+            self.assertEqual(stat.S_IMODE(dest.stat().st_mode), 0o644)
+            self.assertEqual(stat.S_IMODE((root / "boot").stat().st_mode), 0o755)
+            self.assertEqual(dest.read_bytes(), primary.read_bytes())
+            self.assertTrue(os.access(dest, os.R_OK))
+            self.assertEqual(
+                sorted(p.name for p in (root / "boot").iterdir()), ["vmlinuz-linux"]
+            )
+            # mkinitcpio -p linux (initcpio) lee /boot/vmlinuz-linux del target.
+            proc = subprocess.run(
+                ["bash", "-c", 'test -r "$1/boot/vmlinuz-linux" && test -s "$1/boot/vmlinuz-linux"', "bash", str(root)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0)
+
+            # Sobrescritura atomica de un kernel previo valido/no valido.
+            (root / "boot" / "vmlinuz-linux").write_bytes(b"old")
+            proc = run_bash_function(
+                KERNEL_SCRIPT, "install_kernel", str(root), str(bootmnt)
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(dest.read_bytes(), primary.read_bytes())
+
+            symlink_boot_root = self._kernel_target_root(tmp_path / "symlink-boot")
+            (symlink_boot_root / "elsewhere").mkdir()
+            (symlink_boot_root / "boot").symlink_to(symlink_boot_root / "elsewhere")
+            proc = run_bash_function(
+                KERNEL_SCRIPT, "install_kernel", str(symlink_boot_root), str(bootmnt)
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertFalse((symlink_boot_root / "elsewhere" / "vmlinuz-linux").exists())
+
+            symlink_dest_root = self._kernel_target_root(tmp_path / "symlink-dest")
+            (symlink_dest_root / "boot").mkdir()
+            outside = tmp_path / "outside-kernel"
+            outside.write_bytes(b"outside")
+            (symlink_dest_root / "boot" / "vmlinuz-linux").symlink_to(outside)
+            proc = run_bash_function(
+                KERNEL_SCRIPT, "install_kernel", str(symlink_dest_root), str(bootmnt)
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertEqual(outside.read_bytes(), b"outside")
+
+            bad_source_root = self._kernel_target_root(tmp_path / "bad-source")
+            bad_source_bootmnt = tmp_path / "bad-source-bootmnt"
+            self._kernel_fixture(
+                bad_source_bootmnt / "zankouria" / "boot" / "x86_64" / "vmlinuz-linux",
+                "text",
+            )
+            proc = run_bash_function(
+                KERNEL_SCRIPT,
+                "install_kernel",
+                str(bad_source_root),
+                str(bad_source_bootmnt),
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertFalse((bad_source_root / "boot" / "vmlinuz-linux").exists())
 
     def test_finalize_root_validation(self):
         proc = run_bash_function(FINALIZE_SCRIPT, "validate_target_root", "/")
@@ -804,6 +1036,16 @@ Server = file:///opt/zankouria/repo/$arch
             (root / "etc" / "sudoers.d" / "10-zankouria-live").write_text("zankouria ALL=...\n", encoding="utf-8")
             (root / "etc" / "fstab").write_text("# fstab\n", encoding="utf-8")
             (root / "etc" / "machine-id").write_text("0123456789abcdef0123456789abcdef\n", encoding="utf-8")
+            (root / "etc" / "mkinitcpio.d").mkdir(parents=True)
+            (root / "etc" / "mkinitcpio.d" / "linux.preset").write_text(
+                'ALL_config="/etc/mkinitcpio.conf"\n', encoding="utf-8"
+            )
+            (root / "boot").mkdir()
+            kernel_data = bytearray(1024)
+            kernel_data[0:2] = b"MZ"
+            kernel_data[0x202:0x206] = b"HdrS"
+            (root / "boot" / "vmlinuz-linux").write_bytes(bytes(kernel_data))
+            (root / "boot" / "initramfs-linux.img").write_bytes(b"initramfs-fixture\n")
             (root / "etc" / "mkinitcpio.conf").write_text(
                 "HOOKS=(base udev autodetect microcode modconf kms keyboard block filesystems fsck)\n",
                 encoding="utf-8",
@@ -854,7 +1096,7 @@ status.write_text("Sin repo Zankouria de produccion configurado (ZK-030).\\n", e
                 "zankouria-branding", "zankouria-wallpapers", "zankouria-kde-theme",
                 "networkmanager", "wpa_supplicant", "plasma-nm", "bluez",
                 "bluez-utils", "bluedevil", "sddm", "sudo", "linux",
-                "mkinitcpio", "linux-firmware", "plasma-desktop", "intel-ucode",
+                "mkinitcpio", "linux-firmware", "kdialog", "plasma-desktop", "intel-ucode",
             ]
             live_only = [
                 "archiso", "mkinitcpio-archiso", "mkinitcpio-nfs-utils", "nbd",

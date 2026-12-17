@@ -32,9 +32,11 @@ Base). Se instala en `/etc/calamares` y usa módulos oficiales de Calamares
 | `/etc/calamares/modules/finished.conf` | Página final con reinicio manual |
 | `/etc/calamares/modules/shellprocess-microcode.conf` | Instancia `shellprocess@zankouria-microcode` |
 | `/etc/calamares/modules/shellprocess-profiles.conf` | Instancia `shellprocess@zankouria-profiles` |
+| `/etc/calamares/modules/shellprocess-kernel.conf` | Instancia `shellprocess@zankouria-kernel` |
 | `/etc/calamares/modules/shellprocess-finalize.conf` | Instancia `shellprocess@zankouria-finalize` |
 | `/usr/lib/zankouria/calamares/install-microcode.sh` | Selección de microcódigo por CPU/VM (bare metal: uno solo; VM: ninguno) |
 | `/usr/lib/zankouria/calamares/write-profile-selection.sh` | Escribe `/etc/zankouria/profile-selection.json` vacío (contrato Agente 1 §5) |
+| `/usr/lib/zankouria/calamares/install-kernel.sh` | Copia atómica de `vmlinuz-linux` desde el medio live a `$ROOT/boot/vmlinuz-linux` antes de `initcpio` |
 | `/usr/lib/zankouria/calamares/finalize-target.sh` | Saneo de pacman destino, limpieza live-only, keyring Arch y `graphical.target` |
 | `/usr/share/doc/zankouria-calamares-config/` | Esta documentación y `PRUEBAS.md` |
 | `/usr/share/licenses/zankouria-calamares-config/NOTICE` | Licencia y avisos |
@@ -48,7 +50,8 @@ No se instalan `branding.desc`, `stylesheet.qss` ni imágenes: los aporta
 - `show`: `welcome`, `locale`, `keyboard`, `partition`, `users`, `summary`.
 - `exec`: `partition`, `mount`, `unpackfs`, `machineid`, `locale`, `keyboard`,
   `localecfg`, `fstab`, `shellprocess@zankouria-microcode`, `packages`,
-  `shellprocess@zankouria-profiles`, `initcpiocfg`, `initcpio`, `users`,
+  `shellprocess@zankouria-profiles`, `shellprocess@zankouria-kernel`,
+  `initcpiocfg`, `initcpio`, `users`,
   `displaymanager`, `networkcfg`, `hwclock`, `services-systemd`, `grubcfg`,
   `bootloader`, `preservefiles`, `shellprocess@zankouria-finalize`,
   `removeuser`, `umount`.
@@ -63,7 +66,21 @@ No se instalan `branding.desc`, `stylesheet.qss` ni imágenes: los aporta
   `guessLayout: true` y el locale del live permiten el valor inicial; ambos
   son configurables en la UI antes de instalar.
 - Arch usa `initcpiocfg` + `initcpio` (mkinitcpio), no los módulos Debian
-  `initramfscfg`/`initramfs`.
+  `initramfscfg`/`initramfs`. `shellprocess@zankouria-kernel` copia antes el
+  kernel del medio live: archiso deja `vmlinuz-linux` fuera de `airootfs.sfs`
+  (en `/run/archiso/bootmnt/zankouria/boot/x86_64/vmlinuz-linux`), por lo que
+  sin esa copia `mkinitcpio -p linux` falla con
+  `ERROR: Invalid option -k -- '/boot/vmlinuz-linux' must be readable`.
+- **`/boot` en BIOS/UEFI:** `partition.conf` define `efi.mountPoint: /boot`
+  (ESP 1 GiB recomendado) y `bootloader.conf` usa systemd-boot en UEFI y GRUB
+  en BIOS. En BIOS `$ROOT/boot` es el directorio `/boot` de la raíz ext4; en
+  UEFI es el ESP montado en `/boot` por el módulo `mount`. El script copia a
+  `$ROOT/boot/vmlinuz-linux` (0644), por lo que en ambos casos
+  `mkinitcpio -p linux` lee `/boot/vmlinuz-linux` y escribe
+  `/boot/initramfs-linux.img` en la misma partición que usará el bootloader.
+  En particionado manual con systemd-boot el ESP debe montarse en `/boot`
+  (coherente con `partition.conf`/`bootloader.conf`); no se cambian montajes
+  ni bootloader fuera de esta configuración.
 - En UEFI se instala systemd-boot (`efiBootLoader: "systemd-boot"`); en BIOS
   el módulo oficial `bootloader` cae a GRUB (`install_grub` con `i386-pc`),
   igual que el preset Archinstall 4.5. `grubcfg` prepara `/etc/default/grub`
@@ -108,6 +125,28 @@ No se instalan `branding.desc`, `stylesheet.qss` ni imágenes: los aporta
   único archivo regular y su `.sig`; verifica la firma con
   `pacman-key --verify` antes de `pacman -U`. Si no hay fuente, falla.
 - Al final verifica que no estén ambos paquetes.
+
+## Contrato de kernel live (`install-kernel.sh`)
+
+`shellprocess@zankouria-kernel` (`dontChroot: true`) ejecuta
+`/usr/lib/zankouria/calamares/install-kernel.sh "${ROOT}"` en el host live
+antes de `initcpiocfg`/`initcpio`:
+
+- Valida la raíz destino (absoluta, no `/`, sin symlink, con `/etc/pacman.conf`
+  y `/etc/mkinitcpio.d/linux.preset` regulares y `/usr/bin`).
+- Localiza el kernel de forma estricta: ruta primaria
+  `/run/archiso/bootmnt/zankouria/boot/x86_64/vmlinuz-linux`; si no existe,
+  fallback controlado `/run/archiso/bootmnt/*/boot/*/vmlinuz-linux` con
+  exactamente un candidato. Rechaza symlinks en el archivo o componentes,
+  archivos no regulares/ilegibles/vacíos, rutas fuera de `bootmnt` y cabeceras
+  inválidas. Valida cabecera `MZ` + `HdrS` en 0x202 (bzImage con stub EFI de
+  Arch x86_64) o `ELF`; no usa `/mnt` del host ni descarga.
+- Crea `$ROOT/boot` si falta (0755, rechazando symlink), copia a un temporal
+  en el mismo directorio con `cp`, fija `0644`, verifica tamaño/cabecera y
+  mueve atómicamente con `mv -f` a `$ROOT/boot/vmlinuz-linux`. No deja
+  temporales en caso de fallo.
+- `mkinitcpio -p linux` (módulos `initcpiocfg`/`initcpio`) lee entonces
+  `/boot/vmlinuz-linux` y genera `/boot/initramfs-linux.img`.
 
 ## Contrato de selección pendiente (`write-profile-selection.sh`)
 
