@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Selecciona el paquete de microcódigo para la CPU local.
+# Contrato: stdout = intel-ucode | amd-ucode | none ; exit 0.
+# En invitado virtualizado devuelve none (el microcódigo pertenece al host).
+# Uso: ucode-select [--explain]
+set -euo pipefail
+
+explain=0
+case "${1:-}" in
+    --explain) explain=1 ;;
+    -h|--help)
+        echo "Uso: ucode-select [--explain]"
+        echo "Imprime intel-ucode, amd-ucode o none según CPU y virtualización."
+        exit 0
+        ;;
+    "") ;;
+    *)
+        echo "ucode-select: opción no reconocida: $1" >&2
+        exit 2
+        ;;
+esac
+
+cpuinfo="${ZANKOURIA_HW_CPUINFO:-/proc/cpuinfo}"
+if [[ ! -r "$cpuinfo" ]]; then
+    echo "ucode-select: no se puede leer $cpuinfo" >&2
+    exit 2
+fi
+
+vendor="$(awk -F: '/^vendor_id[[:space:]]*:/ {gsub(/^[ \t\r]+|[ \t\r]+$/, "", $2); print $2; exit}' "$cpuinfo" || true)"
+
+virt="unknown"
+virt_source="none"
+if [[ -n "${ZANKOURIA_HW_VIRT:-}" ]]; then
+    virt="${ZANKOURIA_HW_VIRT,,}"
+    virt="${virt//[[:space:]]/}"
+    virt_source="override"
+elif command -v systemd-detect-virt >/dev/null 2>&1; then
+    detected="$(systemd-detect-virt 2>/dev/null || true)"
+    detected="${detected,,}"
+    detected="${detected//[[:space:]]/}"
+    if [[ -n "$detected" ]]; then
+        virt="$detected"
+        virt_source="systemd-detect-virt"
+    fi
+fi
+
+if [[ -z "$virt" || "$virt" == "unknown" ]]; then
+    if awk '/^flags[[:space:]]*:/ {print; exit}' "$cpuinfo" | grep -Eq '(^|[[:space:]])hypervisor([[:space:]]|$)'; then
+        virt="hypervisor-flag"
+        virt_source="cpuinfo-flags"
+    else
+        dmi_dir="${ZANKOURIA_HW_DMI_DIR:-/sys/class/dmi/id}"
+        [[ -d "$dmi_dir" ]] || dmi_dir="/sys/devices/virtual/dmi/id"
+        if [[ -d "$dmi_dir" ]]; then
+            dmi_blob="$(cat "$dmi_dir/sys_vendor" "$dmi_dir/product_name" "$dmi_dir/bios_vendor" "$dmi_dir/board_name" 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)"
+            if [[ "$dmi_blob" =~ (qemu|kvm|virtualbox|innotek|vmware|virtual[[:space:]]+machine|hyper-v|bochs|parallels|xen|bhyve) ]]; then
+                virt="dmi-virtual"
+                virt_source="dmi"
+            fi
+        fi
+    fi
+fi
+
+if [[ -z "$virt" || "$virt" == "unknown" ]]; then
+    virt="none"
+    virt_source="assumed-bare-metal"
+fi
+
+pkg="none"
+reason=""
+if [[ "$virt" != "none" ]]; then
+    reason="virtualized-guest:${virt}"
+elif [[ "$vendor" == "GenuineIntel" ]]; then
+    pkg="intel-ucode"
+    reason="bare-metal-intel"
+elif [[ "$vendor" == "AuthenticAMD" ]]; then
+    pkg="amd-ucode"
+    reason="bare-metal-amd"
+elif [[ -z "$vendor" ]]; then
+    reason="unsupported-or-unknown-cpu-vendor"
+else
+    reason="unsupported-cpu-vendor:${vendor}"
+fi
+
+if (( explain )); then
+    echo "cpu_vendor=${vendor:-unknown}" >&2
+    echo "virt=${virt} (${virt_source})" >&2
+    echo "package=${pkg}" >&2
+    echo "reason=${reason}" >&2
+fi
+printf '%s\n' "$pkg"

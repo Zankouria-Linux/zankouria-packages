@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Comprueba que HOOKS en /etc/mkinitcpio.conf incluya el hook 'microcode'.
+# Uso: mkinitcpio-check [/ruta/mkinitcpio.conf] ; exit 0 presente, 1 ausente, 2 error.
+set -euo pipefail
+
+conf="${1:-/etc/mkinitcpio.conf}"
+if [[ ! -r "$conf" ]]; then
+    echo "mkinitcpio-check: no se puede leer $conf" >&2
+    exit 2
+fi
+
+hooks="$(sed -nE 's/^[[:space:]]*HOOKS=\((.*)\).*/\1/p' "$conf" | tail -n 1 || true)"
+if [[ -z "$hooks" ]]; then
+    echo "mkinitcpio-check: no se encontró HOOKS=(...) activo en $conf" >&2
+    exit 1
+fi
+if [[ " $hooks " =~ [[:space:]]microcode[[:space:]] ]]; then
+    exit 0
+fi
+echo "mkinitcpio-check: el hook 'microcode' falta en HOOKS de $conf" >&2
+exit 1

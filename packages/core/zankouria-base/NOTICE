@@ -2,9 +2,14 @@ Zankouria Linux base package
 Copyright (C) 2026 Zankouria Linux contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 
-Este paquete contiene metadatos de identidad, configuración por defecto y recursos
-de marca de Zankouria Linux. Los recursos gráficos incluidos se distribuyen bajo
-CC-BY-SA-4.0 según branding/LICENSE.
+Este paquete contiene metadatos de identidad, configuración por defecto, documentación y
+helpers de hardware base de Zankouria Linux. Los recursos gráficos incluidos se distribuyen
+bajo CC-BY-SA-4.0 según branding/LICENSE.
+
+Los paquetes de firmware, microcódigo, red y Bluetooth son dependencias externas de los
+repositorios oficiales de Arch Linux: no se redistribuyen binarios en este paquete y cada
+componente conserva su propia licencia (ver HARDWARE_COMPATIBILITY.md). El firmware y los
+microcódigos no son FOSS y están sujetos a sus términos de redistribución.
 
 Zankouria Linux está basada en Arch Linux y no está afiliada ni patrocinada por el
 proyecto Arch Linux.
