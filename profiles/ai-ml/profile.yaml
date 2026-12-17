@@ -1,0 +1,405 @@
+schema_version: '1.0'
+id: ai-ml
+name: AI/ML (CPU base)
+description: Perfil opcional FOSS-first para ciencia de datos, aprendizaje automatico
+  y computo cientifico en CPU; los frameworks Mixed (PyTorch/TensorFlow) son opt-in
+  y los complementos GPU (CUDA/ROCm/oneAPI) son add-ons separados que no se instalan
+  aqui.
+kind: ai-ml
+default_enabled: false
+depends_on:
+- base
+conflicts_with: []
+packages:
+- name: python
+  source: core
+  license_class: FOSS
+  role: required
+  dependencies: []
+  hardware_conditions: []
+  justification: Interprete Python 3.14 del sistema; base del stack AI/ML y de los
+    entornos aislados.
+- name: python-pip
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - python
+  hardware_conditions: []
+  justification: Gestor de paquetes pip para instalar dentro de entornos virtuales
+    aislados, no en el Python del sistema.
+- name: python-virtualenv
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - python
+  hardware_conditions: []
+  justification: Creacion de entornos virtuales aislados para proyectos Python y wheels
+    PyPI.
+- name: python-numpy
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - python
+  hardware_conditions: []
+  justification: Computo numerico de arreglos; base de SciPy, Pandas, scikit-learn
+    y frameworks.
+- name: python-scipy
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - python-numpy
+  hardware_conditions: []
+  justification: Algoritmos cientificos y numericos sobre NumPy.
+- name: python-pandas
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - python-numpy
+  hardware_conditions: []
+  justification: Analisis y manipulacion de datos tabulares en CPU.
+- name: python-scikit-learn
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - python-numpy
+  - python-scipy
+  hardware_conditions: []
+  justification: Aprendizaje automatico clasico en CPU, FOSS.
+- name: python-statsmodels
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python-numpy
+  - python-scipy
+  - python-pandas
+  hardware_conditions: []
+  justification: Estadistica y modelos econometricos en CPU.
+- name: python-sympy
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python
+  hardware_conditions: []
+  justification: Matematica simbolica para investigacion y validacion.
+- name: python-numba
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python-numpy
+  - python-llvmlite
+  hardware_conditions: []
+  justification: JIT de NumPy para acelerar codigo numerico en CPU.
+- name: python-matplotlib
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python-numpy
+  hardware_conditions: []
+  justification: Graficacion cientifica base para notebooks y scripts.
+- name: python-seaborn
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python-matplotlib
+  - python-pandas
+  hardware_conditions: []
+  justification: Visualizacion estadistica sobre Matplotlib/Pandas.
+- name: python-pillow
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python
+  hardware_conditions: []
+  justification: Manipulacion de imagenes usada por datasets y vision.
+- name: python-pyarrow
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python-numpy
+  hardware_conditions: []
+  justification: Interoperabilidad columnar Arrow con Pandas/Polars/Datasets.
+- name: python-polars
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python-numpy
+  hardware_conditions: []
+  justification: DataFrames rapidos en CPU, alternativa FOSS a Pandas.
+- name: python-networkx
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python-numpy
+  - python-scipy
+  hardware_conditions: []
+  justification: Analisis de grafos y redes para investigacion y modelos.
+- name: python-onnxruntime-cpu
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python-numpy
+  - python-scipy
+  hardware_conditions: []
+  justification: Inferencia ONNX en CPU; FOSS sin dependencias GPU.
+- name: python-safetensors
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python-numpy
+  hardware_conditions: []
+  justification: Formato seguro de tensores; no incluye pesos de modelos.
+- name: python-huggingface-hub
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python-numpy
+  hardware_conditions: []
+  justification: Cliente FOSS del Hub para descargar modelos/datasets que el usuario
+    elija (no se incluyen pesos).
+- name: python-sentencepiece
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies: []
+  hardware_conditions: []
+  justification: Tokenizacion de texto para modelos; FOSS.
+- name: jupyterlab
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python-ipykernel
+  hardware_conditions: []
+  justification: Entorno interactivo JupyterLab para investigacion; upstream BSD-3-Clause
+    (Arch LicenseRef-JupyterLab).
+- name: python-ipykernel
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python
+  hardware_conditions: []
+  justification: Kernel IPython para Jupyter.
+- name: jupyter-notebook
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - jupyterlab
+  hardware_conditions: []
+  justification: Interfaz clasica de notebooks; depende de JupyterLab en Arch.
+- name: python-pytest
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python
+  hardware_conditions: []
+  justification: Framework de pruebas para validar codigo y entornos ML.
+- name: uv
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies: []
+  hardware_conditions: []
+  justification: Gestor de entornos y paquetes Python rapido y FOSS (MIT/Apache-2.0);
+    alternativa a pip/venv.
+- name: python-opencv
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - python-numpy
+  hardware_conditions: []
+  justification: Vision por computador clasica en CPU; opcional en investigacion.
+- name: python-dask
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - python-numpy
+  - python-pandas
+  hardware_conditions: []
+  justification: Computo paralelo en CPU para datasets grandes.
+- name: python-distributed
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - python-dask
+  hardware_conditions: []
+  justification: Cluster Dask para computo distribuido en CPU.
+- name: jupyter-nbconvert
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - jupyterlab
+  hardware_conditions: []
+  justification: Exportacion de notebooks a HTML/PDF/scripts.
+- name: python-build
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - python
+  hardware_conditions: []
+  justification: Construccion de paquetes Python (sdist/wheel) en entornos aislados.
+- name: python-wheel
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - python
+  hardware_conditions: []
+  justification: Soporte de ruedas Python para empaquetado local.
+- name: python-setuptools
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - python
+  hardware_conditions: []
+  justification: Herramienta de empaquetado Python para proyectos que la requieran.
+- name: cmake
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - ninja
+  hardware_conditions: []
+  justification: Sistema de build para extensiones nativas y proyectos C/C++.
+- name: ninja
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies: []
+  hardware_conditions: []
+  justification: Backend de build rapido para CMake.
+- name: gcc
+  source: core
+  license_class: FOSS
+  role: optional
+  dependencies: []
+  hardware_conditions: []
+  justification: Compilador C/C++ base para extensiones nativas.
+- name: clang
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies: []
+  hardware_conditions: []
+  justification: Compilador LLVM alternativo para extensiones nativas.
+- name: gdb
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies: []
+  hardware_conditions: []
+  justification: Depurador para extensiones C/C++ de Python y frameworks.
+- name: valgrind
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies: []
+  hardware_conditions: []
+  justification: Deteccion de fugas/memoria en codigo nativo de extensiones ML.
+- name: ruff
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies: []
+  hardware_conditions: []
+  justification: Linter y formateador Python rapido, FOSS.
+- name: tensorboard
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - python-numpy
+  hardware_conditions: []
+  justification: 'Subperfil Deep Learning opt-in: visualizacion de entrenamiento TensorBoard;
+    FOSS.'
+- name: python-pytorch
+  source: extra
+  license_class: Mixed
+  role: optional
+  dependencies:
+  - python-numpy
+  - intel-oneapi-mkl
+  - intel-oneapi-openmp
+  hardware_conditions: []
+  justification: 'Subperfil Deep Learning opt-in: framework PyTorch CPU; Mixed por
+    dependencias obligatorias intel-oneapi-mkl/intel-oneapi-openmp propietarias; para
+    GPU usar add-on GPU separado.'
+- name: python-tensorflow
+  source: extra
+  license_class: Mixed
+  role: optional
+  dependencies:
+  - python-numpy
+  - intel-oneapi-openmp
+  - intel-oneapi-compiler-shared-runtime-libs
+  hardware_conditions: []
+  justification: 'Subperfil Deep Learning opt-in: framework TensorFlow CPU; Mixed
+    por dependencias obligatorias intel-oneapi-openmp/intel-oneapi-compiler-shared-runtime-libs
+    propietarias; para GPU usar add-on GPU separado.'
+hardware_requirements:
+  architectures:
+  - x86_64
+  min_ram_gb: 4
+  min_disk_gb: 10
+  requires_gpu: false
+  gpu_vendors: []
+  notes:
+  - Perfil CPU por defecto; no instala drivers GPU ni paquetes de vendor. Para aceleracion
+    usar los add-ons GPU separados (amd-gpu-compute, nvidia-gpu-compute, intel-gpu-compute)
+    con seleccion explicita.
+  - Los paquetes opcionales de Deep Learning (PyTorch/TensorFlow) son grandes y Mixed
+    por dependencias Intel oneAPI; verificar RAM/disco antes de seleccionarlos.
+  - No se incluyen pesos de modelos ni datasets; su descarga y licencias son responsabilidad
+    del proyecto.
+warnings:
+- 'Perfil opt-in (default_enabled: false): no se instala automaticamente al elegir
+  Base.'
+- 'Paquetes Mixed en subperfil Deep Learning opt-in (python-pytorch, python-tensorflow):
+  dependen obligatoriamente de componentes intel-oneapi-* con licencia propietaria
+  (LicenseRef-Intel-Simplified / LicenseRef-Intel-EULA-Developer-Tools); requieren
+  consentimiento explicito del inventario no libre (politica FOSS/ADR-0010; el consentimiento
+  en CLI/instalador aun no esta implementado).'
+- 'Este perfil no instala drivers, firmware GPU ni paquetes CUDA/ROCm/oneAPI; instalar
+  AI/ML no debe instalar un driver automaticamente. Los complementos GPU (amd-gpu-compute,
+  nvidia-gpu-compute, intel-gpu-compute) son add-ons separados de kind gpu-compute
+  con driver_auto_install: false y requisitos/consentimiento propios.'
+- No se incluyen pesos de modelos, datasets ni checkpoints. Los paquetes de Hugging
+  Face/Safetensors solo aportan herramientas; los modelos y datos se descargan aparte
+  con su propia licencia.
+- 'No instalar dependencias con pip sobre el Python del sistema (3.14.10 en el snapshot):
+  usar venv, uv, pixi o contenedores. Wheels upstream de TensorFlow declaran Python
+  3.9-3.12; usar contenedor/entorno con Python soportado si se usan wheels pip. JAX
+  no esta en repos oficiales Arch: AUR evaluado no activo/pendiente.'
+- Paquetes opcionales de Deep Learning y add-ons GPU ocupan varios GiB y pueden requerir
+  VRAM y drivers compatibles; no se verifico empiricamente en hardware GPU. Ver COMPATIBILITY.md
+  y LICENSES.md.
+documentation:
+- profiles/ai-ml/README.md
+- profiles/ai-ml/COMPATIBILITY.md
+- profiles/ai-ml/LICENSES.md
