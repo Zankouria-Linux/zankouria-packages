@@ -1,0 +1,2739 @@
+schema_version: '1.0'
+profile: data-engineering
+checked_at: '2026-12-17'
+scope: Catálogo propio y evidencia del perfil data-engineering. No sustituye a profiles/catalog/verified-packages.yaml
+  (Agente 1); las entradas con central_catalog_status=pending_request deben incorporarse al catálogo central
+  antes de usarse en profile.yaml si el validador central las exige.
+sources:
+- name: Arch Linux official package API
+  url: https://archlinux.org/packages/search/json/
+  checked_at: '2026-12-17'
+- name: Arch Linux package detail JSON
+  url: https://archlinux.org/packages/<repo>/<arch>/<pkg>/json/
+  checked_at: '2026-12-17'
+- name: AUR RPC v5 y PKGBUILD
+  url: https://aur.archlinux.org/rpc/v5/
+  checked_at: '2026-12-17'
+- name: PyPI JSON API
+  url: https://pypi.org/pypi/
+  checked_at: '2026-12-17'
+- name: Apache Spark upstream docs y tarball
+  url: https://spark.apache.org/docs/latest/
+  checked_at: '2026-12-17'
+- name: Upstream LICENSE en GitHub
+  url: https://raw.githubusercontent.com/
+  checked_at: '2026-12-17'
+packages:
+- name: adminer
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  - GPL-2.0-only
+  version_checked: 6.3.2-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/adminer
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - php-interpreter
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: Cliente web PHP; AUR 90 votos; requiere PHP.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: apache-flink
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - Apache
+  version_checked: 2.1.0_2.12-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/apache-flink
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - java-environment>=17
+  - bash
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: Out-of-date (OOD 2026-09); pesado Java/Scala; alternativa streaming no incluida.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: beekeeper-studio
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: Mixed
+  license_raw:
+  - GPL-3.0-only AND LicenseRef-BeekeeperStudioApplicationEULA
+  version_checked: 1:6.1.2-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/beekeeper-studio
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - electron39
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: Mixed FOSS+EULA; AUR 7 votos; excluido por licencia y AUR.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: clickhouse
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - Apache
+  version_checked: 26.8.2.7-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/clickhouse
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - tzdata
+  - libcap
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: ClickHouse OSS local; AUR 24 votos; no oficial Arch; ClickHouse Cloud de pago excluido.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: datasette
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 0.65.6-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/datasette
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: Explorador SQLite web local; AUR 3 votos; alternativa a sqlitebrowser.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: hadoop
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - Apache
+  version_checked: 3.5.0-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/hadoop
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - inetutils
+  - java-runtime-headless=17
+  - openssh
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: HDFS/MapReduce legado; 84 votos; pesado; no incluido.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: harlequin
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.18.0-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/harlequin
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: IDE SQL terminal (DuckDB/Postgres/MySQL); AUR 2 votos; depende de python-duckdb.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: litecli
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - BSD
+  version_checked: 1.17.1-2
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/litecli
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: Cliente SQLite CLI; AUR 11 votos; no oficial.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: metabase
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - AGPL
+  version_checked: 0.66.1-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/metabase
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - java-runtime-headless
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: BI Java; AUR 2 votos; Metabase Pro/Cloud de pago excluido.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: minio
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - AGPL-3.0-or-later
+  version_checked: 2025.10.15-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/minio
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: Almacenamiento S3 local; AUR 3 votos, sin maintainer/OOD; MinIO comercial/cloud excluido.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: pgadmin4
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - PostgreSQL
+  version_checked: 9.14-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/pgadmin4
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: Administración PostgreSQL; AUR 4 votos; pesado.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: python-confluent-kafka
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 2.13.2-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/python-confluent-kafka
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: AUR OOD; usar PyPI confluent-kafka en venv.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: python-deltalake
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1.7.0-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/python-deltalake
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: AUR declara MIT pero PyPI classifier Apache-2.0; discrepancia de licencia; no admisible.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: python-kafka
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 3.0.4-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/python-kafka
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: AUR OOD; usar PyPI kafka-python en venv.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: python-mlflow
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 3.6.0-2
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/python-mlflow
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: AUR OOD; usar PyPI en venv.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: python-pandera-git
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.36.0+6.r1321
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/python-pandera-git
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: AUR VCS; usar PyPI pandera fijado en venv.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: python-ray
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 2.61.0-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/python-ray
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: AUR 0 votos, build pesado; usar PyPI en venv si se necesita Ray.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: python-sqlmesh
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 0.209.0-4
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/python-sqlmesh
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: AUR 1 voto; usar PyPI en venv.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: superset-venv
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 6.1.0-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/superset-venv
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: AUR 1 voto; usar contenedor/venv aislado si se necesita Superset.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: usql
+  source: AUR revisado
+  status: aur_proposal
+  central_catalog_status: not_admissible
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.21.6-1
+  checked_at: '2026-12-17'
+  url: https://aur.archlinux.org/packages/usql
+  upstream_url: ''
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies: []
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: AUR no admisible en perfil activo (SOURCE_NOT_ADMISSIBLE); propuesta catalogada
+    solo para trazabilidad.
+  notes: CLI universal SQL; AUR 12 votos; no oficial.
+  category: aur-proposal
+  catalog_only: true
+  central_catalog_license_match: false
+- name: apache-airflow
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 3.4.1
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/apache-airflow/
+  upstream_url: https://pypi.org/project/apache-airflow/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Python >=3.11,!=3.15.*; Arch 3.14 cumple; instalación muy pesada; usar venv/container aislado y backend
+    local.
+  compatibility_notes: PyPI only; sin paquete Arch; no incluido en subperfiles activos por peso; orquestación
+    local.
+  notes: Apache-2.0; Astronomer/cloud gestionado de pago excluido.
+  category: data-engineering
+  catalog_only: true
+  central_catalog_license_match: false
+- name: arrow
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 26.0.1-5
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/arrow/
+  upstream_url: https://arrow.apache.org
+  installed_size_bytes: 46120671
+  compressed_size_bytes: 10460759
+  dependencies:
+  - abseil-cpp
+  - apache-orc
+  - aws-crt-cpp
+  - aws-sdk-cpp-core
+  - aws-sdk-cpp-iam
+  - aws-sdk-cpp-s3
+  - brotli
+  - bzip2
+  - glibc
+  - google-glog
+  - grpc
+  - libgcc
+  - libstdc++
+  - libutf8proc
+  - lz4
+  - openssl
+  - protobuf
+  - re2
+  - simdjson
+  - snappy
+  - thrift
+  - uriparser
+  - zlib
+  - zstd
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Biblioteca nativa C++ Apache Arrow/Parquet (provee parquet-cpp); ~46 MB instalados
+    y 24 dependencias nativas (aws-sdk-cpp, grpc, protobuf, etc.) aunque el uso local no requiere servicios
+    cloud.
+  notes: Licencia Apache-2.0; base de python-pyarrow; compilar extensiones contra ella requiere headers/ABI
+    de Arch.
+  category: data-engineering
+  catalog_only: true
+  central_catalog_license_match: true
+- name: dagster
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.13.34
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/dagster/
+  upstream_url: https://pypi.org/project/dagster/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Python >=3.11,<3.15; Arch 3.14 cumple; venv aislado.
+  compatibility_notes: PyPI only; AUR dagster-bin 1.13.34-1 es propuesta binaria; no admisible; orquestación
+    local opcional.
+  notes: Apache-2.0; Dagster Cloud de pago excluido.
+  category: data-engineering
+  catalog_only: true
+  central_catalog_license_match: false
+- name: dbt-core
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.12.8 (PyPI) / 2.0.15-1 (AUR)
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/dbt-core/
+  upstream_url: https://github.com/dbt-labs/dbt-core
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Requiere Python 3.10+ (PyPI 1.12.8); usar venv aislado con uv, no Python del sistema.
+  compatibility_notes: Solo AUR/PyPI; AUR dbt-core 2.0.15-1 es reescritura Rust (Fusion) con 1 voto y
+    sin adaptadores empaquetados; no admisible en perfil activo. Upstream PyPI 1.12.8 es Python Apache-2.0
+    y requiere adaptadores (dbt-duckdb, dbt-postgres, dbt-trino) en el mismo venv aislado. Distribución
+    comercial dbt Fusion y dbt Cloud tienen licencia/producto aparte y quedan excluidas.
+  notes: Licencia Apache-2.0 verificada en LICENSE de v2.0.15 y metadatos PyPI de 1.12.8; no usar adaptadores
+    cloud de pago (dbt-snowflake, dbt-bigquery).
+  category: data-engineering
+  catalog_only: false
+  central_catalog_license_match: false
+- name: dbt-duckdb
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.12.0
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/dbt-duckdb/
+  upstream_url: https://pypi.org/project/dbt-duckdb/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - dbt-core
+  - python-duckdb
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: PyPI only; requires Python >=3.11; instalar en venv aislado con dbt-core 1.12.x
+    y python-duckdb; no en Python del sistema.
+  notes: Apache-2.0 según PyPI; adaptador local DuckDB, sin servicios cloud.
+  category: data-engineering
+  catalog_only: false
+  central_catalog_license_match: false
+- name: dbt-postgres
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.11.0
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/dbt-postgres/
+  upstream_url: https://pypi.org/project/dbt-postgres/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - dbt-core
+  - python-psycopg
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: PyPI only; classifier Apache Software License; Python >=3.10; venv aislado.
+  notes: Apache-2.0 según clasificador PyPI; adaptador local PostgreSQL; dbt Cloud excluido.
+  category: data-engineering
+  catalog_only: false
+  central_catalog_license_match: false
+- name: dbt-trino
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.12.0
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/dbt-trino/
+  upstream_url: https://pypi.org/project/dbt-trino/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - dbt-core
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: PyPI only; Python >=3.10; venv aislado; requiere servidor Trino accesible (no incluido).
+  notes: Apache-2.0; adaptador opcional para Trino; Trino Cloud de pago excluido.
+  category: data-engineering
+  catalog_only: true
+  central_catalog_license_match: false
+- name: deltalake
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.7.0
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/deltalake/
+  upstream_url: https://pypi.org/project/deltalake/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  - python-pyarrow
+  opt_depends: []
+  hardware_conditions:
+  - Python >=3.11; venv aislado; usa PyArrow.
+  compatibility_notes: 'PyPI only; AUR python-deltalake 1.7.0-1 declara MIT mientras PyPI classifier Apache-2.0:
+    discrepancia de licencia no resuelta; no usar en perfil activo hasta aclarar. Upstream delta-rs verificado
+    Apache-2.0 en PyPI classifier; documentar como Mixed/Unknown? Se clasifica FOSS Apache-2.0 con nota
+    de discrepancia AUR.'
+  notes: Apache-2.0 según PyPI classifier (AUR declara MIT; discrepancia documentada).
+  category: data-engineering
+  catalog_only: true
+  central_catalog_license_match: false
+- name: duckdb
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.0.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/duckdb/
+  upstream_url: https://www.duckdb.org
+  installed_size_bytes: 139139032
+  compressed_size_bytes: 37399741
+  dependencies:
+  - glibc
+  - libgcc
+  - libstdc++
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: CLI oficial Arch x86_64; ~139 MB instalados; no requiere Java ni Python.
+  notes: Licencia MIT; motor columnar local.
+  category: data-engineering
+  catalog_only: false
+  central_catalog_license_match: true
+- name: prefect
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 3.9.8
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/prefect/
+  upstream_url: https://pypi.org/project/prefect/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Python >=3.11,<3.16; Arch 3.14 cumple; venv aislado.
+  compatibility_notes: PyPI only; sin paquete Arch/AUR; orquestación local opcional.
+  notes: Apache-2.0; Prefect Cloud de pago excluido.
+  category: data-engineering
+  catalog_only: true
+  central_catalog_license_match: false
+- name: pyiceberg
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 0.12.0
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/pyiceberg/
+  upstream_url: https://pypi.org/project/pyiceberg/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  - python-pyarrow
+  opt_depends: []
+  hardware_conditions:
+  - Python >=3.10,<4.0; venv aislado; usa PyArrow/Polars ya presentes.
+  compatibility_notes: PyPI only; AUR apache-iceberg 1.9.2-1 es bundle Spark 3.5 y no es cliente Python
+    general; no admisible.
+  notes: Apache-2.0; formato de tabla Iceberg local; catálogos cloud de pago excluidos.
+  category: data-engineering
+  catalog_only: true
+  central_catalog_license_match: false
+- name: python-alembic
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1.20.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-alembic/
+  upstream_url: https://github.com/sqlalchemy/alembic
+  installed_size_bytes: 3624491
+  compressed_size_bytes: 510428
+  dependencies:
+  - python
+  - python-mako
+  - python-sqlalchemy
+  - python-typing_extensions
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Python any; depende de python-sqlalchemy y python-mako; migraciones locales.
+  notes: Licencia MIT.
+  category: data-engineering
+  catalog_only: false
+  central_catalog_license_match: false
+- name: python-arrow-adbc
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 25-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-arrow-adbc/
+  upstream_url: https://arrow.apache.org/adbc/current/index.html
+  installed_size_bytes: 2260838
+  compressed_size_bytes: 502915
+  dependencies:
+  - glibc
+  - libgcc
+  - libstdc++
+  - python
+  - python-pandas
+  - python-pyarrow
+  - python-typing_extensions
+  opt_depends:
+  - 'python-arrow-adbc-driver-flightsql: Flight SQL driver'
+  - 'python-arrow-adbc-driver-postgresql: PostgreSQL driver'
+  - 'python-arrow-adbc-driver-sqlite: SQLite driver'
+  hardware_conditions: []
+  compatibility_notes: Binario Arch x86_64; ADBC para Arrow; depende de python-pandas y python-pyarrow;
+    ~2.3 MB instalados.
+  notes: Licencia Apache-2.0; conectividad Arrow local; sin drivers cloud.
+  category: data-engineering
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-duckdb
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.0.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-duckdb/
+  upstream_url: https://www.duckdb.org
+  installed_size_bytes: 74588230
+  compressed_size_bytes: 19899816
+  dependencies:
+  - glibc
+  - libgcc
+  - libstdc++
+  - python
+  - python-typing_extensions
+  opt_depends:
+  - 'ipython: used in duckdb.query_graph'
+  - 'python-arrow-adbc: for the adbc driver'
+  - 'python-fsspec: used in duckdb.filesystem'
+  - 'python-numpy: used in duckdb.experimental.spark and in duckdb.fetchnumpy()'
+  - 'python-pandas: used for pandas dataframes all over the place'
+  - 'python-pyarrow: used for pyarrow support'
+  hardware_conditions: []
+  compatibility_notes: Binario Arch x86_64 con libstdc++/glibc; motor DuckDB embebido 2.0.1; ABI Python
+    del sistema; no requiere servidor.
+  notes: Licencia MIT; soporte nativo Parquet/Arrow vía dependencias opcionales; alternativa upstream
+    wheel abi3 verificada en PyPI.
+  category: data-engineering
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-pip
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 26.3.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-pip/
+  upstream_url: https://pip.pypa.io/
+  installed_size_bytes: 19283357
+  compressed_size_bytes: 3028542
+  dependencies:
+  - python
+  - python-attrs
+  - python-cryptography
+  - python-filelock
+  - python-wheel
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Python any; usar solo dentro de venv/uv; prohibido pip install global en Python
+    del sistema Arch.
+  notes: Licencia MIT; se documenta como precaución de compatibilidad, no como herramienta principal.
+  category: data-engineering
+  catalog_only: true
+  central_catalog_license_match: true
+- name: python-pyarrow
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 26.0.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-pyarrow/
+  upstream_url: https://arrow.apache.org
+  installed_size_bytes: 20463172
+  compressed_size_bytes: 3863254
+  dependencies:
+  - arrow
+  - glibc
+  - libgcc
+  - libstdc++
+  - python
+  - python-numpy
+  opt_depends:
+  - 'python-cffi: interact with C code'
+  - 'python-fsspec: Filesystem Spec support'
+  - 'python-pandas: Pandas integration'
+  hardware_conditions: []
+  compatibility_notes: Binario Arch x86_64 enlazado contra arrow 26.0.1, libstdc++ y Python del sistema;
+    no mezclar wheel PyPI con arrow del sistema. PyPI 26.0.1 ofrece wheel cp314 manylinux_2_28 x86_64
+    como alternativa aislada.
+  notes: Licencia Apache-2.0; Parquet/Feather/Arrow IPC.
+  category: data-engineering
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-sqlalchemy
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.0.54-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-sqlalchemy/
+  upstream_url: https://www.sqlalchemy.org/
+  installed_size_bytes: 29002311
+  compressed_size_bytes: 3793709
+  dependencies:
+  - glibc
+  - python
+  - python-greenlet
+  - python-typing_extensions
+  opt_depends:
+  - 'python-psycopg: connect to PostgreSQL database'
+  - 'python-psycopg2: connect to PostgreSQL database'
+  hardware_conditions: []
+  compatibility_notes: Binario Arch x86_64 con greenlet; drivers PostgreSQL/MySQL son paquetes separados
+    (python-psycopg, python-pymysql).
+  notes: Licencia MIT; ORM/SQL toolkit local, sin servicios cloud.
+  category: data-engineering
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-virtualenv
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 21.14.7-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-virtualenv/
+  upstream_url: https://virtualenv.pypa.io
+  installed_size_bytes: 10365830
+  compressed_size_bytes: 4344386
+  dependencies:
+  - python
+  - python-distlib
+  - python-filelock
+  - python-platformdirs
+  - python-python-discovery
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Python any; alternativa a uv para crear entornos virtuales; no instalar paquetes
+    en site-packages del sistema.
+  notes: Licencia MIT; alternativa documentada, no se lista en subperfiles para evitar duplicidad con
+    uv.
+  category: data-engineering
+  catalog_only: true
+  central_catalog_license_match: true
+- name: sqlfluff
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 4.6.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/sqlfluff/
+  upstream_url: https://github.com/sqlfluff/sqlfluff
+  installed_size_bytes: 36717298
+  compressed_size_bytes: 5896716
+  dependencies:
+  - glibc
+  - libgcc
+  - python
+  - python-chardet
+  - python-click
+  - python-colorama
+  - python-diff-cover
+  - python-jinja
+  - python-pathspec
+  - python-platformdirs
+  - python-pluggy
+  - python-pytest
+  - python-regex
+  - python-tblib
+  - python-tqdm
+  - python-yaml
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Binario Arch x86_64 (compilado) contra Python del sistema; linter/formatter SQL
+    local; dialectos incluidos.
+  notes: Licencia MIT; ~37 MB instalados.
+  category: data-engineering
+  catalog_only: false
+  central_catalog_license_match: false
+- name: sqlmesh
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 0.237.0
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/sqlmesh/
+  upstream_url: https://pypi.org/project/sqlmesh/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Python >=3.9; venv aislado.
+  compatibility_notes: PyPI only; AUR python-sqlmesh 0.209.0-4 (1 voto) no admisible; alternativa dbt-compatible
+    local.
+  notes: Apache-2.0; SQLMesh Cloud de pago excluido.
+  category: data-engineering
+  catalog_only: true
+  central_catalog_license_match: false
+- name: uv
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  - MIT
+  version_checked: 0.13.17-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/uv/
+  upstream_url: https://github.com/astral-sh/uv
+  installed_size_bytes: 51117774
+  compressed_size_bytes: 13630093
+  dependencies:
+  - bzip2
+  - glibc
+  - jemalloc
+  - libgcc
+  - zstd
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Binario Rust Arch x86_64; crea venvs aislados y gestiona dependencias PyPI sin
+    tocar el Python del sistema; requiere red solo para descargar paquetes.
+  notes: Licencia Apache-2.0/MIT; herramienta de aislamiento para dbt, Great Expectations, Pandera y clientes
+    upstream.
+  category: data-engineering
+  catalog_only: false
+  central_catalog_license_match: true
+- name: apache-superset
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 6.1.0
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/apache-superset/
+  upstream_url: https://superset.apache.org/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Python >=3.10; instalación muy pesada; usar contenedor/venv aislado; base local SQLite/PostgreSQL.
+  compatibility_notes: PyPI only; AUR superset-venv 6.1.0-1 (1 voto) no admisible; servidor BI local opcional;
+    no incluido en subperfiles activos.
+  notes: Apache-2.0; Superset Cloud/presidio gestionado de pago excluido.
+  category: data-observability
+  catalog_only: true
+  central_catalog_license_match: false
+- name: grafana
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - AGPL
+  - Apache
+  version_checked: 13.4.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/grafana/
+  upstream_url: https://grafana.com/
+  installed_size_bytes: 723138679
+  compressed_size_bytes: 138724703
+  dependencies:
+  - fontconfig
+  - freetype2
+  - glibc
+  - gsfonts
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Binario Arch x86_64; ~723 MB instalados (muy pesado); UI local de dashboards; no
+    necesario para calidad de datos; evitar en instalaciones mínimas.
+  notes: Licencia AGPL/Apache (FOSS); Grafana Cloud de pago excluido. Catalogado como opcional pesado,
+    fuera de subperfiles activos.
+  category: data-observability
+  catalog_only: true
+  central_catalog_license_match: true
+- name: grafana-alloy
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.22.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/grafana-alloy/
+  upstream_url: https://grafana.com/oss/alloy-opentelemetry-collector/
+  installed_size_bytes: 415159880
+  compressed_size_bytes: 77676866
+  dependencies:
+  - glibc
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Colector OpenTelemetry/Alloy Arch x86_64; ~415 MB instalados; versión estable en
+    extra 1.22.1-1; no usar extra-testing.
+  notes: Licencia Apache-2.0; opcional pesado para pipelines OTel locales.
+  category: data-observability
+  catalog_only: true
+  central_catalog_license_match: false
+- name: great-expectations
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.25.0
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/great-expectations/
+  upstream_url: https://pypi.org/project/great-expectations/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Requiere Python >=3.10,<3.15 (Arch 3.14 cumple); instalar en venv aislado.
+  compatibility_notes: PyPI only (no Arch/AUR encontrado); GX Cloud de pago excluido; usar core OSS local.
+  notes: Apache-2.0 verificado en LICENSE upstream; validación de datos local.
+  category: data-observability
+  catalog_only: false
+  central_catalog_license_match: false
+- name: loki
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - AGPL-3.0-only
+  - Apache-2.0
+  version_checked: 3.6.6-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/loki/
+  upstream_url: https://github.com/grafana/loki
+  installed_size_bytes: 223764343
+  compressed_size_bytes: 51738217
+  dependencies:
+  - glibc
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Binario Arch x86_64; ~224 MB instalados; agregación de logs local; sin Java; pesado.
+  notes: Licencia AGPL-3.0-only/Apache-2.0 (FOSS); catalogado como opcional pesado.
+  category: data-observability
+  catalog_only: true
+  central_catalog_license_match: false
+- name: mlflow
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 3.18.2
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/mlflow/
+  upstream_url: https://pypi.org/project/mlflow/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Python >=3.10; instalar en venv aislado; ~muchas dependencias Python; usar backend local (sqlite/filesystem).
+  compatibility_notes: PyPI only; AUR python-mlflow 3.6.0-2 está desactualizado (OOD) y no es admisible;
+    Databricks managed MLflow de pago excluido.
+  notes: Apache-2.0 según PyPI; tracking local de experimentos.
+  category: data-observability
+  catalog_only: false
+  central_catalog_license_match: false
+- name: openlineage-python
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.56.0
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/openlineage-python/
+  upstream_url: https://pypi.org/project/openlineage-python/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Python >=3.10; instalar en venv aislado; requiere backend Marquez/OpenLineage local o compatible (no
+    incluido).
+  compatibility_notes: PyPI only; no hay paquete Arch/AUR; emisión de linaje local/self-hosted.
+  notes: Apache-2.0; sin OpenLineage Cloud de pago.
+  category: data-observability
+  catalog_only: false
+  central_catalog_license_match: false
+- name: pandera
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 0.37.0
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/pandera/
+  upstream_url: https://pypi.org/project/pandera/
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Python >=3.10; instalar en venv aislado.
+  compatibility_notes: PyPI only; AUR python-pandera-git es VCS y no admisible; usar versión fijada de
+    PyPI en venv.
+  notes: MIT; validación de esquemas pandas/polars; sin servicios cloud.
+  category: data-observability
+  catalog_only: false
+  central_catalog_license_match: false
+- name: prometheus
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 3.17.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/prometheus/
+  upstream_url: https://prometheus.io
+  installed_size_bytes: 211700150
+  compressed_size_bytes: 48493146
+  dependencies:
+  - glibc
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Binario Arch x86_64; ~212 MB instalados; servidor local de métricas; sin Java;
+    requiere configuración de scrape local.
+  notes: Licencia Apache-2.0; observabilidad local FOSS; Grafana Cloud/Prometheus gestionado de pago excluido.
+  category: data-observability
+  catalog_only: false
+  central_catalog_license_match: true
+- name: prometheus-node-exporter
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.13.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/prometheus-node-exporter/
+  upstream_url: https://github.com/prometheus/node_exporter
+  installed_size_bytes: 19282512
+  compressed_size_bytes: 5720347
+  dependencies:
+  - glibc
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Binario Arch x86_64; ~19 MB instalados; exporta métricas del host a Prometheus
+    local; sin Java.
+  notes: Licencia Apache-2.0.
+  category: data-observability
+  catalog_only: false
+  central_catalog_license_match: false
+- name: ydata-profiling
+  source: upstream
+  status: incompatible
+  central_catalog_status: excluded
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 4.18.4
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/ydata-profiling/
+  upstream_url: https://github.com/ydataai/ydata-profiling
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Requiere Python >=3.10,<3.14; Arch Python 3.14.10 NO cumple; incompatible con Python del sistema actual.
+  compatibility_notes: PyPI only; requires_python <3.14; no usar en Arch actual sin Python alternativo
+    aislado; no incluido en perfil activo.
+  notes: MIT; perfilado EDA local; pendiente de soporte Python 3.14.
+  category: data-observability
+  catalog_only: true
+  central_catalog_license_match: false
+- name: jupyter-notebook
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 7.7.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/jupyter-notebook/
+  upstream_url: https://github.com/jupyter/notebook
+  installed_size_bytes: 17535450
+  compressed_size_bytes: 4461828
+  dependencies:
+  - jupyter-notebook-shim
+  - jupyter-server
+  - jupyterlab
+  - python
+  - python-jupyter-client
+  - python-jupyter-core
+  - python-jupyterlab-server
+  - python-tornado
+  - python-traitlets
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Alternativa clásica; JupyterLab ya incluye notebook shim; evitar instalar ambos
+    salvo necesidad.
+  notes: Licencia BSD-3-Clause.
+  category: data-science
+  catalog_only: true
+  central_catalog_license_match: true
+- name: jupyterlab
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - LicenseRef-JupyterLab
+  version_checked: 4.7.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/jupyterlab/
+  upstream_url: https://github.com/jupyterlab/jupyterlab
+  installed_size_bytes: 38129097
+  compressed_size_bytes: 4894822
+  dependencies:
+  - jupyter-notebook-shim
+  - jupyter-server
+  - python
+  - python-async-lru
+  - python-httpx2
+  - python-ipykernel
+  - python-jupyter-builder
+  - python-jupyter-core
+  - python-jupyterlab-server
+  - python-packaging
+  - python-tornado
+  - python-traitlets
+  opt_depends:
+  - 'jupyter-collaboration: collaborative mode'
+  - 'jupyterlab-lsp: LSP extension'
+  - 'jupyterlab-widgets: ipywidgets support'
+  - 'npm: to install extensions'
+  hardware_conditions: []
+  compatibility_notes: Paquete Arch any; servidor Jupyter local en navegador; no requiere GPU ni servicios
+    cloud.
+  notes: Arch license_raw LicenseRef-JupyterLab; upstream LICENSE es BSD-3-Clause; activos npm empaquetados
+    pueden incluir avisos FOSS adicionales.
+  category: data-science
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-ipykernel
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 7.4.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-ipykernel/
+  upstream_url: https://pypi.org/project/ipykernel/
+  installed_size_bytes: 1245587
+  compressed_size_bytes: 236208
+  dependencies:
+  - ipython
+  - python
+  - python-comm
+  - python-jupyter-client
+  - python-jupyter-core
+  - python-nest-asyncio
+  - python-packaging
+  - python-psutil
+  - python-pyzmq
+  - python-tornado
+  - python-traitlets
+  opt_depends:
+  - 'python-debugpy: debugger support'
+  hardware_conditions: []
+  compatibility_notes: Kernel Python para Jupyter; enlazado al Python del sistema 3.14.
+  notes: Dependencia de JupyterLab; se lista como referencia.
+  category: data-science
+  catalog_only: true
+  central_catalog_license_match: true
+- name: python-ipywidgets
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 8.1.9-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-ipywidgets/
+  upstream_url: https://github.com/ipython/ipywidgets
+  installed_size_bytes: 1401400
+  compressed_size_bytes: 259881
+  dependencies:
+  - ipython
+  - python
+  - python-comm
+  - python-ipykernel
+  - python-matplotlib-inline
+  - python-traitlets
+  opt_depends:
+  - 'jupyterlab-widgets: widgets for Jupyter lab'
+  hardware_conditions: []
+  compatibility_notes: Paquete any para widgets en JupyterLab; requiere jupyterlab-widgets (dependencia).
+  notes: Licencia BSD-3-Clause.
+  category: data-science
+  catalog_only: false
+  central_catalog_license_match: false
+- name: python-matplotlib
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - Bitstream-Vera
+  - CC0-1.0
+  - LicenseRef-Public-Domain
+  - MIT
+  - OFL-1.1
+  - PSF-2.0
+  version_checked: 3.11.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-matplotlib/
+  upstream_url: https://matplotlib.org
+  installed_size_bytes: 34026655
+  compressed_size_bytes: 7391373
+  dependencies:
+  - freetype2
+  - glibc
+  - libgcc
+  - libstdc++
+  - python
+  - python-contourpy
+  - python-cycler
+  - python-dateutil
+  - python-fonttools
+  - python-kiwisolver
+  - python-numpy
+  - python-packaging
+  - python-pillow
+  - python-pyparsing
+  - qhull
+  opt_depends:
+  - 'ffmpeg: for saving movies'
+  - 'ghostscript: usetex dependencies'
+  - 'imagemagick: for saving animated gifs'
+  - 'pyside6: alternative for Qt6{Agg,Cairo} backends'
+  - 'python-cairo: {GTK{3,4},Qt{5,6},Tk,WX}Cairo backends'
+  - 'python-cairocffi: alternative for Cairo backends'
+  - 'python-certifi: https support'
+  - 'python-gobject: for GTK{3,4}{Agg,Cairo} backend'
+  - 'python-pyqt6: Qt6{Agg,Cairo} backends'
+  - 'python-tornado: WebAgg backend'
+  - 'python-wxpython: WX{Agg,Cairo} backend'
+  - 'texlive-binextra: usetex dependencies'
+  - 'texlive-fontsrecommended: usetex dependencies'
+  - 'texlive-latexrecommended: usetex usage with pdflatex'
+  - 'tk: Tk{Agg,Cairo} backends'
+  hardware_conditions: []
+  compatibility_notes: Binario Arch x86_64 contra Python del sistema; backends opcionales requieren paquetes
+    extra (Qt/Tk/Cairo).
+  notes: Múltiples licencias FOSS (Bitstream-Vera, CC0-1.0, Public-Domain, MIT, OFL-1.1, PSF-2.0).
+  category: data-science
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-numpy
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - custom
+  version_checked: 2.5.5-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-numpy/
+  upstream_url: https://www.numpy.org/
+  installed_size_bytes: 51997158
+  compressed_size_bytes: 8532203
+  dependencies:
+  - cblas
+  - lapack
+  - python
+  opt_depends:
+  - 'blas-openblas: faster linear algebra'
+  hardware_conditions: []
+  compatibility_notes: Binario oficial Arch x86_64 enlazado a cblas/lapack y Python del sistema (3.14.x);
+    ABI ligada a la versión de Python de Arch. No mezclar con wheels instaladas en Python del sistema.
+  notes: Arch license_raw custom; upstream NumPy usa BSD-3-Clause con licencias de componentes incluidos.
+  category: data-science
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-openpyxl
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 3.1.5-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-openpyxl/
+  upstream_url: https://openpyxl.readthedocs.org
+  installed_size_bytes: 3101895
+  compressed_size_bytes: 483869
+  dependencies:
+  - python
+  - python-et-xmlfile
+  opt_depends:
+  - 'python-defusedxml: guard against various XML vulnerabilities'
+  - 'python-lxml: alternative XML backend'
+  - 'python-pandas: for iteration over Pandas DataFrames'
+  - 'python-pillow: needed to include images'
+  hardware_conditions: []
+  compatibility_notes: Paquete any para Excel XLSX; sin dependencias nativas.
+  notes: Licencia MIT.
+  category: data-science
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-pandas
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 2.3.3-7
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-pandas/
+  upstream_url: https://pandas.pydata.org/
+  installed_size_bytes: 115742159
+  compressed_size_bytes: 16371929
+  dependencies:
+  - python-dateutil
+  - python-numpy
+  - python-pytz
+  opt_depends:
+  - 'python-beautifulsoup4: read_html function (in any case)'
+  - 'python-blosc: for msgpack compression using blosc'
+  - 'python-bottleneck: accelerating certain types of nan evaluations (recommended)'
+  - 'python-brotli: Brotli compression'
+  - 'python-fsspec: handling files aside from local and HTTP'
+  - 'python-html5lib: read_html function (and/or python-lxml)'
+  - 'python-jinja: conditional formatting with DataFrame.style'
+  - 'python-lxml: read_xml, to_xml and read_html function (and/or python-html5lib)'
+  - 'python-matplotlib: plotting'
+  - 'python-numba: alternative execution engine'
+  - 'python-numexpr: accelerating certain numerical operations (recommended)'
+  - 'python-openpyxl: Excel XLSX input/output'
+  - 'python-pandas-datareader: pandas.io.data replacement (recommended)'
+  - 'python-psycopg2: PostgreSQL engine for sqlalchemy'
+  - 'python-pyarrow: Parquet, ORC and feather reading/writing'
+  - 'python-pymysql: MySQL engine for sqlalchemy'
+  - 'python-pytables: HDF5-based reading / writing'
+  - 'python-qtpy: read_clipboard function (only one needed)'
+  - 'python-scipy: miscellaneous statistical functions'
+  - 'python-snappy: Snappy compression'
+  - 'python-sqlalchemy: SQL database support'
+  - 'python-tabulate: printing in Markdown-friendly format'
+  - 'python-xarray: pandas-like API for N-dimensional data'
+  - 'python-xlrd: Excel XLS input'
+  - 'python-xlsxwriter: alternative Excel XLSX output'
+  - 'python-xlwt: Excel XLS output'
+  - 'python-zstandard: Zstandard (zstd) compression'
+  - 'xclip: read_clipboard function (only one needed)'
+  - 'xsel: read_clipboard function (only one needed)'
+  - 'zlib: compression for msgpack'
+  hardware_conditions: []
+  compatibility_notes: Paquete Arch x86_64; depende de python-numpy; PyPI upstream 3.1.2 frente a 2.3.3
+    en Arch (no mezclar versiones en el mismo intérprete).
+  notes: Licencia BSD-3-Clause; lectura Parquet vía python-pyarrow opcional.
+  category: data-science
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-plotly
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 7.2.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-plotly/
+  upstream_url: https://github.com/plotly/plotly.py
+  installed_size_bytes: 76997161
+  compressed_size_bytes: 4336030
+  dependencies:
+  - python
+  - python-narwhals
+  opt_depends:
+  - jupyterlab
+  - python-anywidget
+  - python-colorcet
+  - python-geopandas
+  - python-inflect
+  - python-matplotlib
+  - python-numpy
+  - python-pandas
+  - python-pillow
+  - python-psutil
+  - python-pyshp
+  - python-scipy
+  - python-shapely
+  hardware_conditions: []
+  compatibility_notes: Paquete Python any; renderizado interactivo local en JupyterLab; no requiere cuenta
+    cloud.
+  notes: Licencia MIT; ~77 MB instalados; alternativa opcional a matplotlib.
+  category: data-science
+  catalog_only: false
+  central_catalog_license_match: false
+- name: python-polars
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.1.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-polars/
+  upstream_url: https://www.pola.rs/
+  installed_size_bytes: 14026137
+  compressed_size_bytes: 1433410
+  dependencies:
+  - python
+  - python-numpy
+  - python-polars-runtime
+  opt_depends:
+  - 'python-fsspec: to transparently open files locally or remotely'
+  - 'python-pandas: for interoperability with pandas frames'
+  - 'python-pyarrow: for interoperability with arrow types'
+  - 'python-pytz: to enable conversion to python datetimes with timezones'
+  hardware_conditions: []
+  compatibility_notes: Depende del proveedor virtual python-polars-runtime (variantes runtime-32/64/compat
+    en extra); seleccionar una explícitamente. Motor nativo Rust/Arrow; ABI Python del sistema.
+  notes: Licencia MIT; modelo columnar Arrow en memoria.
+  category: data-science
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-polars-runtime-32
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.1.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-polars-runtime-32/
+  upstream_url: https://www.pola.rs/
+  installed_size_bytes: 178065031
+  compressed_size_bytes: 34771391
+  dependencies:
+  - glibc
+  - libgcc
+  - python
+  - zstd
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Proveedor virtual python-polars-runtime; instalar exactamente una variante; no
+    es dependencia de Agente 1 catálogo todavía.
+  notes: Proveedor estándar de índice de 32 bits; ~178 MB instalados; usar si no se necesitan datasets
+    gigantes.
+  category: data-science
+  catalog_only: true
+  central_catalog_license_match: false
+- name: python-polars-runtime-64
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.1.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-polars-runtime-64/
+  upstream_url: https://www.pola.rs/
+  installed_size_bytes: 177938695
+  compressed_size_bytes: 34595107
+  dependencies:
+  - glibc
+  - libgcc
+  - python
+  - zstd
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Proveedor virtual python-polars-runtime; instalar exactamente una variante; no
+    es dependencia de Agente 1 catálogo todavía.
+  notes: Proveedor recomendado por soporte de datasets grandes (más de 2^31 filas); ~178 MB instalados.
+  category: data-science
+  catalog_only: false
+  central_catalog_license_match: false
+- name: python-polars-runtime-compat
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 2.1.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-polars-runtime-compat/
+  upstream_url: https://www.pola.rs/
+  installed_size_bytes: 177938903
+  compressed_size_bytes: 34601734
+  dependencies:
+  - glibc
+  - libgcc
+  - python
+  - zstd
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Proveedor virtual python-polars-runtime; instalar exactamente una variante; no
+    es dependencia de Agente 1 catálogo todavía.
+  notes: Proveedor para CPU antiguas sin instrucciones modernas; ~178 MB instalados; usar solo si la CPU
+    no soporta la variante estándar.
+  category: data-science
+  catalog_only: true
+  central_catalog_license_match: false
+- name: python-scikit-learn
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 1.10.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-scikit-learn/
+  upstream_url: https://scikit-learn.org
+  installed_size_bytes: 60357473
+  compressed_size_bytes: 9769805
+  dependencies:
+  - python-joblib
+  - python-narwhals
+  - python-numpy
+  - python-scipy
+  - python-threadpoolctl
+  opt_depends:
+  - 'python-matplotlib: plotting capabilities'
+  hardware_conditions: []
+  compatibility_notes: Binario Arch x86_64; depende de python-scipy y python-numpy; coexistencia con perfil
+    AI/ML posible si comparten versiones de catálogo.
+  notes: Licencia BSD-3-Clause; posible solape con perfil AI/ML, documentado para deduplicación por nombre.
+  category: data-science
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-scipy
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 1.18.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-scipy/
+  upstream_url: https://www.scipy.org/
+  installed_size_bytes: 124356491
+  compressed_size_bytes: 23466824
+  dependencies:
+  - blas
+  - glibc
+  - lapack
+  - libgcc
+  - libgfortran
+  - libstdc++
+  - python
+  - python-numpy
+  - python-platformdirs
+  - python-pooch
+  opt_depends:
+  - 'python-pillow: for image saving module'
+  hardware_conditions: []
+  compatibility_notes: Binario Arch x86_64 contra BLAS/LAPACK y Python del sistema; ~124 MB instalados.
+  notes: Licencia BSD-3-Clause.
+  category: data-science
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-seaborn
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 0.13.2-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-seaborn/
+  upstream_url: https://seaborn.pydata.org/
+  installed_size_bytes: 3495684
+  compressed_size_bytes: 605697
+  dependencies:
+  - python-matplotlib
+  - python-pandas
+  opt_depends:
+  - 'python-scipy: clustering matrices and some advanced options'
+  - 'python-statsmodels: advanced regression plots'
+  hardware_conditions: []
+  compatibility_notes: Python puro (any); depende de pandas/matplotlib.
+  notes: Licencia BSD-3-Clause.
+  category: data-science
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-streamlit
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 1.68.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-streamlit/
+  upstream_url: https://streamlit.io
+  installed_size_bytes: 45214890
+  compressed_size_bytes: 10346222
+  dependencies:
+  - python
+  - python-altair
+  - python-anyio
+  - python-blinker
+  - python-cachetools
+  - python-click
+  - python-itsdangerous
+  - python-numpy
+  - python-packaging
+  - python-pandas
+  - python-pillow
+  - python-protobuf
+  - python-pyarrow
+  - python-requests
+  - python-starlette
+  - python-streamlit-pdf
+  - python-tenacity
+  - python-toml
+  - python-typing_extensions
+  - python-watchdog
+  - python-websockets
+  - uvicorn
+  opt_depends:
+  - 'python-authlib: for user authentication'
+  - 'python-gitpython: for obtaining information from git repositories'
+  - 'python-graphviz: for graphviz_chart'
+  - 'python-matplotlib: for pyplot figures'
+  - 'python-plotly: for plotly_chart'
+  - 'python-polars: for using Polars dataframes'
+  - 'python-pydeck: for pydeck_chart'
+  - 'python-python-multipart: for file upload'
+  - 'python-rich: for syntax highlighting in error logs'
+  - 'python-sqlalchemy: for connecting to SQL databases'
+  - 'python-xarray: for using Xarray datasets'
+  hardware_conditions: []
+  compatibility_notes: Python any; depende de python-pandas, python-pyarrow, uvicorn; ~45 MB instalados;
+    apps locales; no usar Streamlit Community Cloud de pago.
+  notes: Licencia Apache-2.0; opcional para dashboards; no incluido en subperfiles activos para no duplicar
+    stack.
+  category: data-science
+  catalog_only: true
+  central_catalog_license_match: false
+- name: apache-spark
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 4.3.0
+  checked_at: '2026-12-17'
+  url: https://spark.apache.org/
+  upstream_url: https://dlcdn.apache.org/spark/spark-4.3.0/spark-4.3.0-bin-hadoop3.tgz
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - jre17-openjdk-headless
+  opt_depends: []
+  hardware_conditions:
+  - Tarball upstream 561204042 bytes (~535 MiB) + /opt/apache-spark instalado; prever >=3 GB de disco
+    y >=8 GB RAM para uso local.
+  - Java 17/21/25 upstream; el PKGBUILD AUR apache-spark 4.3.0-1 fija java-runtime-headless<=17; usar
+    JRE 17 para alinear.
+  - Python 3.11+ (Arch 3.14 cumple); PySpark se usa con PYTHONPATH=/opt/apache-spark/python o venv aislado.
+  compatibility_notes: 'No está en repos oficiales Arch; AUR apache-spark 4.3.0-1 existe (57 votos, maintainer
+    noureddinex, sin OOD) pero AUR no es admisible en perfil activo según contrato; ruta upstream manual,
+    no cubierta por instalador 0.1. Ojo: paquete AUR "spark" es cliente de mensajería, no Apache Spark.'
+  notes: Licencia Apache-2.0 verificada en LICENSE y docs oficiales; Spark 4.3.0 soporta Java 17/21/25,
+    Scala 2.13, Python 3.11+; instalación manual en /opt o venv, sin servicios cloud.
+  category: distributed-processing
+  catalog_only: false
+  central_catalog_license_match: false
+- name: jdk17-openjdk
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - LicenseRef-Java
+  version_checked: 17.0.21.1.u2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/jdk17-openjdk/
+  upstream_url: https://openjdk.java.net/
+  installed_size_bytes: 444920066
+  compressed_size_bytes: 289244050
+  dependencies:
+  - ca-certificates-utils
+  - ca-certificates-utils
+  - freetype2
+  - freetype2
+  - glibc
+  - harfbuzz
+  - harfbuzz
+  - hicolor-icon-theme
+  - java-environment-common=3
+  - java-runtime-common>=3
+  - lcms2
+  - lcms2
+  - libelf
+  - libfreetype.so=6-64
+  - libfreetype.so=6-64
+  - libgcc
+  - libgif.so=7-64
+  - libharfbuzz.so=0-64
+  - libharfbuzz.so=0-64
+  - libjpeg-turbo
+  - libjpeg-turbo
+  - libjpeg.so=8-64
+  - libjpeg.so=8-64
+  - liblcms2.so=2-64
+  - liblcms2.so=2-64
+  - libnet
+  - libnet
+  - libpng
+  - nss
+  - nss
+  opt_depends:
+  - 'alsa-lib: for basic sound support'
+  - 'gtk3: for the Gtk+ 3 look and feel - desktop usage'
+  - 'java-rhino: for some JavaScript support'
+  hardware_conditions: []
+  compatibility_notes: JDK 17 completo x86_64; ~445 MB instalados; solo necesario si se compila código
+    Java/Scala o se ejecuta build; para ejecutar Spark basta jre17-openjdk-headless.
+  notes: Arch LicenseRef-Java; documentado como impacto de tamaño, no recomendado por defecto.
+  category: distributed-processing
+  catalog_only: true
+  central_catalog_license_match: true
+- name: jre17-openjdk-headless
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - LicenseRef-Java
+  version_checked: 17.0.21.1.u2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/jre17-openjdk-headless/
+  upstream_url: https://openjdk.java.net/
+  installed_size_bytes: 131387097
+  compressed_size_bytes: 28336426
+  dependencies:
+  - ca-certificates-utils
+  - freetype2
+  - glibc
+  - harfbuzz
+  - java-runtime-common>=3
+  - lcms2
+  - libfreetype.so=6-64
+  - libgcc
+  - libharfbuzz.so=0-64
+  - libjpeg-turbo
+  - libjpeg.so=8-64
+  - liblcms2.so=2-64
+  - libnet
+  - nss
+  opt_depends:
+  - 'java-rhino: for some JavaScript support'
+  hardware_conditions: []
+  compatibility_notes: JRE OpenJDK 17 headless x86_64; provee java-runtime=17 y java-runtime-headless=17;
+    ~131 MB instalados; sin GUI. Compatible con Spark 4.x y con el pin del PKGBUILD AUR apache-spark (<=17).
+  notes: Arch LicenseRef-Java (OpenJDK GPL-2.0-with-Classpath-exception); runtime Java 17 para Spark/Kafka/DBeaver
+    si se elige.
+  category: distributed-processing
+  catalog_only: false
+  central_catalog_license_match: false
+- name: python-dask
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 2026.11.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-dask/
+  upstream_url: https://dask.org
+  installed_size_bytes: 23572452
+  compressed_size_bytes: 3552028
+  dependencies:
+  - python
+  - python-click
+  - python-cloudpickle
+  - python-fsspec
+  - python-packaging
+  - python-partd
+  - python-toolz
+  - python-yaml
+  opt_depends:
+  - 'python-distributed: distributed computing'
+  - 'python-graphviz: graph visualization using the graphviz engine'
+  - 'python-jinja: HTML representations of Dask objects in Jupyter notebooks'
+  - 'python-lz4: transparent use of lz4 compression algorithm'
+  - 'python-matplotlib: color map support for graph visualization'
+  - 'python-numpy: arrays and dataframes support'
+  - 'python-pandas: dataframes support'
+  - 'python-psutil: more accurate CPU count'
+  - 'python-pyarrow: Apache Arrow, for parquet support'
+  - 'python-scipy: for dask.array.stats, dask.array.fft, and dask.array.linalg.lu'
+  - 'python-snappy: snappy compression for reading/writing Avro or Parquet files'
+  - 'python-sqlalchemy: writing and reading from SQL databases'
+  - 'python-xarray: N-D labeled arrays and datasets'
+  - 'python-xxhash: faster hashing of arrays'
+  hardware_conditions: []
+  compatibility_notes: Python any; paralelismo local y scheduler distribuido; opcionalmente usa numpy/pandas/pyarrow
+    ya presentes; sin JVM.
+  notes: Licencia BSD-3-Clause; alternativa FOSS ligera a Spark.
+  category: distributed-processing
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-distributed
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 2026.11.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-distributed/
+  upstream_url: https://distributed.dask.org/
+  installed_size_bytes: 9732565
+  compressed_size_bytes: 1775237
+  dependencies:
+  - python
+  - python-click
+  - python-cloudpickle
+  - python-dask
+  - python-jinja
+  - python-locket
+  - python-msgpack
+  - python-packaging
+  - python-psutil
+  - python-sortedcontainers
+  - python-tblib
+  - python-toolz
+  - python-tornado
+  - python-urllib3
+  - python-yaml
+  - python-zict
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Python any; scheduler Dask distribuido local/red; sin JVM; usa puertos locales.
+  notes: Licencia BSD-3-Clause.
+  category: distributed-processing
+  catalog_only: false
+  central_catalog_license_match: true
+- name: ray
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 2.61.0
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/ray/
+  upstream_url: https://github.com/ray-project/ray
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Python >=3.10; venv aislado; CPU-only por defecto; no incluye drivers GPU; Ray cluster requiere RAM/red.
+  compatibility_notes: PyPI only; AUR python-ray 2.61.0-1 (0 votos, build pesado) no admisible; alternativa
+    distribuida a Dask/Spark.
+  notes: Apache-2.0; Ray/Anyscale cloud de pago excluido.
+  category: distributed-processing
+  catalog_only: true
+  central_catalog_license_match: false
+- name: dbeaver
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 26.3.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/dbeaver/
+  upstream_url: https://dbeaver.io/
+  installed_size_bytes: 143301898
+  compressed_size_bytes: 127462261
+  dependencies:
+  - gtk-update-icon-cache
+  - gtk3
+  - java-runtime>=21
+  - libsecret
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Cliente universal GUI Java x86_64; requiere java-runtime>=21 (jre21-openjdk-headless
+    o jre-openjdk-headless); ~143 MB instalados más JRE; requiere entorno gráfico.
+  notes: Licencia Apache-2.0 (Community Edition); DBeaver Enterprise es propietario y está excluido.
+  category: sql-analytics
+  catalog_only: false
+  central_catalog_license_match: false
+- name: jre21-openjdk-headless
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - LicenseRef-Java
+  version_checked: 21.0.13.1.u2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/jre21-openjdk-headless/
+  upstream_url: https://openjdk.java.net/
+  installed_size_bytes: 154136606
+  compressed_size_bytes: 30797236
+  dependencies:
+  - ca-certificates-utils
+  - freetype2
+  - glibc
+  - harfbuzz
+  - java-runtime-common>=3
+  - lcms2
+  - libfreetype.so=6-64
+  - libgcc
+  - libharfbuzz.so=0-64
+  - libjpeg-turbo
+  - libjpeg.so=8-64
+  - liblcms2.so=2-64
+  - libnet
+  - libstdc++
+  - nss
+  opt_depends:
+  - 'java-rhino: for some JavaScript support'
+  hardware_conditions: []
+  compatibility_notes: JRE OpenJDK 21 headless x86_64; provee java-runtime=21; ~154 MB instalados; necesario
+    para DBeaver 26.x (java-runtime>=21) y compatible con Spark upstream (Java 17/21/25).
+  notes: Arch LicenseRef-Java; runtime Java 21; no instalar junto con otros JRE salvo necesidad explícita.
+  category: sql-analytics
+  catalog_only: false
+  central_catalog_license_match: false
+- name: mariadb
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-only
+  version_checked: 13.1.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/mariadb/
+  upstream_url: https://mariadb.org/
+  installed_size_bytes: 224636780
+  compressed_size_bytes: 33984271
+  dependencies:
+  - bzip2
+  - coreutils
+  - jemalloc
+  - libbz2.so=1.0-64
+  - liblz4.so=1-64
+  - libsystemd.so=0-64
+  - libxml2
+  - libxml2.so=16-64
+  - libzstd.so=1-64
+  - lz4
+  - mariadb-clients=13.1.2
+  - systemd-libs
+  - zstd
+  opt_depends:
+  - 'cracklib: for cracklib plugin'
+  - 'curl: for ha_s3 plugin'
+  - 'galera: for MariaDB cluster with Galera WSREP'
+  - 'judy: for Open Query GRAPH (OQGraph) computation engine'
+  - 'mariadb-pam: for PAM authentication'
+  - 'perl-dbd-mariadb: for mariadb-hotcopy, mariadb-convert-table-format and mariadb-setpermission'
+  - 'python-mysqlclient: for myrocks_hotbackup'
+  - 'xz: lzma provider'
+  hardware_conditions: []
+  compatibility_notes: Servidor MariaDB local x86_64; ~225 MB instalados; pesado para perfil base; no
+    necesario para clientes; no requiere Java.
+  notes: Licencia GPL-2.0-only; servidor local opcional.
+  category: sql-analytics
+  catalog_only: false
+  central_catalog_license_match: true
+- name: mariadb-clients
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-only
+  version_checked: 13.1.2-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/mariadb-clients/
+  upstream_url: https://mariadb.org/
+  installed_size_bytes: 37920961
+  compressed_size_bytes: 2033169
+  dependencies:
+  - libncursesw.so=6-64
+  - mariadb-libs=13.1.2
+  - ncurses
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: CLI cliente MariaDB/MySQL x86_64; ~38 MB instalados; provee mysql-clients; conflicto
+    con mysql-clients.
+  notes: Licencia GPL-2.0-only.
+  category: sql-analytics
+  catalog_only: false
+  central_catalog_license_match: false
+- name: mysql-workbench
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-or-later
+  version_checked: 8.0.47-6
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/mysql-workbench/
+  upstream_url: https://www.mysql.com/products/workbench/
+  installed_size_bytes: 76714897
+  compressed_size_bytes: 14831014
+  dependencies:
+  - antlr4-runtime
+  - at-spi2-core
+  - atkmm
+  - cairo
+  - desktop-file-utils
+  - gdal
+  - gdk-pixbuf2
+  - glib2
+  - glibc
+  - glibmm
+  - gtk3
+  - gtkmm3
+  - hicolor-icon-theme
+  - libGLX.so=0-64
+  - libOpenGL.so=0-64
+  - libantlr4-runtime.so=4.13.2-64
+  - libatk-1.0.so=0-64
+  - libatkmm-1.6.so=1-64
+  - libcairo.so=2-64
+  - libcrypto.so=4-64
+  - libgcc
+  - libgcc_s.so=1-64
+  - libgdk-3.so=0-64
+  - libgdk_pixbuf-2.0.so=0-64
+  - libgdkmm-3.0.so=1-64
+  - libgio-2.0.so=0-64
+  - libgl
+  - libglib-2.0.so=0-64
+  - libglibmm-2.4.so=1-64
+  - libgmodule-2.0.so=0-64
+  - libgobject-2.0.so=0-64
+  - libgtk-3.so=0-64
+  - libgtkmm-3.0.so=1-64
+  - libncursesw.so=6-64
+  - libodbc.so=2-64
+  - libpango-1.0.so=0-64
+  - libpangocairo-1.0.so=0-64
+  - libsecret
+  - libsecret-1.so=0-64
+  - libsigc++
+  - libsigc-2.0.so=0-64
+  - libssh
+  - libssh.so=4-64
+  - libssl.so=4-64
+  - libstdc++
+  - libstdc++.so=6-64
+  - libuuid.so=1-64
+  - libvsqlitepp.so=3-64
+  - libx11
+  - libxml2
+  - libxml2.so=16-64
+  - libzip
+  - libzip.so=5-64
+  - ncurses
+  - openssl
+  - org.freedesktop.secrets
+  - pango
+  - proj
+  - python
+  - unixodbc
+  - util-linux-libs
+  - vsqlite++
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: GUI MySQL x86_64; 62 dependencias y ~77 MB instalados; específico de MySQL/MariaDB;
+    requiere entorno gráfico.
+  notes: Licencia GPL-2.0-or-later; alternativa pesada, catalogada como opcional fuera de subperfiles
+    activos.
+  category: sql-analytics
+  catalog_only: true
+  central_catalog_license_match: false
+- name: pgcli
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 4.7.1-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/pgcli/
+  upstream_url: https://www.pgcli.com/
+  installed_size_bytes: 968065
+  compressed_size_bytes: 193358
+  dependencies:
+  - python
+  - python-cli_helpers
+  - python-click
+  - python-configobj
+  - python-pgspecial
+  - python-prompt_toolkit
+  - python-psycopg
+  - python-pygments
+  - python-setproctitle
+  - python-sqlparse
+  - python-tzlocal
+  opt_depends:
+  - 'python-keyring: for keyring integration'
+  - 'python-sshtunnel: for accessing remote instances over SSH'
+  hardware_conditions: []
+  compatibility_notes: Python any; depende de python-psycopg; cliente PostgreSQL con autocompletado; no
+    instala servidor.
+  notes: Licencia BSD-3-Clause.
+  category: sql-analytics
+  catalog_only: false
+  central_catalog_license_match: false
+- name: postgresql
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - PostgreSQL
+  version_checked: 18.7-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/postgresql/
+  upstream_url: https://www.postgresql.org/
+  installed_size_bytes: 75187790
+  compressed_size_bytes: 22434059
+  dependencies:
+  - bash
+  - glibc
+  - icu
+  - krb5
+  - libcrypto.so=4-64
+  - libgcc
+  - libgcc_s.so=1-64
+  - libgssapi_krb5.so=2-64
+  - libicui18n.so=78-64
+  - libicuuc.so=78-64
+  - libldap
+  - liblz4.so=1-64
+  - libnuma.so=1-64
+  - libpam.so=0-64
+  - libssl.so=4-64
+  - libstdc++
+  - libstdc++.so=6-64
+  - libsystemd.so=0-64
+  - liburing
+  - liburing.so=2-64
+  - libxml2
+  - libxml2.so=16-64
+  - libxslt
+  - libz.so=1-64
+  - libzstd.so=1-64
+  - llvm-libs
+  - lz4
+  - numactl
+  - openssl
+  - pam
+  - postgresql-libs>=18.7
+  - systemd-libs
+  - util-linux-libs
+  - zlib
+  - zstd
+  opt_depends:
+  - 'logrotate: rotates system logs automatically'
+  - 'perl: for PL/Perl support'
+  - 'postgresql-old-upgrade: upgrade from previous major version using pg_upgrade'
+  - 'python: for PL/Python 3 support'
+  - 'tcl: for PL/Tcl support'
+  hardware_conditions: []
+  compatibility_notes: Servidor PostgreSQL local x86_64; ~75 MB instalados más inicialización de cluster;
+    no necesario para clientes; no requiere Java.
+  notes: Licencia PostgreSQL; servidor local opcional, sin servicios gestionados de pago.
+  category: sql-analytics
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-psycopg
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - LGPL-3.0-only
+  version_checked: 3.3.10-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-psycopg/
+  upstream_url: https://www.psycopg.org/psycopg3/
+  installed_size_bytes: 4594813
+  compressed_size_bytes: 834533
+  dependencies:
+  - glibc
+  - postgresql-libs
+  - python
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Binario Arch x86_64 contra postgresql-libs; driver psycopg3; no instala servidor.
+  notes: Licencia LGPL-3.0-only.
+  category: sql-analytics
+  catalog_only: false
+  central_catalog_license_match: true
+- name: python-psycopg2
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - LGPL-3.0-or-later
+  version_checked: 2.9.13-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/python-psycopg2/
+  upstream_url: https://www.psycopg.org/
+  installed_size_bytes: 729772
+  compressed_size_bytes: 179884
+  dependencies:
+  - glibc
+  - postgresql-libs
+  - python
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Driver legacy psycopg2; preferir python-psycopg (v3) salvo compatibilidad con proyectos
+    antiguos.
+  notes: Licencia LGPL-3.0-or-later; alternativa legacy.
+  category: sql-analytics
+  catalog_only: true
+  central_catalog_license_match: true
+- name: python-pymysql
+  source: extra
+  status: official_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - MIT
+  version_checked: 1.2.4-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/python-pymysql/
+  upstream_url: https://github.com/PyMySQL/PyMySQL/
+  installed_size_bytes: 547278
+  compressed_size_bytes: 109189
+  dependencies:
+  - python
+  opt_depends:
+  - 'mariadb: for using a local MariaDB instance'
+  - 'python-cryptography: for RSA cryptography'
+  - 'python-pynacl: for ed25519 cryptography'
+  hardware_conditions: []
+  compatibility_notes: Python any; cliente MySQL/MariaDB puro; sin dependencias nativas obligatorias.
+  notes: Licencia MIT.
+  category: sql-analytics
+  catalog_only: false
+  central_catalog_license_match: false
+- name: sqlite
+  source: core
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - LicenseRef-Sqlite
+  version_checked: 3.55.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/core/x86_64/sqlite/
+  upstream_url: https://www.sqlite.org/
+  installed_size_bytes: 16502731
+  compressed_size_bytes: 2463024
+  dependencies:
+  - glibc
+  - readline
+  - zlib
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Paquete core Arch x86_64; biblioteca y CLI sqlite3; sin servidor ni Java.
+  notes: Arch LicenseRef-Sqlite (dominio público); alternativa local embebida a DuckDB.
+  category: sql-analytics
+  catalog_only: false
+  central_catalog_license_match: true
+- name: sqlitebrowser
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - GPL-3.0-only
+  version_checked: 3.13.1-3
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/x86_64/sqlitebrowser/
+  upstream_url: https://sqlitebrowser.org
+  installed_size_bytes: 5339860
+  compressed_size_bytes: 2299354
+  dependencies:
+  - glibc
+  - hicolor-icon-theme
+  - libgcc
+  - libqcustomplot.so=2-64
+  - libqhexedit.so=4-64
+  - libstdc++
+  - qcustomplot
+  - qhexedit2
+  - qscintilla-qt5
+  - qt5-base
+  - qt5-svg
+  - sqlcipher
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: GUI Qt5 x86_64; ~5 MB instalados más dependencias Qt5; requiere entorno gráfico
+    para GUI (CLI sqlite funciona sin GUI).
+  notes: Licencia GPL-3.0-only; cliente SQLite libre.
+  category: sql-analytics
+  catalog_only: false
+  central_catalog_license_match: true
+- name: confluent-kafka
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 2.16.2
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/confluent-kafka/
+  upstream_url: https://github.com/confluentinc/confluent-kafka-python
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Python >=3.9; venv aislado; wheel nativa con librdkafka; requiere red para instalar wheel.
+  compatibility_notes: PyPI only; AUR python-confluent-kafka 2.13.2-1 OOD; cliente libre Apache-2.0, no
+    requiere Confluent Cloud.
+  notes: Apache-2.0; cliente local; Confluent Cloud de pago excluido.
+  category: streaming
+  catalog_only: false
+  central_catalog_license_match: false
+- name: kafka
+  source: extra
+  status: official_available
+  central_catalog_status: included
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 4.4.0-1
+  checked_at: '2026-12-17'
+  url: https://archlinux.org/packages/extra/any/kafka/
+  upstream_url: https://kafka.apache.org/
+  installed_size_bytes: 140462687
+  compressed_size_bytes: 133682305
+  dependencies:
+  - bash
+  - java-runtime>=11
+  opt_depends: []
+  hardware_conditions: []
+  compatibility_notes: Apache Kafka 4.4.0 any; depende de java-runtime>=11 (Arch metadata); ~140 MB instalados
+    más JRE; upstream recomienda Java 17/21; usar jre17-openjdk-headless para alinear con Spark. No incluye
+    cliente Python.
+  notes: Licencia Apache-2.0; broker/streaming local; Confluent Cloud y servicios gestionados de pago
+    excluidos.
+  category: streaming
+  catalog_only: false
+  central_catalog_license_match: true
+- name: kafka-python
+  source: upstream
+  status: upstream_available
+  central_catalog_status: pending_request
+  license_class: FOSS
+  license_raw:
+  - Apache-2.0
+  version_checked: 3.0.13
+  checked_at: '2026-12-17'
+  url: https://pypi.org/project/kafka-python/
+  upstream_url: https://github.com/dpkp/kafka-python
+  installed_size_bytes: null
+  compressed_size_bytes: null
+  dependencies:
+  - uv
+  - python
+  opt_depends: []
+  hardware_conditions:
+  - Python >=3.8; venv aislado; cliente puro Python para broker Kafka local.
+  compatibility_notes: PyPI only; AUR python-kafka 3.0.4-1 está OOD; no admisible; usar venv aislado.
+  notes: Apache-2.0; cliente Kafka local; Confluent Cloud excluido.
+  category: streaming
+  catalog_only: false
+  central_catalog_license_match: false
+excluded_commercial:
+- name: TablePlus
+  license_class: Proprietary
+  reason: Cliente GUI comercial; no incluido.
+- name: DataGrip
+  license_class: Proprietary
+  reason: IDE SQL comercial JetBrains; no incluido.
+- name: Navicat
+  license_class: Proprietary
+  reason: Cliente comercial; no incluido.
+- name: DBeaver Enterprise
+  license_class: Proprietary
+  reason: Edición Enterprise propietaria; se usa DBeaver CE Apache-2.0.
+- name: Metabase Pro/Cloud
+  license_class: Proprietary
+  reason: Edición gestionada de pago; no incluida.
+- name: Snowflake
+  license_class: Proprietary
+  reason: Servicio cloud de pago; excluido, incluidos dbt-snowflake.
+- name: BigQuery
+  license_class: Proprietary
+  reason: Servicio cloud de pago; excluido, incluidos dbt-bigquery.
+- name: Databricks / dbt Cloud / Confluent Cloud
+  license_class: Proprietary
+  reason: Servicios cloud de pago; excluidos; solo se usan componentes OSS locales.
+- name: Grafana Cloud / Streamlit Community Cloud / Prefect Cloud / Dagster Cloud / Airflow gestionado
+  license_class: Proprietary
+  reason: Servicios gestionados de pago; excluidos; solo variantes locales FOSS.
+- name: Ray/Anyscale Cloud, ClickHouse Cloud, Trino Cloud, Superset Cloud
+  license_class: Proprietary
+  reason: Servicios gestionados de pago; excluidos; solo OSS local si está verificado.
+not_admissible_aur:
+- name: spark
+  reason: El paquete AUR "spark" 3.0.2-3 es un cliente de mensajería Ignite Realtime, NO Apache Spark;
+    no confundir con apache-spark.
+- name: beekeeper-studio
+  reason: AUR con licencia Mixed GPL-3.0-only AND EULA propietaria; no admisible.
+unverified_or_pending:
+- name: apache-spark
+  reason: Verificado upstream/AUR, pero no está en el catálogo verificado central de Agente 1; pendiente
+    de incorporación como upstream opcional.
+- name: dbt-core
+  reason: Verificado PyPI/AUR, pero no está en el catálogo verificado central; pendiente de incorporación
+    como upstream opcional; adaptadores no empaquetados en Arch.
+- name: great-expectations
+  reason: Solo PyPI; pendiente de incorporación central como upstream opcional.
+- name: pandera
+  reason: Solo PyPI; pendiente de incorporación central como upstream opcional.
+- name: openlineage-python
+  reason: Solo PyPI; pendiente de incorporación central como upstream opcional.
+- name: mlflow
+  reason: Solo PyPI/AUR OOD; pendiente de incorporación central como upstream opcional.
+- name: apache-airflow / dagster / prefect / sqlmesh
+  reason: Solo PyPI/AUR propuesta; orquestación opcional pesada, no incluida en subperfiles activos.
+- name: ray
+  reason: Solo PyPI/AUR propuesta (0 votos); no incluido en subperfiles activos.
+- name: pyiceberg / deltalake
+  reason: Solo PyPI; formatos de tabla opcionales, pendientes de catálogo central.
+- name: kafka-python / confluent-kafka
+  reason: Solo PyPI/AUR OOD; clientes opcionales en venv aislado.
+- name: ydata-profiling
+  reason: Requiere Python <3.14; incompatible con Arch Python 3.14.10 actual.
+- name: clickhouse / apache-flink / hadoop
+  reason: Solo AUR; no admisibles en perfil activo.
