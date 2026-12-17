@@ -1,0 +1,262 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Contrato shellprocess@zankouria-finalize: se ejecuta en el host live con la
+# raíz de instalación como argumento. Sanea pacman destino, escribe la
+# selección vacía de perfiles (contrato Agente 1 §5), elimina autologin SDDM
+# heredado del live, retira paquetes/archivos live-only, reinicia el keyring a
+# Arch oficial y fija graphical.target. Falla cerrado ante cualquier desvío.
+set -euo pipefail
+
+die() {
+    echo "ERROR[zankouria-finalize]: $*" >&2
+    exit 1
+}
+
+validate_target_root() {
+    local root="${1:-}"
+    [ -n "$root" ] || die "falta la raiz destino"
+    case "$root" in
+        /*) ;;
+        *) die "la raiz destino debe ser absoluta: $root" ;;
+    esac
+    [ "$root" != "/" ] || die "se rechaza finalizar la raiz live /"
+    [ -d "$root" ] && [ ! -L "$root" ] || die "raiz destino inexistente o symlink: $root"
+    local resolved
+    resolved="$(realpath -e -- "$root")" || die "no se pudo resolver la raiz: $root"
+    [ "$resolved" != "/" ] || die "se rechaza finalizar la raiz live /"
+    [ ! -L "$resolved/etc" ] && [ -d "$resolved/etc" ] || die "raiz sin /etc regular: $resolved"
+    [ -f "$resolved/etc/pacman.conf" ] || die "raiz sin /etc/pacman.conf: $resolved"
+    [ -d "$resolved/usr/bin" ] || die "raiz sin /usr/bin: $resolved"
+    echo "$resolved"
+}
+
+verify_pacman_conf() {
+    local conf="$1"
+    local mirror="$2"
+    local status="$3"
+    [ -f "$conf" ] && [ ! -L "$conf" ] || die "pacman.conf ausente o symlink"
+    grep -Eq '^[[:space:]]*\[options\][[:space:]]*$' "$conf" || die "pacman.conf sin [options]"
+    grep -Eq '^[[:space:]]*\[core\][[:space:]]*$' "$conf" || die "pacman.conf sin [core]"
+    grep -Eq '^[[:space:]]*\[extra\][[:space:]]*$' "$conf" || die "pacman.conf sin [extra]"
+    if grep -Eq '^[[:space:]]*\[zankouria\][[:space:]]*$' "$conf"; then
+        die "pacman.conf conserva seccion [zankouria]"
+    fi
+    if grep -Eq 'file:///opt/zankouria' "$conf"; then
+        die "pacman.conf conserva file:///opt/zankouria"
+    fi
+    if grep -Eq '^[[:space:]]*SigLevel[[:space:]]*=.*(TrustAll|Never|\bOptional\b)' "$conf"; then
+        die "pacman.conf debilita SigLevel"
+    fi
+    grep -Eq '^[[:space:]]*SigLevel[[:space:]]*=[[:space:]]*Required DatabaseOptional[[:space:]]*$' "$conf" || \
+        die "pacman.conf sin SigLevel = Required DatabaseOptional"
+    grep -Eq '^[[:space:]]*LocalFileSigLevel[[:space:]]*=[[:space:]]*Required[[:space:]]*$' "$conf" || \
+        die "pacman.conf sin LocalFileSigLevel = Required"
+    grep -Eq '^[[:space:]]*RemoteFileSigLevel[[:space:]]*=[[:space:]]*Required[[:space:]]*$' "$conf" || \
+        die "pacman.conf sin RemoteFileSigLevel = Required"
+    grep -Eq '^[[:space:]]*Include[[:space:]]*=[[:space:]]*/etc/pacman\.d/mirrorlist[[:space:]]*$' "$conf" || \
+        die "pacman.conf sin Include = /etc/pacman.d/mirrorlist"
+    [ -f "$mirror" ] && [ ! -L "$mirror" ] || die "falta /etc/pacman.d/mirrorlist regular"
+    grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https?://[^[:space:]]+' "$mirror" || \
+        die "mirrorlist sin Server https valido"
+    [ -s "$status" ] || die "falta /etc/zankouria/repo-status.txt"
+}
+
+sanitize_pacman() {
+    local root="$1"
+    local helper="/usr/local/bin/zankouria-sanitize-installed-pacman"
+    if [ ! -x "$helper" ] || [ -L "$helper" ]; then
+        helper="$root/usr/local/bin/zankouria-sanitize-installed-pacman"
+    fi
+    [ -x "$helper" ] && [ ! -L "$helper" ] || \
+        die "falta helper /usr/local/bin/zankouria-sanitize-installed-pacman (contrato Agente 5)"
+    "$helper" "$root" || die "zankouria-sanitize-installed-pacman fallo"
+    verify_pacman_conf \
+        "$root/etc/pacman.conf" \
+        "$root/etc/pacman.d/mirrorlist" \
+        "$root/etc/zankouria/repo-status.txt"
+}
+
+strip_autologin_user() {
+    local file="$1"
+    [ -e "$file" ] || [ -L "$file" ] || return 0
+    [ -f "$file" ] && [ ! -L "$file" ] || die "config SDDM no regular o symlink: $file"
+    local tmp="${file}.zankouria.tmp"
+    awk '
+        /^[[:space:]]*\[/ { section=$0 }
+        section ~ /^[[:space:]]*\[Autologin\][[:space:]]*$/ && /^[[:space:]]*User[[:space:]]*=/ { next }
+        { print }
+    ' "$file" > "$tmp"
+    chmod 0644 "$tmp"
+    mv -f "$tmp" "$file"
+}
+
+sanitize_sddm() {
+    local root="$1"
+    local f
+    for f in "$root/etc/sddm.conf" "$root"/etc/sddm.conf.d/*.conf; do
+        if [ -e "$f" ] || [ -L "$f" ]; then
+            strip_autologin_user "$f"
+        fi
+    done
+    for f in \
+        "$root/etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf" \
+        "$root/etc/systemd/system/getty@tty1.service.d/autologin.conf"; do
+        if [ -e "$f" ] || [ -L "$f" ]; then
+            rm -f -- "$f" || die "no se pudo retirar autologin live: $f"
+        fi
+    done
+}
+
+remove_live_only_packages() {
+    local root="$1"
+    local -a packages=(
+        archiso
+        mkinitcpio-archiso
+        mkinitcpio-nfs-utils
+        nbd
+        archinstall
+        zankouria-calamares-config
+        zankouria-calamares
+        calamares
+        syslinux
+        zankouria-keyring
+    )
+    local pkg
+    for pkg in "${packages[@]}"; do
+        if chroot "$root" /usr/bin/pacman -Qq "$pkg" >/dev/null 2>&1; then
+            chroot "$root" /usr/bin/pacman -R --noconfirm "$pkg" >/dev/null || \
+                die "no se pudo retirar paquete live-only del destino: $pkg"
+        fi
+    done
+}
+
+remove_live_files() {
+    local root="$1"
+    local rel path
+    for rel in \
+        usr/local/bin/zankouria-sanitize-installed-pacman \
+        usr/local/bin/zankouria-install-calamares \
+        usr/local/bin/zankouria-archinstall \
+        usr/share/applications/zankouria-install-calamares.desktop \
+        usr/share/applications/zankouria-archinstall.desktop \
+        etc/skel/Desktop/zankouria-install-calamares.desktop \
+        etc/skel/Desktop/zankouria-archinstall.desktop \
+        etc/sudoers.d/10-zankouria-live \
+        etc/systemd/system/zankouria-dev-key.service \
+        etc/systemd/system/multi-user.target.wants/zankouria-dev-key.service \
+        usr/share/zankouria/keys/zankouria-dev.gpg; do
+        path="$root/$rel"
+        if [ -e "$path" ] || [ -L "$path" ]; then
+            rm -f -- "$path" || die "no se pudo retirar archivo live-only: $rel"
+        fi
+    done
+}
+
+cleanup_iso_dirs() {
+    local root="$1"
+    local rel path
+    for rel in opt/zankouria/repo opt/zankouria/buildrepo opt/zankouria/iso-repo; do
+        path="$root/$rel"
+        if [ -L "$path" ]; then
+            rm -f -- "$path" || die "no se pudo retirar symlink live: $rel"
+        elif [ -d "$path" ]; then
+            rm -rf -- "$path" || die "no se pudo retirar directorio live: $rel"
+        elif [ -e "$path" ]; then
+            die "ruta live inesperada en destino: $rel"
+        fi
+    done
+    rmdir "$root/opt/zankouria" 2>/dev/null || true
+}
+
+reset_keyring() {
+    local root="$1"
+    [ ! -L "$root/etc/pacman.d" ] && [ -d "$root/etc/pacman.d" ] || \
+        die "etc/pacman.d ausente o symlink en destino"
+    rm -rf -- "$root/etc/pacman.d/gnupg"
+    chroot "$root" /usr/bin/pacman-key --init >/dev/null || die "pacman-key --init fallo"
+    chroot "$root" /usr/bin/pacman-key --populate archlinux >/dev/null || \
+        die "pacman-key --populate archlinux fallo"
+}
+
+set_default_target() {
+    local root="$1"
+    chroot "$root" /usr/bin/systemctl set-default graphical.target >/dev/null || \
+        die "systemctl set-default graphical.target fallo"
+}
+
+verify_target() {
+    local root="$1"
+    [ -s "$root/etc/fstab" ] || die "destino sin /etc/fstab"
+    [ -s "$root/etc/machine-id" ] || die "destino sin /etc/machine-id"
+    [ -f "$root/etc/zankouria/profile-selection.json" ] || \
+        die "destino sin /etc/zankouria/profile-selection.json (shellprocess@zankouria-profiles no se ejecuto)"
+    [ -s "$root/etc/zankouria/perfiles-pendientes.txt" ] || \
+        die "destino sin /etc/zankouria/perfiles-pendientes.txt"
+    if [ -f "$root/usr/lib/zankouria/hardware/mkinitcpio-check" ] && \
+       [ -x "$root/usr/lib/zankouria/hardware/mkinitcpio-check" ]; then
+        chroot "$root" /usr/lib/zankouria/hardware/mkinitcpio-check >/dev/null || \
+            die "hook microcode ausente en /etc/mkinitcpio.conf (mkinitcpio-check)"
+    else
+        grep -Eq '^HOOKS=\(.*microcode' "$root/etc/mkinitcpio.conf" || \
+            die "hook microcode ausente en /etc/mkinitcpio.conf"
+    fi
+    verify_pacman_conf \
+        "$root/etc/pacman.conf" \
+        "$root/etc/pacman.d/mirrorlist" \
+        "$root/etc/zankouria/repo-status.txt"
+    [ ! -e "$root/usr/bin/calamares" ] || die "binario calamares quedo en el destino"
+    [ ! -e "$root/etc/calamares/settings.conf" ] || die "config Calamares quedo en el destino"
+    [ ! -e "$root/usr/share/zankouria/keys/zankouria-dev.gpg" ] || die "clave dev quedo en el destino"
+
+    local -a required=(
+        zankouria-base
+        zankouria-cli
+        zankouria-profiles
+        zankouria-branding
+        zankouria-wallpapers
+        zankouria-kde-theme
+        networkmanager
+        wpa_supplicant
+        plasma-nm
+        bluez
+        bluez-utils
+        bluedevil
+        sddm
+        sudo
+        linux
+        mkinitcpio
+        linux-firmware
+    )
+    local pkg
+    for pkg in "${required[@]}"; do
+        chroot "$root" /usr/bin/pacman -Qq "$pkg" >/dev/null 2>&1 || \
+            die "falta paquete Base en destino: $pkg"
+    done
+    if ! chroot "$root" /usr/bin/pacman -Qq plasma-desktop >/dev/null 2>&1 && \
+       ! chroot "$root" /usr/bin/pacman -Qq plasma-meta >/dev/null 2>&1; then
+        die "falta KDE Plasma (plasma-desktop o plasma-meta) en destino"
+    fi
+    if chroot "$root" /usr/bin/pacman -Qq intel-ucode >/dev/null 2>&1 && \
+       chroot "$root" /usr/bin/pacman -Qq amd-ucode >/dev/null 2>&1; then
+        die "ambos microcodigos instalados en destino"
+    fi
+}
+
+main() {
+    [ "$#" -eq 1 ] || die "uso: $0 <raiz_destino>"
+    local root
+    root="$(validate_target_root "$1")"
+    sanitize_pacman "$root"
+    sanitize_sddm "$root"
+    remove_live_only_packages "$root"
+    remove_live_files "$root"
+    cleanup_iso_dirs "$root"
+    reset_keyring "$root"
+    set_default_target "$root"
+    verify_target "$root"
+    echo "Destino finalizado: pacman saneado, keyring Arch, seleccion vacia de perfiles y graphical.target."
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi

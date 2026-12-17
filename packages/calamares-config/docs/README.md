@@ -1,0 +1,208 @@
+# zankouria-calamares-config
+
+Configuración propia de Calamares para Zankouria Linux 0.1 (instalador gráfico
+Base). Se instala en `/etc/calamares` y usa módulos oficiales de Calamares
+3.4.x; no modifica archivos ni el paquete upstream `zankouria-calamares`
+(Agente 3) y no duplica el branding de `zankouria-branding` (Agente 2).
+
+## Archivos instalados
+
+| Ruta | Uso |
+|---|---|
+| `/etc/calamares/settings.conf` | Secuencia, branding `zankouria`, confirmación (`prompt-install: true`) |
+| `/etc/calamares/modules/welcome.conf` | Bienvenida, requisitos de disco/RAM/root, sin URLs externas |
+| `/etc/calamares/modules/locale.conf` | Locale y timezone (módulo oficial `locale`); por defecto `Etc/GMT` (UTC sin DST), `en_US.UTF-8` desde el live, editable en UI; GeoIP desactivado |
+| `/etc/calamares/modules/keyboard.conf` | Teclado X11/vconsole; layout inicial `us` heredado del live/`guessLayout`, editable en UI |
+| `/etc/calamares/modules/partition.conf` | Particionado oficial sin preselección destructiva; ESP `/boot` 1 GiB; ext4/btrfs; LUKS/LVM habilitados |
+| `/etc/calamares/modules/mount.conf` | Montajes extra, subvolúmenes btrfs y opciones de montaje |
+| `/etc/calamares/modules/unpackfs.conf` | Copia el `airootfs.sfs` live de Zankouria al destino (excluye repo local live y caché pacman) |
+| `/etc/calamares/modules/machineid.conf` | `/etc/machine-id`, enlace D-Bus y semillas de entropía |
+| `/etc/calamares/modules/fstab.conf` | `/etc/fstab` y `/etc/crypttab` |
+| `/etc/calamares/modules/users.conf` | Usuario con `sudo` (`wheel`), contraseñas propias fuertes, sin autologin; prohíbe `root`, `zankouria` y `live` como usuario nuevo |
+| `/etc/calamares/modules/displaymanager.conf` | SDDM y sesión KDE Plasma (`plasma`) |
+| `/etc/calamares/modules/services-systemd.conf` | Habilita `NetworkManager.service`, `bluetooth.service`, `sddm.service` y `systemd-timesyncd.service` (sin `iwd`) |
+| `/etc/calamares/modules/packages.conf` | Backend `pacman` offline (`update_db: false`, `operations: []`); los paquetes Base vienen del airootfs live |
+| `/etc/calamares/modules/grubcfg.conf` | `/etc/default/grub` para BIOS/GRUB |
+| `/etc/calamares/modules/bootloader.conf` | systemd-boot en UEFI; en BIOS el módulo oficial instala GRUB (`i386-pc`) |
+| `/etc/calamares/modules/initcpiocfg.conf` | Hooks de `/etc/mkinitcpio.conf` (incluye `microcode`) |
+| `/etc/calamares/modules/initcpio.conf` | `mkinitcpio` para el kernel `linux` |
+| `/etc/calamares/modules/removeuser.conf` | Elimina el usuario live `zankouria` del destino |
+| `/etc/calamares/modules/preservefiles.conf` | Guarda solo `/var/log/Calamares.log` en destino (0600) |
+| `/etc/calamares/modules/umount.conf` | Desmontaje de emergencia |
+| `/etc/calamares/modules/finished.conf` | Página final con reinicio manual |
+| `/etc/calamares/modules/shellprocess-microcode.conf` | Instancia `shellprocess@zankouria-microcode` |
+| `/etc/calamares/modules/shellprocess-profiles.conf` | Instancia `shellprocess@zankouria-profiles` |
+| `/etc/calamares/modules/shellprocess-finalize.conf` | Instancia `shellprocess@zankouria-finalize` |
+| `/usr/lib/zankouria/calamares/install-microcode.sh` | Selección de microcódigo por CPU/VM (bare metal: uno solo; VM: ninguno) |
+| `/usr/lib/zankouria/calamares/write-profile-selection.sh` | Escribe `/etc/zankouria/profile-selection.json` vacío (contrato Agente 1 §5) |
+| `/usr/lib/zankouria/calamares/finalize-target.sh` | Saneo de pacman destino, limpieza live-only, keyring Arch y `graphical.target` |
+| `/usr/share/doc/zankouria-calamares-config/` | Esta documentación y `PRUEBAS.md` |
+| `/usr/share/licenses/zankouria-calamares-config/NOTICE` | Licencia y avisos |
+
+No se instalan `branding.desc`, `stylesheet.qss` ni imágenes: los aporta
+`zankouria-branding` en `/usr/share/calamares/branding/zankouria/` y
+`settings.conf` referencia `branding: zankouria`.
+
+## Secuencia y decisiones
+
+- `show`: `welcome`, `locale`, `keyboard`, `partition`, `users`, `summary`.
+- `exec`: `partition`, `mount`, `unpackfs`, `machineid`, `locale`, `keyboard`,
+  `localecfg`, `fstab`, `shellprocess@zankouria-microcode`, `packages`,
+  `shellprocess@zankouria-profiles`, `initcpiocfg`, `initcpio`, `users`,
+  `displaymanager`, `networkcfg`, `hwclock`, `services-systemd`, `grubcfg`,
+  `bootloader`, `preservefiles`, `shellprocess@zankouria-finalize`,
+  `removeuser`, `umount`.
+- `finished` en el `show` final.
+- Calamares 3.4.3 no tiene un módulo `timezone` separado: el módulo oficial
+  `locale` gestiona locale y timezone. Se usa `region: Etc`, `zone: GMT`
+  (UTC sin DST) con `useSystemTimezone: false`; el valor es editable en la UI
+  y el archivo puede adaptarse por entorno. El enum del schema upstream omite
+  `Etc`, pero el código de Calamares 3.4.3 crea y acepta la región `Etc`
+  (`TimeZone.cpp`); no se usa GeoIP ni red.
+- Idioma inicial `en_US.UTF-8` y teclado `us` provienen del live (Arch base);
+  `guessLayout: true` y el locale del live permiten el valor inicial; ambos
+  son configurables en la UI antes de instalar.
+- Arch usa `initcpiocfg` + `initcpio` (mkinitcpio), no los módulos Debian
+  `initramfscfg`/`initramfs`.
+- En UEFI se instala systemd-boot (`efiBootLoader: "systemd-boot"`); en BIOS
+  el módulo oficial `bootloader` cae a GRUB (`install_grub` con `i386-pc`),
+  igual que el preset Archinstall 4.5. `grubcfg` prepara `/etc/default/grub`
+  para BIOS/GRUB.
+- Particionado: `initialPartitioningChoice: none`, todos los discos visibles,
+  `allowManualPartitioning: true`, sin auto-borrado; el resumen y
+  `prompt-install: true` muestran disco/layout a destruir y exigen
+  confirmación explícita. `disable-cancel-during-exec: true` evita cancelar a
+  mitad de la escritura.
+- `users.conf` crea un usuario con `sudo` por `wheel`, contraseña y contraseña
+  de root propias (no se reutiliza por defecto), sin autologin y con requisitos
+  fuertes (`libpwquality`, longitud 8–64). `removeuser.conf` borra el usuario
+  live `zankouria`; el nombre está prohibido para el usuario nuevo.
+- `finalize-target.sh` sanea también `[Autologin] User=` en
+  `/etc/sddm.conf*` heredado del live y retira drop-ins live de autologin
+  serial/getty si existieran.
+- `packages.conf` no ejecuta red ni `pacman -Sy`: los paquetes Base/Zankouria
+  se consumen del airootfs live copiado por `unpackfs`. La limpieza de
+  paquetes live-only (`archiso`, `mkinitcpio-archiso`, `mkinitcpio-nfs-utils`,
+  `nbd`, `archinstall`, `calamares`/`zankouria-calamares`,
+  `zankouria-calamares-config`, `syslinux`, `zankouria-keyring`) se hace con
+  `pacman -R` explícito en `finalize-target.sh`; no se usa `-Rs` para no
+  arrastrar dependencias necesarias como `mkinitcpio`.
+- Sin modo desatendido en producción: no se activa `autoProceed` ni
+  `dont-chroot`. Las pruebas se realizan en QEMU con disco desechable
+  (`calamares -d`), nunca en el host; ver `PRUEBAS.md`.
+
+## Contrato de microcódigo (`install-microcode.sh`)
+
+- Se ejecuta en el chroot destino (`shellprocess`, `dontChroot: false`).
+- Consume primero el helper de Agente 6
+  `/usr/lib/zankouria/hardware/ucode-select` (instalado por `zankouria-base`)
+  si existe y devuelve `intel-ucode`, `amd-ucode` o `none`; si no existe,
+  replica su semántica (systemd-detect-virt, flag `hypervisor`, DMI).
+- VM (`systemd-detect-virt`, `hypervisor` en `/proc/cpuinfo` o DMI de
+  hipervisor conocido): elimina `intel-ucode` y `amd-ucode` si existen; el
+  microcódigo lo gestiona el host. Misma semántica que Archinstall 4.5.
+- Bare metal `GenuineIntel`: deja solo `intel-ucode`; `AuthenticAMD`: deja
+  solo `amd-ucode`; vendor desconocido: deja ninguno (`none`), nunca ambos.
+- Si el paquete deseado no está instalado en el airootfs, lo instala solo
+  desde `/opt/zankouria/iso-repo/x86_64/<pkg>-*.pkg.tar.zst` si existe un
+  único archivo regular y su `.sig`; verifica la firma con
+  `pacman-key --verify` antes de `pacman -U`. Si no hay fuente, falla.
+- Al final verifica que no estén ambos paquetes.
+
+## Contrato de selección pendiente (`write-profile-selection.sh`)
+
+`shellprocess@zankouria-profiles` se ejecuta en el host live con `${ROOT}`
+como argumento (`dontChroot: true`). Valida que la raíz es absoluta, no es `/`,
+no es symlink y tiene `/etc`; escribe de forma atómica:
+
+- `/etc/zankouria/profile-selection.json` (root:root 0644): contrato Agente 1
+  §5 con `schema_version: "1.0"`,
+  `kind: "zankouria.profile-selection"`, `status: "empty"`,
+  `source: "calamares"`, `created_at` UTC, `profiles: []`,
+  `options.include_optional: false`, `notes` informativo.
+- `/etc/zankouria/perfiles-pendientes.txt` como aviso legado.
+
+No toca `/var/lib/zankouria/profiles/` (registro de estado real) ni resuelve
+perfiles (sin duplicar el resolver de Agente 8).
+
+## Contrato de finalización (`finalize-target.sh`)
+
+Se ejecuta en el host live con la raíz destino como argumento; rechaza `/`,
+rutas relativas, symlinks y raíces sin `/etc/pacman.conf` o `/usr/bin`.
+
+1. Invoca `/usr/local/bin/zankouria-sanitize-installed-pacman "$ROOT"`
+   (contrato Agente 5) y verifica `pacman.conf`: sin `[zankouria]`, sin
+   `file:///opt/zankouria`, sin `TrustAll`/`Never`/`SigLevel` `Optional`
+   standalone, con `SigLevel = Required DatabaseOptional`,
+   `LocalFileSigLevel = Required`, `RemoteFileSigLevel = Required`,
+   `[options]`, `[core]`, `[extra]`, `Include = /etc/pacman.d/mirrorlist`;
+   mirrorlist con `Server = https?://`; `/etc/zankouria/repo-status.txt` no
+   vacío.
+2. Sanea autologin SDDM heredado del live y retira drop-ins serial/getty.
+3. Retira paquetes live-only con `pacman -R --noconfirm`, archivos/launchers
+   live-only, `/etc/sudoers.d/10-zankouria-live`, unidad/symlink de
+   `zankouria-dev-key.service`, copia del helper y clave dev si existieran;
+   limpia `/opt/zankouria/{repo,buildrepo,iso-repo}` en destino si son
+   directorios reales.
+4. Reinicia el keyring destino a Arch oficial: borra `/etc/pacman.d/gnupg` y
+   ejecuta `pacman-key --init && pacman-key --populate archlinux` en chroot
+   (sin red; requiere `archlinux-keyring`), eliminando claves dev.
+5. Ejecuta `systemctl set-default graphical.target`.
+6. Verifica `/etc/zankouria/profile-selection.json` y el aviso legado
+   escritos por `shellprocess@zankouria-profiles`, `/etc/mkinitcpio.conf` con
+   hook `microcode` (helper `/usr/lib/zankouria/hardware/mkinitcpio-check` de
+   Agente 6 o grep), paquetes Base y Zankouria en destino, ausencia de
+   Calamares y de clave dev, y que no estén ambos microcódigos.
+
+## Dependencias y contrato con otros agentes
+
+- `zankouria-calamares` (Agente 3, `provides=('calamares')`): binario
+  `/usr/bin/calamares` y módulos oficiales; este paquete no toca sus archivos.
+- `zankouria-branding` (Agente 2): componente
+  `/usr/share/calamares/branding/zankouria/` con `branding.desc`, `qss` e
+  imágenes; sin duplicar artwork. **Hallazgo de validación 3.4.3:** el
+  `branding.desc` inicial de Agente 2 no incluía la clave obligatoria
+  `slideshow`; Calamares 3.4.3 aborta con `key not found: slideshow`. Debe
+  corregirse en `zankouria-branding` (Agente 2) añadiendo `slideshow` (lista
+  de imágenes o QML existente) antes de la integración QEMU.
+- ISO live (Agente 5): debe incluir instalados en el airootfs los paquetes
+  Base/KDE/SDDM/red/Bluetooth/hardware/Zankouria (`zankouria-profiles` y
+  demás), `intel-ucode` y `amd-ucode`, el helper
+  `/usr/local/bin/zankouria-sanitize-installed-pacman`, mirrorlist con
+  `Server = https://...` y `zankouria-calamares-config`; no debe copiar
+  `iso/calamares` legado. El paquete upstream real es `zankouria-calamares`
+  (`provides=('calamares')`); `packages.x86_64` debe resolverlo
+  explícitamente o por provide.
+- Agente 6: nombres de paquetes hardware/firmware/servicios; el script de
+  microcódigo replica la semántica de Archinstall 4.5 (Agente 9 §5) y se
+  reconcilia con su handoff.
+- Agente 9: mismo saneo de pacman destino y mismo JSON de selección vacía
+  (`source: "calamares"`).
+- Agente 10: sin autologin root serial, sin claves dev ni sudoers NOPASSWD que
+  se copien al destino; usuario live `zankouria` (usado por `removeuser`).
+- Agente 11: pruebas QEMU desechables BIOS/UEFI; log
+  `/var/log/Calamares.log` en destino.
+
+## Limitaciones
+
+- No se ha ejecutado una instalación real ni QEMU desde este agente; la
+  validación local es estática (YAML, claves, `bash -n`, tests unitarios de
+  scripts y empaquetado). La instalación real corresponde a Agente 11.
+- El paquete upstream `zankouria-calamares` de Agente 3 no estaba publicado
+  al escribir esta configuración; la validación con `calamares --version` /
+  `calamares -d` y el ajuste final de `depends`/módulos disponibles quedan
+  sujetos a su entrega.
+- `zankouria-keyring` (dev) no debe estar en la ISO live; si por error
+  existiera, el destino lo retira y reinicia el keyring, pero la ISO debe
+  corregirse en origen. La clave pública dev que la ISO live copia en
+  `/usr/share/zankouria/keys/zankouria-dev.gpg` se retira del destino y el
+  keyring destino se regenera solo con Arch oficial.
+- El `branding.desc` de Agente 2 debe declarar `slideshow`; sin ese cambio
+  Calamares 3.4.3 no arranca (validado con el binario 3.4.3 de Agente 3 en
+  contenedor con `slideshow: []` temporal; ver informe/evidencia).
+- No hay repositorio Zankouria de producción (ZK-030/ZK-031): el destino
+  queda con repos oficiales Arch y sin `[zankouria]`; los paquetes Zankouria
+  instalados son los del live. No se inventan URLs ni claves.
+- El mirrorlist destino se hereda del live y se valida; debe contener al menos
+  un `Server = https://...` oficial. Si el live no lo aporta, la instalación
+  falla cerrado.
