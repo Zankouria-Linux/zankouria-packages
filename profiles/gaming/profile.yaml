@@ -1,0 +1,300 @@
+schema_version: '1.0'
+id: gaming
+name: Gaming modular
+description: Perfil opcional de juegos en x86_64 con herramientas FOSS base, Steam propietario opt-in,
+  capas de compatibilidad Wine/VKD3D y grupos GPU FOSS por vendor; no instala launchers, drivers ni paquetes
+  de 32 bits automaticamente.
+kind: gaming
+default_enabled: false
+depends_on:
+- base
+conflicts_with: []
+packages:
+- name: vulkan-icd-loader
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies: []
+  hardware_conditions:
+  - Ninguna adicional; sin driver Vulkan no hay render Vulkan
+  justification: Cargador ICD Vulkan 64 bits base para juegos, overlays y herramientas.
+- name: vulkan-tools
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - vulkan-icd-loader
+  hardware_conditions: []
+  justification: Diagnostico (vulkaninfo, vkcube) para comprobar driver/ICD antes de jugar.
+- name: mangohud
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - vulkan-icd-loader
+  hardware_conditions:
+  - GPU con Vulkan; estadisticas NVIDIA XNVCtrl requieren optdep libxnvctrl
+  justification: Overlay FOSS de FPS, temperaturas y carga; no instala drivers.
+- name: gamemode
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - dbus
+  - polkit
+  hardware_conditions: []
+  justification: Optimizaciones temporales a peticion del juego via daemon D-Bus; sin configuracion automatica.
+- name: steam
+  source: multilib
+  license_class: Proprietary
+  role: optional
+  dependencies:
+  - steam-devices
+  - vulkan-driver
+  - lib32-vulkan-driver
+  - vulkan-icd-loader
+  - lib32-vulkan-icd-loader
+  hardware_conditions:
+  - x86_64; requiere [multilib] y proveedores vulkan-driver + lib32-vulkan-driver; GPU Vulkan para Proton
+  justification: Cliente oficial de Valve, propietario y sujeto a Steam Subscriber Agreement; no incluye
+    juegos.
+- name: gamescope
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - vulkan-icd-loader
+  - wayland
+  - xorg-server-xwayland
+  hardware_conditions:
+  - GPU con Vulkan; sesion Wayland/Xwayland; NVIDIA propietario no validado aqui
+  justification: Compositor de sesion FOSS para juegos; no necesario en escritorio normal.
+- name: goverlay
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - mangohud
+  - qt6pas
+  - sdl2-compat
+  - wget
+  hardware_conditions:
+  - GPU Vulkan/OpenGL para vista previa; GUI Qt6
+  justification: GUI FOSS para configurar MangoHud/vkBasalt; pesa ~40 MB instalados por Qt6.
+- name: lutris
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - python
+  - gtk3
+  - mesa-utils
+  - xdg-desktop-portal-impl
+  hardware_conditions:
+  - GPU/driver segun juego; runners Wine/Proton externos
+  justification: Lanzador FOSS de juegos; no trae juegos, runners ni servicios de terceros.
+- name: lib32-mangohud
+  source: multilib
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - lib32-vulkan-icd-loader
+  - lib32-libx11
+  - lib32-wayland
+  hardware_conditions:
+  - Requiere [multilib]; juegos de 32 bits con Vulkan
+  justification: Overlay MangoHud para juegos de 32 bits; opt-in explicito de multilib.
+- name: lib32-gamemode
+  source: multilib
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - lib32-dbus
+  - lib32-systemd
+  hardware_conditions:
+  - Requiere [multilib]; juegos de 32 bits
+  justification: GameMode para juegos de 32 bits; opt-in explicito de multilib.
+- name: lib32-vulkan-icd-loader
+  source: multilib
+  license_class: FOSS
+  role: optional
+  dependencies: []
+  hardware_conditions:
+  - Requiere [multilib]; juegos/aplicaciones 32 bits
+  justification: Cargador ICD Vulkan 32 bits; lo necesitan Steam/Wine/UMU de 32 bits.
+- name: wine
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - ntsync-autoload
+  hardware_conditions:
+  - x86_64; requisitos graficos segun aplicacion Windows
+  justification: Capa de compatibilidad Windows FOSS (LGPL); no incluye juegos ni runtime de Microsoft.
+- name: wine-staging
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - ntsync-autoload
+  hardware_conditions:
+  - Igual que wine; provides/conflicts wine
+  justification: Variante Staging de Wine; alternativa a wine, no instalar ambas a la vez.
+- name: winetricks
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - wine
+  hardware_conditions:
+  - Requiere Wine; descarga redistribuibles de terceros en ejecucion
+  justification: Script FOSS para instalar librerias runtime en prefijos; no redistribuye binarios de
+    terceros.
+- name: wine-mono
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - wine
+  hardware_conditions:
+  - Solo prefijos Wine que requieran .NET
+  justification: Implementacion FOSS de .NET para Wine; dependencia opcional de Wine, no de todo juego.
+- name: wine-gecko
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - wine
+  hardware_conditions:
+  - Solo prefijos Wine que requieran motor Gecko/HTML
+  justification: Componente FOSS Gecko para Wine; dependencia opcional de Wine.
+- name: vkd3d
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - spirv-tools
+  hardware_conditions:
+  - GPU con Vulkan
+  justification: Traduccion Direct3D 12 a Vulkan FOSS para Wine; Proton ya incluye la suya.
+- name: lib32-vkd3d
+  source: multilib
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - lib32-vulkan-icd-loader
+  hardware_conditions:
+  - Requiere [multilib] y GPU Vulkan
+  justification: VKD3D 32 bits para aplicaciones Direct3D 12 de 32 bits.
+- name: mesa
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - libglvnd
+  - wayland
+  - llvm-libs
+  hardware_conditions:
+  - GPU AMD, Intel o Nouveau soportada por Mesa; no cubre NVIDIA propietario
+  justification: Stack OpenGL/VA-API FOSS de Mesa; provee libva-driver/opengl-driver; compartido por varios
+    grupos GPU.
+- name: lib32-mesa
+  source: multilib
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - lib32-libglvnd
+  - lib32-llvm-libs
+  - mesa
+  hardware_conditions:
+  - Requiere [multilib]; GPU Mesa de 32 bits
+  justification: Mesa 32 bits (OpenGL/VA-API) para juegos de 32 bits; compartido por grupos GPU.
+- name: vulkan-radeon
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - vulkan-icd-loader
+  hardware_conditions:
+  - GPU AMD soportada por RADV/Mesa; provee vulkan-driver
+  justification: Driver Vulkan RADV FOSS para AMD; no instalar con otros proveedores de Vulkan salvo hibridos.
+- name: lib32-vulkan-radeon
+  source: multilib
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - lib32-vulkan-icd-loader
+  - vulkan-radeon
+  hardware_conditions:
+  - Requiere [multilib]; GPU AMD 32 bits
+  justification: RADV 32 bits para juegos AMD de 32 bits.
+- name: vulkan-intel
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - vulkan-icd-loader
+  hardware_conditions:
+  - GPU Intel soportada por ANV/Mesa; provee vulkan-driver
+  justification: Driver Vulkan ANV FOSS para Intel.
+- name: lib32-vulkan-intel
+  source: multilib
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - lib32-vulkan-icd-loader
+  - vulkan-intel
+  hardware_conditions:
+  - Requiere [multilib]; GPU Intel 32 bits
+  justification: ANV 32 bits para juegos Intel de 32 bits.
+- name: vulkan-nouveau
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - vulkan-icd-loader
+  hardware_conditions:
+  - GPU NVIDIA con Nouveau/NVK; FOSS; rendimiento inferior al propietario
+  justification: Driver Vulkan FOSS Nouveau; provee vulkan-driver; alternativa FOSS sin usuarios propietarios.
+hardware_requirements:
+  architectures:
+  - x86_64
+  min_ram_gb: 4
+  min_disk_gb: 10
+  requires_gpu: true
+  gpu_vendors:
+  - amd
+  - intel
+  - nvidia
+  notes:
+  - GPU con soporte Vulkan para Steam/Proton, DXVK/VKD3D, gamescope y overlays; el perfil no instala drivers
+    por deteccion.
+  - Multilib solo si el usuario habilita [multilib] explicitamente; Steam y los paquetes lib32-* lo requieren.
+  - 'NVIDIA: paquetes nvidia*/lib32-nvidia* fuera de este perfil (reservados a add-ons gpu-compute); nvidia-open
+    requiere Turing o posterior y consentimiento explicito por los usuarios propietarios.'
+  - Minimos sin contar juegos, prefijos Wine/Proton ni drivers NVIDIA; no probado en GPU fisica ni con
+    juegos reales.
+  - Arquitectura x86_64; no se declara soporte ARM/Steam Deck.
+warnings:
+- 'Perfil opcional no incluido por defecto (default_enabled: false); ningun launcher, driver GPU, paquete
+  de 32 bits ni paquete AUR se instala automaticamente.'
+- 'Steam es software propietario (LicenseRef-steam-subscriber-agreement): requiere consentimiento explicito,
+  aceptar el Steam Subscriber Agreement y no es redistribuible; no incluye juegos ni contenido de terceros.'
+- 'Los paquetes source: multilib requieren que el usuario habilite explicitamente [multilib] en /etc/pacman.conf;
+  el perfil no modifica silenciosamente pacman.conf ni activa multilib por su cuenta.'
+- 'GPU: los paquetes de drivers son optional y no se instalan por deteccion; los paquetes nvidia*/lib32-nvidia*
+  estan reservados a add-ons gpu-compute y si se usan requieren explicacion y consentimiento por sus licencias
+  propietarias.'
+- Las propuestas AUR revisadas (Heroic, GE-Proton, ProtonUp-Qt, DXVK, vkBasalt, herramientas de mandos)
+  no estan admitidas en el perfil activo y no se instalan automaticamente.
+- No se incluyen juegos comerciales, ROMs, shaders ni contenido de terceros; no hay pruebas en hardware/GPU
+  reales ni garantia de compatibilidad con juegos o anti-cheat.
+documentation:
+- profiles/gaming/README.md
+- profiles/gaming/CATALOG.md
+- profiles/gaming/SUBPROFILES.md
+- profiles/gaming/COMPATIBILITY.md
+- profiles/gaming/LICENSES.md
+- profiles/gaming/EXECUTION.md
+- profiles/gaming/MULTILIB.md
+- profiles/gaming/GPU.md
