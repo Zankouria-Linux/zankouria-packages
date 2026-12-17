@@ -23,7 +23,7 @@ optdepends=()
 backup=()
 source=("zankouria-calamares-config-$pkgver.tar.gz" 'NOTICE')
 sha256sums=(
-    'e0e763b7afb9ab0246d4277e03b0fc0710036d5dc639cec25ce69bff8f6f107c'
+    '2a939c26c4383dae4314201241dfd9d06a7d6e9cb627897aa6ed7791b3714552'
     'e3bb2f3be91c08a26798e33d5ea75be7d5234f5cde8fe674cb75df19a6740d01'
 )
 

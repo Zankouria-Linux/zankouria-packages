@@ -183,6 +183,17 @@ rutas relativas, symlinks y raíces sin `/etc/pacman.conf` o `/usr/bin`.
 - Agente 11: pruebas QEMU desechables BIOS/UEFI; log
   `/var/log/Calamares.log` en destino.
 
+## Empaquetado reproducible
+
+`update-tarball.sh` genera el tarball con Python stdlib: construye un `.tar`
+GNU con entradas ordenadas, directorios `0755`, archivos `0644`/`0755`,
+`uid=gid=0`, `uname=gname` vacíos y `mtime=1767225600`, y lo envuelve en un
+gzip con cabecera `mtime=0`, sin nombre y bloques stored (sin depender de
+`tar`, `gzip`, `zlib`, `umask` ni locale del entorno). El test regenera el
+tarball con umasks `022`, `002` y `077` y exige igualdad byte a byte con el
+versionado; tras regenerar hay que actualizar `sha256sums` del PKGBUILD y
+`.SRCINFO` (`makepkg --printsrcinfo > .SRCINFO`).
+
 ## Limitaciones
 
 - No se ha ejecutado una instalación real ni QEMU desde este agente; la

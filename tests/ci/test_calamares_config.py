@@ -123,16 +123,26 @@ class PackagingTest(unittest.TestCase):
             self.assertEqual(sha256(PKG / source), expected)
 
         with tempfile.TemporaryDirectory(prefix="zankouria-calamares-tar-") as tmp:
-            out = Path(tmp) / "regen.tar.gz"
-            proc = subprocess.run(
-                [str(PKG / "update-tarball.sh"), str(out)],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertEqual(out.read_bytes(), (PKG / sources[0]).read_bytes())
-            self.assertIn(sha256(out), proc.stdout)
+            for mask in ("022", "002", "077"):
+                with self.subTest(umask=mask):
+                    out = Path(tmp) / f"regen-{mask}.tar.gz"
+                    proc = subprocess.run(
+                        [
+                            "bash",
+                            "-c",
+                            'umask "$1"; exec "$2" "$3"',
+                            "bash",
+                            mask,
+                            str(PKG / "update-tarball.sh"),
+                            str(out),
+                        ],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    self.assertEqual(out.read_bytes(), (PKG / sources[0]).read_bytes())
+                    self.assertIn(sha256(out), proc.stdout)
 
     def test_tarball_content_matches_sources_and_modes(self):
         expected: dict[str, int] = {}
@@ -145,14 +155,26 @@ class PackagingTest(unittest.TestCase):
         expected["usr/share/doc/zankouria-calamares-config/PRUEBAS.md"] = 0o644
 
         tarball = PKG / "zankouria-calamares-config-0.1.0.tar.gz"
+        raw = tarball.read_bytes()
+        self.assertEqual(raw[:4], b"\x1f\x8b\x08\x00")
+        self.assertEqual(raw[4:8], b"\x00\x00\x00\x00")
         seen: dict[str, int] = {}
         with tarfile.open(tarball, "r:gz") as archive:
-            for member in archive.getmembers():
+            members = archive.getmembers()
+            names = [member.name.rstrip("/") for member in members]
+            self.assertEqual(names, sorted(names))
+            for member in members:
                 self.assertFalse(member.issym() or member.islnk() or member.isdev() or member.isfifo())
+                self.assertEqual(member.mtime, 1767225600)
+                self.assertEqual(member.uid, 0)
+                self.assertEqual(member.gid, 0)
+                self.assertEqual(member.uname, "")
+                self.assertEqual(member.gname, "")
                 name = member.name.rstrip("/")
                 self.assertFalse(name.startswith("/") or ".." in Path(name).parts)
                 self.assertTrue(name.startswith("zankouria-calamares-config-0.1.0"))
                 if member.isdir():
+                    self.assertEqual(member.mode & 0o777, 0o755, name)
                     continue
                 self.assertTrue(member.isfile())
                 rel = name.split("/", 1)[1]
