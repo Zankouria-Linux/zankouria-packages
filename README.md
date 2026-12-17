@@ -116,16 +116,25 @@ producción y fijar su `sha256sums` real.
 ## Perfiles (`zankouria-profiles`)
 
 `zankouria-profiles` empaqueta un snapshot determinista del árbol `profiles/`
-del repositorio en `packages/profiles/zankouria-profiles/zankouria-profiles-0.1.0.tar.gz`
-(`sha256sums` reales) y lo instala en `/usr/share/zankouria/profiles/` junto con
-`NOTICE` en `/usr/share/licenses/zankouria-profiles/`. Declara `depends=('python'
-'python-yaml')` para el validador central y no depende de `zankouria-cli`, Git,
-worktrees, `$startdir` ni red.
+en `packages/profiles/zankouria-profiles/zankouria-profiles-0.1.0.tar.gz`
+(`sha256sums` reales) con `snapshot-manifest.json` (archivos, permisos, hashes,
+tarball y validator final) y lo instala en `/usr/share/zankouria/profiles/`
+junto con `NOTICE` en `/usr/share/licenses/zankouria-profiles/`. Declara
+`depends=('python' 'python-yaml')` para el validador central y no depende de
+`zankouria-cli`, Git, worktrees, `$startdir` ni red.
 
-Ante cualquier cambio en `profiles/`, regenerar el tarball y `.SRCINFO`:
+El validator empaquetado es el final de PR #8
+(`next/profile-resolver-cli-welcome`, commit
+`c88c7f287ebc29a8e4c0781123f75244773f5c1a`); PR #7 debe integrarse con #8 para
+que la CLI y el catálogo instalado compartan exactamente las mismas reglas. El
+test propio falla si el árbol `profiles/` local deriva del snapshot y exige
+igualdad byte a byte cuando `profiles/validate_profiles.py` local ya coincide
+con el empaquetado (post-integración de #8). Ante cambios en `profiles/`,
+regenerar tarball/manifiesto, `sha256sums` y `.SRCINFO`:
 
 ```bash
-packages/profiles/zankouria-profiles/update-snapshot.sh
+packages/profiles/zankouria-profiles/update-snapshot.sh \
+  [--validator /ruta/validate_profiles.py]   # override solo pre-integración #8
 # actualizar sha256sums[0] en packages/profiles/zankouria-profiles/PKGBUILD
 ( cd packages/profiles/zankouria-profiles && makepkg --printsrcinfo > .SRCINFO )
 python3 -m unittest tests/ci/test_zankouria_profiles_package.py -v

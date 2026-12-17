@@ -1,0 +1,244 @@
+{
+  "format": 1,
+  "package": "zankouria-profiles",
+  "pkgver": "0.1.0",
+  "tarball": "zankouria-profiles-0.1.0.tar.gz",
+  "tarball_sha256": "36d6607fa68970cc1e3c0848c33707d34d61042218cc98816de5376868abfa82",
+  "validator": {
+    "path": "validate_profiles.py",
+    "mode": "0755",
+    "sha256": "6090bb56c38ee6947c2733b649552100c6ea78f06af95b762c36338093120ea0"
+  },
+  "files": [
+    {
+      "path": "README.md",
+      "mode": "0644",
+      "sha256": "e4deb90feb9fb7b0bd297a13c661fe135e8478c4e041f6d73e0d380777665808"
+    },
+    {
+      "path": "addons/amd-gpu-compute/profile.yaml",
+      "mode": "0644",
+      "sha256": "3e4533893dd3852decb0554742b0195af02ed0d6244915e9dc7944d33bbde216"
+    },
+    {
+      "path": "addons/intel-gpu-compute/profile.yaml",
+      "mode": "0644",
+      "sha256": "b2847a326b43252ecec1ccfa96a925b8f2b3bcc39f3bfd81b558799350de62a7"
+    },
+    {
+      "path": "addons/nvidia-gpu-compute/profile.yaml",
+      "mode": "0644",
+      "sha256": "6f57ee52df60da56010fd5c956b89a3d129f8df3064f097a17c638d6ae3eaa5d"
+    },
+    {
+      "path": "ai-ml/COMPATIBILITY.md",
+      "mode": "0644",
+      "sha256": "296102bba224d21c6e29d3bbc40600226ee5a47dc83a2df49224000205c6f39c"
+    },
+    {
+      "path": "ai-ml/LICENSES.md",
+      "mode": "0644",
+      "sha256": "99d4827a3fab31637feb3465d46bb2a7dc833f147442a532d6004501212eb315"
+    },
+    {
+      "path": "ai-ml/README.md",
+      "mode": "0644",
+      "sha256": "ef2916550aeeb1ceb0963d3ada8fcb76e9835450075a3c797f9c17463d5dbdb6"
+    },
+    {
+      "path": "ai-ml/profile.yaml",
+      "mode": "0644",
+      "sha256": "a547a9552c797e25749a15efcef5fb6ea8ded822681410eca39460dde944c63b"
+    },
+    {
+      "path": "base/profile.yaml",
+      "mode": "0644",
+      "sha256": "227331098b4da27fb3a8fdf42785b0d88cf805ac2f024c83c408013251c9ff27"
+    },
+    {
+      "path": "catalog/verified-packages.yaml",
+      "mode": "0644",
+      "sha256": "05ee2073ddf7a4f860719631b2a9db9a4ceaadccc46ee73e452c255099e2af51"
+    },
+    {
+      "path": "data-engineering/COMPATIBILITY.md",
+      "mode": "0644",
+      "sha256": "44497f85a9b74518e31895d6dd04a6237f2b52cb703795462c8fe14cde54fd81"
+    },
+    {
+      "path": "data-engineering/LICENSES.md",
+      "mode": "0644",
+      "sha256": "00a6ae082db7812bffe90c0f4c70a77df95c3e451e0b8266486f3a73caa5ee2a"
+    },
+    {
+      "path": "data-engineering/README.md",
+      "mode": "0644",
+      "sha256": "7926ef0334fa88d1c009cdce6e2c5322059fe17b90bb56d8db6bcd818bc808c2"
+    },
+    {
+      "path": "data-engineering/catalog.yaml",
+      "mode": "0644",
+      "sha256": "4e4ba208b597cd21c8a21f543cc126e52ac09e3039fe35b093548f44f09bb5cb"
+    },
+    {
+      "path": "data-engineering/profile.yaml",
+      "mode": "0644",
+      "sha256": "c012b794b32083e4b17b49a3432d97e77ad40ea2cd44c15cd02aac313a5cf2e9"
+    },
+    {
+      "path": "data-engineering/subprofiles.yaml",
+      "mode": "0644",
+      "sha256": "d12b3199d70358f101916f59e67b5b59fc467855b75650dbc3e48bf166838dbb"
+    },
+    {
+      "path": "development/README.md",
+      "mode": "0644",
+      "sha256": "85f49a2e3fc4270ab2318b06d000bc6f8534e551bf9de5e6788aeaa76e48277c"
+    },
+    {
+      "path": "development/profile.yaml",
+      "mode": "0644",
+      "sha256": "bf2f90c928c3ee99a1b2b3f365880e5e62940d9c3de9892e02a98dc693f15b05"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "mode": "0644",
+      "sha256": "dc0fe96bffa75992e2888089918c1b5ea3dcdaa7e35766b39e2664871f3ca0f0"
+    },
+    {
+      "path": "docs/CATALOG.md",
+      "mode": "0644",
+      "sha256": "256fc9a8c5dfdfba793d664d667e315c61f2319dfd6949e60d51c54b6deca443"
+    },
+    {
+      "path": "docs/ROADMAP.md",
+      "mode": "0644",
+      "sha256": "94df835b6f3a6eed200d7627984691a58e75ef6fedb79ca5a09fe6d1c6524bed"
+    },
+    {
+      "path": "gaming/CATALOG.md",
+      "mode": "0644",
+      "sha256": "0f99447ed406638ca24d6ab1d4ee6b5399f47d11c8050e4b4380a2e929f0ece3"
+    },
+    {
+      "path": "gaming/COMPATIBILITY.md",
+      "mode": "0644",
+      "sha256": "fc4b8db3502b2173c7d7434e9897936de4c7654567533c163d1412f0c33cce6d"
+    },
+    {
+      "path": "gaming/EXECUTION.md",
+      "mode": "0644",
+      "sha256": "29e66930f83fc56db6ed551baac2c5df87943a7e7b15e6debde51a3ec2db25c9"
+    },
+    {
+      "path": "gaming/GPU.md",
+      "mode": "0644",
+      "sha256": "949d67976d920656dffac00dfc1c2f2f9ff3caab4589d9733e2e4c40205cb43d"
+    },
+    {
+      "path": "gaming/LICENSES.md",
+      "mode": "0644",
+      "sha256": "a4a5fc08e889ba0bac05621fa2580ba8375d80e05c538fbe12c0c0d6fa7162b1"
+    },
+    {
+      "path": "gaming/MULTILIB.md",
+      "mode": "0644",
+      "sha256": "fcb49ce4829e7b4fac9edded303d9f21a9fdd7a9685f08b412913fec75a1c259"
+    },
+    {
+      "path": "gaming/README.md",
+      "mode": "0644",
+      "sha256": "3baf7f0115818b8cd99e7c454ed31d8aae35233dac0bc929e81d0157bbdca71b"
+    },
+    {
+      "path": "gaming/SUBPROFILES.md",
+      "mode": "0644",
+      "sha256": "ac2b8f38fcfd347ddd59769540163556bf256c75c27f370417c2e8b005f9edc5"
+    },
+    {
+      "path": "gaming/profile.yaml",
+      "mode": "0644",
+      "sha256": "17a7b7e2c51899bd11743d329fabf34ade89dcc6f297d17279f0970527b96ce6"
+    },
+    {
+      "path": "local-llm/catalog.yaml",
+      "mode": "0644",
+      "sha256": "a51ede4d843c49eac7af9fbde8d91ecc2969ca7ed59b2e3bc317eb8d5e1b68c4"
+    },
+    {
+      "path": "local-llm/docs/README.md",
+      "mode": "0644",
+      "sha256": "045c99b2379efadae2d898244b2266aa73d69cce7f4412152f8ca07f1349fd58"
+    },
+    {
+      "path": "local-llm/docs/aur-evaluated.md",
+      "mode": "0644",
+      "sha256": "491b271f3e9b1757a291ad8707e6defe7eafd8111c09d0af7cd2a1dfb26da355"
+    },
+    {
+      "path": "local-llm/docs/compatibility.md",
+      "mode": "0644",
+      "sha256": "1f733c8f04fa85466718f545e2c4b5d270ec450e2224f892709a122cffee776e"
+    },
+    {
+      "path": "local-llm/docs/execution.md",
+      "mode": "0644",
+      "sha256": "043496110dd6439447af4459525f8f4bc3d1428bb93a938e8e189896dcdfdbb7"
+    },
+    {
+      "path": "local-llm/docs/licenses.md",
+      "mode": "0644",
+      "sha256": "6ec64f6b488104b01297763fdfea321fd19705a300365e58827a755ac9a2cc8e"
+    },
+    {
+      "path": "local-llm/docs/models.md",
+      "mode": "0644",
+      "sha256": "31f5124565aa6ff171dd91813341893305e8f2ec47d10d1ed855e15f7f2a0d6a"
+    },
+    {
+      "path": "local-llm/docs/security.md",
+      "mode": "0644",
+      "sha256": "0d30e9bed148b9161ddddc39592f0cc4b7e2a5aceaa241b047d88bdb18765870"
+    },
+    {
+      "path": "local-llm/models/example-metadata.json",
+      "mode": "0644",
+      "sha256": "049d2b7b7e0c4f5b04c415895629a741df0181041cca8c5d28619f35de0c0921"
+    },
+    {
+      "path": "local-llm/models/model-metadata.schema.json",
+      "mode": "0644",
+      "sha256": "0826edb4080d7e1a1d99f2beb516dd89107dd39a5b856357dc2eefd3b9607317"
+    },
+    {
+      "path": "local-llm/profile.yaml",
+      "mode": "0644",
+      "sha256": "111293e159b7701a8702ec9d1278409fa64b8005f3537108f70e074f44994a6e"
+    },
+    {
+      "path": "local-llm/sources.yaml",
+      "mode": "0644",
+      "sha256": "918c1b48e2bf18e14cf71fe862b1cd9b8e64ebdffa64849f7d631a6c76c31787"
+    },
+    {
+      "path": "local-llm/subgroups.yaml",
+      "mode": "0644",
+      "sha256": "3351f7f5feb3a7cd90122afc4d174922bafd54fcd4a6a5cabd1d95d73bef9f6e"
+    },
+    {
+      "path": "schema/catalog.schema.json",
+      "mode": "0644",
+      "sha256": "fe15bd635fa5d4e1dbe626c8e3c2d47788782adad39a5702b8dfba7b9e821642"
+    },
+    {
+      "path": "schema/profile.schema.json",
+      "mode": "0644",
+      "sha256": "8cc593bf7a0b2d5ae920bbe7dc5ecc4785fdca3029a9c64cdb325b1ba26ea4fa"
+    },
+    {
+      "path": "validate_profiles.py",
+      "mode": "0755",
+      "sha256": "6090bb56c38ee6947c2733b649552100c6ea78f06af95b762c36338093120ea0"
+    }
+  ]
+}
