@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""Empaquetado reproducible de zankouria-cli, ayuda/completions y docs."""
+
+import hashlib
+import io
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from profile_support import ROOT  # noqa: E402
+
+from zankourialib import cli  # noqa: E402
+
+PKG = ROOT / "packages" / "tools" / "zankouria-cli"
+TARBALL = PKG / "zankouria-cli-0.1.0.tar.gz"
+PKGBUILD = PKG / "PKGBUILD"
+SRCINFO = PKG / ".SRCINFO"
+EXPECTED_MEMBERS = {
+    "zankouria-cli-0.1.0/zankouria",
+    "zankouria-cli-0.1.0/NOTICE",
+    "zankouria-cli-0.1.0/zankouria-welcome-autostart",
+    "zankouria-cli-0.1.0/autostart/zankouria-welcome.desktop",
+    "zankouria-cli-0.1.0/completions/zankouria.bash",
+    "zankouria-cli-0.1.0/completions/_zankouria",
+    "zankouria-cli-0.1.0/zankourialib/cli.py",
+    "zankouria-cli-0.1.0/zankourialib/profiles.py",
+    "zankourialib-pycache",  # centinela negativo, se elimina abajo
+}
+EXPECTED_MEMBERS.discard("zankourialib-pycache")
+
+
+def build_tarball(out_path: Path) -> None:
+    with tempfile.TemporaryDirectory(prefix="zankouria-tar-test-") as tmp:
+        stage = Path(tmp)
+        dest = stage / "zankouria-cli-0.1.0"
+        dest.mkdir()
+        for name in (
+            "zankouria",
+            "NOTICE",
+            "zankourialib",
+            "completions",
+            "autostart",
+            "zankouria-welcome-autostart",
+        ):
+            src = PKG / name
+            if src.is_dir():
+                shutil.copytree(
+                    src,
+                    dest / name,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+                )
+            else:
+                shutil.copy2(src, dest / name)
+        for path in dest.rglob("*"):
+            if path.is_file():
+                path.chmod(0o644)
+        (dest / "zankouria").chmod(0o755)
+        (dest / "zankouria-welcome-autostart").chmod(0o755)
+        tar_cmd = [
+            "tar",
+            "--sort=name",
+            "--mtime=@1767225600",
+            "--owner=0",
+            "--group=0",
+            "--numeric-owner",
+            "--format=gnu",
+            "-C",
+            str(stage),
+            "-cf",
+            "-",
+            "zankouria-cli-0.1.0",
+        ]
+        tar_proc = subprocess.run(tar_cmd, capture_output=True, check=True)
+        gzip_proc = subprocess.Popen(
+            ["gzip", "-n", "-9"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        stdout, stderr = gzip_proc.communicate(tar_proc.stdout)
+        if gzip_proc.returncode != 0:
+            raise AssertionError(stderr.decode())
+        out_path.write_bytes(stdout)
+
+
+class PackageTest(unittest.TestCase):
+    def test_pkgbuild_deps_sources_and_install_layout(self):
+        text = PKGBUILD.read_text(encoding="utf-8")
+        self.assertIn("pkgname=zankouria-cli", text)
+        self.assertIn("depends=('python' 'python-yaml' 'zankouria-profiles')", text)
+        self.assertIn("source=('zankouria-cli-0.1.0.tar.gz')", text)
+        match = re.search(r"sha256sums=\('([0-9a-f]{64})'\)", text)
+        self.assertIsNotNone(match)
+        actual = hashlib.sha256(TARBALL.read_bytes()).hexdigest()
+        self.assertEqual(match.group(1), actual)
+        for token in (
+            "/usr/bin/zankouria",
+            "/usr/lib/zankouria/zankourialib",
+            "/usr/lib/zankouria/zankouria-welcome-autostart",
+            "/etc/xdg/autostart/zankouria-welcome.desktop",
+            "/usr/share/licenses/zankouria-cli/NOTICE",
+            "/usr/share/bash-completion/completions/zankouria",
+            "/usr/share/zsh/site-functions/_zankouria",
+        ):
+            self.assertIn(token, text)
+        self.assertNotIn("replace_me", text.lower())
+
+    def test_tarball_contents_modes_and_reproducible(self):
+        with tarfile.open(TARBALL, "r:gz") as archive:
+            members = {m.name: m for m in archive.getmembers() if m.isfile()}
+        self.assertTrue(EXPECTED_MEMBERS <= set(members))
+        self.assertEqual(members["zankouria-cli-0.1.0/zankouria"].mode & 0o777, 0o755)
+        self.assertEqual(
+            members["zankouria-cli-0.1.0/zankouria-welcome-autostart"].mode & 0o777, 0o755
+        )
+        self.assertEqual(
+            members["zankouria-cli-0.1.0/autostart/zankouria-welcome.desktop"].mode & 0o777,
+            0o644,
+        )
+        self.assertFalse(
+            any("__pycache__" in name or name.endswith(".pyc") for name in members)
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            rebuilt = Path(tmp) / "rebuilt.tar.gz"
+            build_tarball(rebuilt)
+            self.assertEqual(TARBALL.read_bytes(), rebuilt.read_bytes())
+            self.assertEqual(
+                hashlib.sha256(TARBALL.read_bytes()).hexdigest(),
+                hashlib.sha256(rebuilt.read_bytes()).hexdigest(),
+            )
+
+    def test_srcinfo_matches_makepkg_when_available(self):
+        if shutil.which("makepkg") is None:
+            self.skipTest("makepkg no disponible en este entorno")
+        result = subprocess.run(
+            ["makepkg", "--printsrcinfo"],
+            cwd=str(PKG),
+            capture_output=True,
+            text=True,
+            check=False,
+            env={**os.environ, "LC_ALL": "C"},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, SRCINFO.read_text(encoding="utf-8"))
+        self.assertIn("depends = zankouria-profiles", result.stdout)
+        self.assertIn("depends = python-yaml", result.stdout)
+
+    def test_help_lists_canonical_commands_and_alias(self):
+        out = io.StringIO()
+        try:
+            with redirect_stdout(out):
+                cli.main(["--help"])
+        except SystemExit as exc:
+            self.assertEqual(exc.code, 0)
+        text = out.getvalue()
+        for command in ("welcome", "profile", "doctor", "repo", "gpu", "system", "info"):
+            self.assertIn(command, text)
+        out = io.StringIO()
+        try:
+            with redirect_stdout(out):
+                cli.main(["profile", "--help"])
+        except SystemExit as exc:
+            self.assertEqual(exc.code, 0)
+        profile_help = out.getvalue()
+        for command in ("list", "show", "check", "plan", "install", "installed"):
+            self.assertIn(command, profile_help)
+        self.assertIn("apply", profile_help)
+        self.assertIn("alias temporal", profile_help)
+        self.assertNotIn("_commit", profile_help)
+        # Flags documentados de install.
+        out = io.StringIO()
+        try:
+            with redirect_stdout(out):
+                cli.main(["profile", "install", "--help"])
+        except SystemExit as exc:
+            self.assertEqual(exc.code, 0)
+        for flag in (
+            "--profiles-root",
+            "--profiles-dir",
+            "--state-dir",
+            "--include-optional",
+            "--accept-mixed",
+            "--accept-proprietary",
+        ):
+            self.assertIn(flag, out.getvalue())
+
+    def test_completions_cover_commands_flags_and_bash_syntax(self):
+        bash = (PKG / "completions" / "zankouria.bash").read_text(encoding="utf-8")
+        zsh = (PKG / "completions" / "_zankouria").read_text(encoding="utf-8")
+        for text in (bash, zsh):
+            for token in (
+                "profile", "list", "show", "check", "plan", "install", "installed",
+                "--profiles-root", "--include-optional", "--accept-mixed",
+                "--accept-proprietary",
+            ):
+                self.assertIn(token, text)
+            self.assertNotIn("_commit", text)
+        syntax = subprocess.run(
+            ["bash", "-n", str(PKG / "completions" / "zankouria.bash")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+        if shutil.which("zsh") is not None:
+            syntax = subprocess.run(
+                ["zsh", "-n", str(PKG / "completions" / "_zankouria")],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(syntax.returncode, 0, syntax.stderr)
+
+    def test_readme_notice_document_contract(self):
+        readme = (PKG / "README.md").read_text(encoding="utf-8")
+        for token in (
+            "/usr/share/zankouria/profiles/",
+            "/var/lib/zankouria/profiles/state.json",
+            "/etc/zankouria/profile-selection.json",
+            "installed_size_bytes",
+            "`required` + `recommended`",
+            "`--include-optional PKG`",
+            "`--accept-mixed`",
+            "`--accept-proprietary`",
+            "`profile apply`",
+            "No existe reversión automática",
+            "PacmanTransactionBackend",
+            "pkexec",
+            "OnlyShowIn=KDE;",
+            "welcome-seen",
+            "Include",
+            "SigLevel",
+            "TrustAll",
+            "PACKAGE_QUERY_UNAVAILABLE",
+            "CONFIRMATION_REQUIRED",
+            "TRANSACTION_INTERRUPTED",
+        ):
+            self.assertIn(token, readme)
+        notice = (PKG / "NOTICE").read_text(encoding="utf-8")
+        self.assertIn("zankouria-profiles", notice)
+        self.assertIn("python-yaml", notice)
+        root_readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("zankouria-welcome-autostart", root_readme)
+
+
+if __name__ == "__main__":
+    unittest.main()

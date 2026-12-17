@@ -7,11 +7,11 @@ pkgdesc="Zankouria Linux command line tools (welcome, profile, doctor, system, g
 arch=('any')
 url="https://zankouria.example"
 license=('GPL-3.0-or-later')
-depends=('python' 'python-yaml')
+depends=('python' 'python-yaml' 'zankouria-profiles')
 provides=('zankouria')
 optdepends=('pciutils: detección alternativa de GPU')
 source=('zankouria-cli-0.1.0.tar.gz')
-sha256sums=('ba336f7b28f60f2cc96ec7804129b98f36ee1fbaf7bc30a2c1d0455b3f199c23')
+sha256sums=('9eb8da3f449cbd34dbcd70581987a5996f3746b47e430daab6d1e7ac7d2c2562')
 
 package() {
     local src="$srcdir/zankouria-cli-0.1.0"
@@ -20,6 +20,10 @@ package() {
     for f in "$src/zankourialib"/*.py; do
         install -Dm644 "$f" "$pkgdir/usr/lib/zankouria/zankourialib/$(basename "$f")"
     done
+    install -Dm755 "$src/zankouria-welcome-autostart" \
+        "$pkgdir/usr/lib/zankouria/zankouria-welcome-autostart"
+    install -Dm644 "$src/autostart/zankouria-welcome.desktop" \
+        "$pkgdir/etc/xdg/autostart/zankouria-welcome.desktop"
     install -Dm644 "$src/NOTICE" "$pkgdir/usr/share/licenses/zankouria-cli/NOTICE"
     install -Dm644 "$src/completions/zankouria.bash" \
         "$pkgdir/usr/share/bash-completion/completions/zankouria"

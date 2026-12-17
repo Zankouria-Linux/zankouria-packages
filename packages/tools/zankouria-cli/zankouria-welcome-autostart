@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Welcome de primer inicio: se ejecuta en la sesión gráfica del usuario KDE,
+# nunca como root ni desde SDDM. Ventana cerrable con botón/Escape y marcador
+# de usuario para no reaparecer en cada login. Solo lectura del sistema.
+set -u
+
+if [ "$(id -u)" = "0" ]; then
+    exit 0
+fi
+# Nunca en greeter SDDM ni en la cuenta del greeter.
+if [ "${XDG_SESSION_CLASS:-}" = "greeter" ] || [ "${USER:-}" = "sddm" ] || [ "${HOME:-}" = "/var/lib/sddm" ]; then
+    exit 0
+fi
+
+case="${XDG_CURRENT_DESKTOP:-}"
+if [ -n "$case" ] && [[ "$case" != *KDE* ]] && [[ "$case" != *Plasma* ]]; then
+    exit 0
+fi
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/zankouria"
+sentinel="$state_dir/welcome-seen"
+force="${1:-}"
+if [ "$force" != "--force" ] && [ -e "$sentinel" ]; then
+    exit 0
+fi
+
+tmp="$(mktemp "${TMPDIR:-/tmp}/zankouria-welcome.XXXXXX")" || exit 0
+trap 'rm -f "$tmp"' EXIT
+
+zankouria_bin="$(command -v zankouria 2>/dev/null || true)"
+if [ -n "$zankouria_bin" ]; then
+    "$zankouria_bin" welcome >"$tmp" 2>&1 || true
+else
+    {
+        printf 'Zankouria Linux — Bienvenida\n\n'
+        printf 'No se encontró el comando zankouria; instala/actualiza zankouria-cli.\n'
+        printf 'Documentación: zankouria profile list / zankouria doctor.\n'
+    } >"$tmp"
+fi
+
+if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+    cat "$tmp"
+    exit 0
+fi
+
+shown=0
+if command -v kdialog >/dev/null 2>&1; then
+    kdialog --title "Zankouria Welcome" --textbox "$tmp" 760 560 >/dev/null 2>&1 || true
+    shown=1
+elif command -v zenity >/dev/null 2>&1; then
+    zenity --text-info --title="Zankouria Welcome" --width=760 --height=560 --filename="$tmp" >/dev/null 2>&1 || true
+    shown=1
+elif [ -n "$zankouria_bin" ] && command -v konsole >/dev/null 2>&1; then
+    konsole -e "$zankouria_bin" welcome >/dev/null 2>&1 || true
+    shown=1
+elif command -v notify-send >/dev/null 2>&1; then
+    notify-send "Zankouria Linux" "Bienvenida disponible: ejecuta 'zankouria welcome'." >/dev/null 2>&1 || true
+    shown=1
+fi
+
+if [ "$shown" = "1" ]; then
+    mkdir -p "$state_dir" 2>/dev/null || true
+    printf 'closed_at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$sentinel" 2>/dev/null || true
+fi
+exit 0

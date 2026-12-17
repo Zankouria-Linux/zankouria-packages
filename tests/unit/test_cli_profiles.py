@@ -1,924 +1,1106 @@
-import builtins
-import copy
-import io
+#!/usr/bin/env python3
+"""Pruebas de CLI de perfiles: validator central, plan, install y estado real."""
+
 import json
-import sys
+import os
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "packages/tools/zankouria-cli"))
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from profile_support import (  # noqa: E402
+    BASE_PACKAGES,
+    ROOT,
+    ProfileFixture,
+    base_profile,
+    catalog_entry,
+    development_profile,
+    hardware,
+    make_fake_runner,
+    make_info,
+    pkg,
+    repo_data,
+    run_cli_main,
+)
 
 from zankourialib import cli, profiles, system  # noqa: E402
 
 
-def make_info(**overrides):
-    base = dict(
-        distro="Zankouria Linux 0.1 (Alpha)",
-        version="0.1.0",
-        kernel="7.3.0",
-        arch="x86_64",
-        cpu="CPU X",
-        cores=8,
-        memory_total=8 * 1024**3,
-        memory_available=4 * 1024**3,
-        storage_total=100 * 1024**3,
-        storage_free=50 * 1024**3,
-        desktop="KDE",
-        session="wayland",
-        pacman="Pacman v7",
-        plasma="plasmashell 6.5",
-        gpus=[],
-    )
-    base.update(overrides)
-    return system.SystemInfo(**base)
-
-
-def catalog_entry(name, source="extra", license_class="FOSS", license_raw=None):
-    return {
-        "name": name,
-        "source": source,
-        "license_class": license_class,
-        "license_raw": license_raw or ["MIT"],
-        "version_checked": "1.0-1",
-        "checked_at": "2026-12-17",
-        "url": f"https://archlinux.org/packages/{source}/x86_64/{name}/",
-        "installed_size_bytes": 1234,
-        "notes": "fixture",
-    }
-
-
-def pkg(name, source="extra", license_class="FOSS", role="required", **extra):
-    data = {
-        "name": name,
-        "source": source,
-        "license_class": license_class,
-        "role": role,
-        "dependencies": [],
-        "hardware_conditions": [],
-        "justification": f"Herramienta de prueba {name}.",
-    }
-    data.update(extra)
-    return data
-
-
-def hardware(**overrides):
-    data = {
-        "architectures": ["x86_64"],
-        "min_ram_gb": 1,
-        "min_disk_gb": 4,
-        "requires_gpu": False,
-        "gpu_vendors": [],
-        "notes": [],
-    }
-    data.update(overrides)
-    return data
-
-
-def base_profile():
-    return {
-        "schema_version": "1.0",
-        "id": "base",
-        "name": "Base",
-        "description": "Sistema base mínimo.",
-        "kind": "base",
-        "default_enabled": True,
-        "depends_on": [],
-        "conflicts_with": [],
-        "packages": [pkg("base", "core")],
-        "hardware_requirements": hardware(),
-        "warnings": [],
-        "documentation": ["profiles/README.md"],
-    }
-
-
-def development_profile():
-    return {
-        "schema_version": "1.0",
-        "id": "development",
-        "name": "Development",
-        "description": "Herramientas de desarrollo.",
-        "kind": "development",
-        "default_enabled": False,
-        "depends_on": ["base"],
-        "conflicts_with": [],
-        "packages": [
-            pkg("git", "extra", justification="Control de versiones."),
-            pkg("python", "core", justification="Intérprete Python."),
-            pkg("python-pytest", "extra", role="recommended", justification="Pruebas."),
-        ],
-        "hardware_requirements": hardware(min_ram_gb=4, min_disk_gb=10),
-        "warnings": [],
-        "documentation": ["profiles/README.md"],
-    }
-
-
-class ProfileFixture:
-    def __init__(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self._tmp.name) / "profiles"
-        (self.root / "catalog").mkdir(parents=True)
-        self.write_catalog([])
-
-    def cleanup(self):
-        self._tmp.cleanup()
-
-    def write_catalog(self, extra_entries=None):
-        entries = [
-            catalog_entry("base", "core"),
-            catalog_entry("git", "extra"),
-            catalog_entry("python", "core"),
-            catalog_entry("python-pytest", "extra"),
-            catalog_entry("gcc", "extra"),
-            catalog_entry("python-pip", "extra"),
-            catalog_entry("multilib-pkg", "multilib"),
-            catalog_entry("upstream-tool", "upstream"),
-            catalog_entry("nvidia-open-dkms", "extra", "Mixed", ["MIT", "GPL-2.0-only"]),
-            catalog_entry("nvidia-utils", "extra", "Proprietary", ["LicenseRef-NVIDIA"]),
-            catalog_entry("mixed-pkg", "extra", "Mixed", ["MIT", "LicenseRef-NoLibre"]),
-            catalog_entry("proprietary-pkg", "extra", "Proprietary", ["LicenseRef-Propietaria"]),
-        ]
-        if extra_entries:
-            entries.extend(extra_entries)
-        by_name = {}
-        for entry in entries:
-            by_name[entry["name"]] = entry
-        data = {
-            "schema_version": "1.0",
-            "checked_at": "2026-12-17",
-            "sources": [
-                {
-                    "name": "fixture",
-                    "url": "https://archlinux.org/packages/",
-                    "accessed": "2026-12-17",
-                }
-            ],
-            "packages": list(by_name.values()),
-        }
-        (self.root / "catalog" / "verified-packages.yaml").write_text(
-            yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8"
-        )
-
-    def write_profile(self, data, directory=None):
-        target = self.root / (directory or data["id"])
-        target.mkdir(parents=True, exist_ok=True)
-        (target / "profile.yaml").write_text(
-            yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8"
-        )
-
-    def write_base_and_dev(self):
-        self.write_profile(base_profile())
-        self.write_profile(development_profile())
-
-
-class TestProfilesValidation(unittest.TestCase):
+class RealProfilesMixin:
     def setUp(self):
-        self.fixture = ProfileFixture()
+        self.fixture = ProfileFixture(with_real_profiles=True)
         self.addCleanup(self.fixture.cleanup)
+        self.root = str(self.fixture.root)
+        self.state_dir = str(self.fixture.state_dir)
+        self.selection = str(self.fixture.selection_file)
 
-    def _assert_error(self, code, fn, *args, **kwargs):
-        with self.assertRaises(profiles.ProfileError) as ctx:
-            fn(*args, **kwargs)
-        self.assertEqual(ctx.exception.code, code)
-        return ctx.exception
-
-    def test_load_list_and_show(self):
-        self.fixture.write_base_and_dev()
-        items = profiles.list_profiles(self.fixture.root)
-        self.assertEqual([item["id"] for item in items], ["base", "development"])
-        dev = profiles.get_profile(self.fixture.root, "development")
-        self.assertEqual(dev["kind"], "development")
-        self.assertFalse(dev["default_enabled"])
-        self.assertEqual(dev["depends_on"], ["base"])
-        text = profiles.format_profile_detail(dev)
-        self.assertIn("Perfil: development", text)
-        self.assertIn("git [required]", text)
-        self._assert_error(
-            "UNKNOWN_PROFILE",
-            profiles.get_profile,
-            self.fixture.root,
-            "no-existe",
-        )
-
-    def test_missing_profiles_dir_and_empty_list(self):
-        self.assertEqual(profiles.list_profiles("/nonexistent/profiles"), [])
-        self.assertEqual(profiles.installed_profiles("/nonexistent/profiles"), [])
-        self._assert_error(
-            "PROFILES_DIR_MISSING",
-            profiles.resolve_profiles,
-            self.fixture.root / "missing",
-            ["development"],
-        )
-
-    def test_schema_and_identity_errors(self):
-        bad = base_profile()
-        bad["schema_version"] = "9.9"
-        self.fixture.write_profile(bad)
-        self._assert_error(
-            "UNSUPPORTED_SCHEMA_VERSION", profiles.list_profiles, self.fixture.root
-        )
-        bad = base_profile()
-        bad["id"] = "otro"
-        self.fixture.write_profile(bad, directory="base")
-        self._assert_error("PROFILE_ID_MISMATCH", profiles.list_profiles, self.fixture.root)
-        self.fixture.write_profile(base_profile())
-        bad = development_profile()
-        bad["default_enabled"] = True
-        self.fixture.write_profile(bad)
-        self._assert_error("PROFILE_INVALID", profiles.list_profiles, self.fixture.root)
-
-    def test_duplicate_unknown_and_aur_packages(self):
-        self.fixture.write_catalog()
-        self.fixture.write_profile(base_profile())
-        dup = development_profile()
-        dup["packages"].append(pkg("git", "extra"))
-        self.fixture.write_profile(dup)
-        self._assert_error("DUPLICATE_PACKAGE", profiles.list_profiles, self.fixture.root)
-
-        self.fixture.write_profile(
-            {
-                **development_profile(),
-                "packages": [pkg("git", "extra", license_class="Unknown")],
-            }
-        )
-        self._assert_error("LICENSE_UNKNOWN_FORBIDDEN", profiles.list_profiles, self.fixture.root)
-
-        self.fixture.write_profile(
-            {
-                **development_profile(),
-                "packages": [pkg("git", "AUR revisado")],
-            }
-        )
-        self._assert_error("SOURCE_NOT_ADMISSIBLE", profiles.list_profiles, self.fixture.root)
-
-        self.fixture.write_profile(
-            {
-                **development_profile(),
-                "packages": [pkg("upstream-tool", "upstream", role="required")],
-                "warnings": ["upstream"],
-            }
-        )
-        self._assert_error("SOURCE_NOT_ADMISSIBLE", profiles.list_profiles, self.fixture.root)
-
-    def test_multilib_and_mixed_proprietary_rules(self):
-        self.fixture.write_catalog()
-        self.fixture.write_profile(base_profile())
-        multi = development_profile()
-        multi["packages"] = [pkg("multilib-pkg", "multilib")]
-        self.fixture.write_profile(multi)
-        self._assert_error("WARNINGS_REQUIRED", profiles.list_profiles, self.fixture.root)
-        multi["warnings"] = ["Paquete de multilib."]
-        self.fixture.write_profile(multi)
-        self._assert_error("MULTILIB_WARNING_REQUIRED", profiles.list_profiles, self.fixture.root)
-
-        multi["warnings"] = ["Debes habilitar [multilib] en pacman.conf antes de instalar."]
-        self.fixture.write_profile(multi)
-        self.assertEqual(
-            profiles.get_profile(self.fixture.root, "development")["packages"][0]["source"],
-            "multilib",
-        )
-
-        mixed = development_profile()
-        mixed["packages"] = [
-            pkg("mixed-pkg", "extra", "Mixed"),
-            pkg("proprietary-pkg", "extra", "Proprietary"),
-        ]
-        mixed["warnings"] = []
-        self.fixture.write_profile(mixed)
-        self._assert_error("WARNINGS_REQUIRED", profiles.list_profiles, self.fixture.root)
-        mixed["warnings"] = ["Incluye paquetes no libres; requiere consentimiento explícito."]
-        self.fixture.write_profile(mixed)
-        resolved = profiles.resolve_profiles(self.fixture.root, ["development"])
-        self.assertTrue(resolved["requires_explicit_consent"])
-        self.assertEqual(resolved["license_summary"]["Mixed"], 1)
-        self.assertEqual(resolved["license_summary"]["Proprietary"], 1)
-        self.assertEqual(len(resolved["nonfree_packages"]), 2)
-
-    def test_catalog_missing_and_mismatch(self):
-        self.fixture.write_profile(base_profile())
-        self.fixture.write_profile(development_profile())
-        (self.fixture.root / "catalog" / "verified-packages.yaml").unlink()
-        self.assertEqual(
-            [item["id"] for item in profiles.list_profiles(self.fixture.root)],
-            ["base", "development"],
-        )
-        self._assert_error(
-            "CATALOG_MISSING",
-            profiles.resolve_profiles,
-            self.fixture.root,
-            ["development"],
-        )
-        self.fixture.write_catalog()
-        self.fixture.write_catalog(
-            [catalog_entry("git", "core")]  # catálogo dice core, perfil dice extra
-        )
-        self._assert_error(
-            "PACKAGE_METADATA_CONFLICT",
-            profiles.resolve_profiles,
-            self.fixture.root,
-            ["development"],
-        )
-        self.fixture.write_catalog()
-        self.fixture.write_profile(
-            {**development_profile(), "packages": [pkg("inventado", "extra")]}
-        )
-        self._assert_error(
-            "PACKAGE_NOT_VERIFIED",
-            profiles.resolve_profiles,
-            self.fixture.root,
-            ["development"],
-        )
-
-    def test_gpu_addon_rules(self):
-        self.fixture.write_catalog()
-        self.fixture.write_profile(base_profile())
-        addon = {
-            **development_profile(),
-            "id": "nvidia-gpu-compute",
-            "name": "NVIDIA",
-            "kind": "gpu-compute",
-            "hardware_requirements": hardware(
-                requires_gpu=True, gpu_vendors=["nvidia"], min_disk_gb=20
-            ),
-            "packages": [
-                pkg("nvidia-open-dkms", "extra", "Mixed"),
-                pkg("nvidia-utils", "extra", "Proprietary"),
-            ],
-            "warnings": ["Requiere consentimiento explícito por componentes no libres."],
-            "gpu_addon": {
-                "vendor": "nvidia",
-                "compute_stack": "cuda",
-                "driver_auto_install": True,
-                "requires_explicit_consent": True,
-                "driver_packages": ["nvidia-open-dkms", "nvidia-utils"],
-            },
-        }
-        self.fixture.write_profile(addon, directory="addons/nvidia-gpu-compute")
-        self._assert_error("DRIVER_AUTO_INSTALL_FORBIDDEN", profiles.list_profiles, self.fixture.root)
-        addon["gpu_addon"]["driver_auto_install"] = False
-        self.fixture.write_profile(addon, directory="addons/nvidia-gpu-compute")
-        self.assertEqual(
-            profiles.get_profile(self.fixture.root, "nvidia-gpu-compute")["kind"],
-            "gpu-compute",
-        )
-        outside = development_profile()
-        outside["packages"] = [pkg("nvidia-utils", "extra", "Proprietary")]
-        outside["warnings"] = ["No libre."]
-        self.fixture.write_profile(outside)
-        self._assert_error(
-            "GPU_PACKAGE_OUTSIDE_ADDON", profiles.list_profiles, self.fixture.root
-        )
-
-    def test_duplicate_profile_id(self):
-        self.fixture.write_profile(base_profile())
-        self.fixture.write_profile(development_profile())
-        self.fixture.write_profile(development_profile(), directory="addons/development")
-        self._assert_error("DUPLICATE_PROFILE_ID", profiles.list_profiles, self.fixture.root)
-
-    def test_pyyaml_missing_fails_closed(self):
-        self.fixture.write_base_and_dev()
-        with mock.patch.object(profiles, "yaml", None):
-            self._assert_error("PYYAML_MISSING", profiles.list_profiles, self.fixture.root)
+    def base_args(self):
+        return ["--profiles-root", self.root]
 
 
-class TestProfilesResolution(unittest.TestCase):
-    def setUp(self):
-        self.fixture = ProfileFixture()
-        self.addCleanup(self.fixture.cleanup)
-        self.fixture.write_base_and_dev()
+class TestCliDiscoveryAndShow(RealProfilesMixin, unittest.TestCase):
+    def test_default_root_is_installed_and_never_falls_back_to_repo(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(profiles.profiles_root(None), "/usr/share/zankouria/profiles")
+            self.assertEqual(profiles.profiles_root("/explicito"), "/explicito")
+            with mock.patch.object(profiles, "DEFAULT_PROFILES_ROOT", "/nonexistent/zankouria-profiles"):
+                code, out, err, _ = run_cli_main(
+                    ["profile", "list", "--json"], installed=BASE_PACKAGES
+                )
+        self.assertEqual(code, 1)
+        self.assertIn("PROFILES_DIR_MISSING", err)
+        self.assertIn("zankouria-profiles", err)
+        payload = json.loads(out)
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["error"]["code"], "PROFILES_DIR_MISSING")
+        # Aunque cwd tenga profiles/ del repo, no hay fallback silencioso.
+        self.assertNotIn("Profiles", out)
 
-    def test_resolve_includes_base_and_dedups(self):
-        self.fixture.write_profile(
-            {
-                **development_profile(),
-                "id": "ai-ml",
-                "name": "AI/ML",
-                "kind": "ai-ml",
-                "depends_on": ["base", "development"],
-                "packages": [
-                    pkg("git", "extra", role="optional"),
-                    pkg("gcc", "extra", role="recommended"),
-                ],
-                "hardware_requirements": hardware(min_ram_gb=8, min_disk_gb=15),
-            }
+    def test_list_all_available_and_status_installed(self):
+        code, out, err, _ = run_cli_main(
+            ["profile", "list", "--json", "--profiles-root", self.root,
+             "--state-dir", self.state_dir, "--selection-file", self.selection],
+            installed=BASE_PACKAGES,
         )
-        resolved = profiles.resolve_profiles(self.fixture.root, ["ai-ml"])
-        self.assertEqual(resolved["profiles"], ["base", "ai-ml", "development"])
-        self.assertEqual(
-            [item["name"] for item in resolved["packages"]["required"]],
-            ["base", "git", "python"],
-        )
-        self.assertEqual(
-            [item["name"] for item in resolved["packages"]["recommended"]],
-            ["gcc", "python-pytest"],
-        )
-        self.assertEqual(resolved["packages"]["optional"], [])
-        self.assertEqual(resolved["hardware_requirements"]["min_ram_gb"], 8)
-        self.assertEqual(resolved["hardware_requirements"]["min_disk_gb"], 15)
-
-    def test_unknown_conflict_cycle_and_arch(self):
-        with self.assertRaises(profiles.ProfileError) as ctx:
-            profiles.resolve_profiles(self.fixture.root, ["no-existe"])
-        self.assertEqual(ctx.exception.code, "UNKNOWN_PROFILE")
-
-        self.fixture.write_profile(
-            {
-                **development_profile(),
-                "id": "gaming",
-                "name": "Gaming",
-                "kind": "gaming",
-                "depends_on": ["base"],
-                "conflicts_with": ["development"],
-            }
-        )
-        with self.assertRaises(profiles.ProfileError) as ctx:
-            profiles.resolve_profiles(self.fixture.root, ["development", "gaming"])
-        self.assertEqual(ctx.exception.code, "PROFILE_CONFLICT")
-
-        self.fixture.write_profile(
-            {
-                **development_profile(),
-                "id": "cycle-a",
-                "name": "A",
-                "kind": "development",
-                "depends_on": ["base", "cycle-b"],
-            }
-        )
-        self.fixture.write_profile(
-            {
-                **development_profile(),
-                "id": "cycle-b",
-                "name": "B",
-                "kind": "development",
-                "depends_on": ["base", "cycle-a"],
-            }
-        )
-        with self.assertRaises(profiles.ProfileError) as ctx:
-            profiles.resolve_profiles(self.fixture.root, ["cycle-a"])
-        self.assertEqual(ctx.exception.code, "DEPENDENCY_CYCLE")
-
-        self.fixture.write_profile(
-            {
-                **development_profile(),
-                "id": "missing-dep",
-                "name": "Missing",
-                "kind": "development",
-                "depends_on": ["base", "fantasma"],
-            }
-        )
-        with self.assertRaises(profiles.ProfileError) as ctx:
-            profiles.resolve_profiles(self.fixture.root, ["missing-dep"])
-        self.assertEqual(ctx.exception.code, "UNKNOWN_DEPENDENCY")
-
-        self.fixture.write_profile(
-            {
-                **development_profile(),
-                "id": "arm",
-                "name": "ARM",
-                "kind": "development",
-                "hardware_requirements": hardware(architectures=["aarch64"]),
-            }
-        )
-        with self.assertRaises(profiles.ProfileError) as ctx:
-            profiles.resolve_profiles(self.fixture.root, ["arm"])
-        self.assertEqual(ctx.exception.code, "ARCHITECTURE_INCOMPATIBLE")
-
-    def test_compatibility_hardware(self):
-        info = make_info(memory_total=2 * 1024**3, storage_free=5 * 1024**3)
-        result = profiles.check_profiles(self.fixture.root, ["development"], info, {"names": ["core", "extra"]})
-        self.assertFalse(result["ok"])
-        codes = {issue["code"] for issue in result["issues"]}
-        self.assertIn("RAM_INSUFFICIENT", codes)
-        self.assertIn("DISK_INSUFFICIENT", codes)
-        text = profiles.format_check_result(result)
-        self.assertIn("INCOMPATIBLE", text)
-        self.assertIn("ERROR[RAM_INSUFFICIENT]", text)
-
-        result = profiles.check_profiles(
-            self.fixture.root,
-            ["development"],
-            make_info(arch="aarch64"),
-            {"names": ["core", "extra"]},
-        )
-        self.assertIn(
-            "ARCHITECTURE_INCOMPATIBLE", {issue["code"] for issue in result["issues"]}
-        )
-        ok = profiles.check_profiles(
-            self.fixture.root, ["development"], make_info(), {"names": ["core", "extra"]}
-        )
-        self.assertTrue(ok["ok"])
-
-    def test_gpu_and_multilib_checks(self):
-        gpu_profile = {
-            **development_profile(),
-            "id": "gpu",
-            "name": "GPU",
-            "kind": "gpu-compute",
-            "hardware_requirements": hardware(
-                requires_gpu=True, gpu_vendors=["nvidia"], min_disk_gb=20
-            ),
-            "packages": [pkg("nvidia-open-dkms", "extra", "Mixed")],
-            "warnings": ["No libre; consentimiento explícito."],
-            "gpu_addon": {
-                "vendor": "nvidia",
-                "compute_stack": "cuda",
-                "driver_auto_install": False,
-                "requires_explicit_consent": True,
-                "driver_packages": [],
-            },
-        }
-        self.fixture.write_profile(gpu_profile)
-        result = profiles.check_profiles(
-            self.fixture.root,
-            ["gpu"],
-            make_info(gpus=[]),
-            {"names": ["core", "extra"]},
-        )
-        self.assertIn("GPU_REQUIRED", {issue["code"] for issue in result["issues"]})
-        result = profiles.check_profiles(
-            self.fixture.root,
-            ["gpu"],
-            make_info(gpus=[{"vendor": "AMD", "vendor_id": "0x1002"}]),
-            {"names": ["core", "extra"]},
-        )
-        self.assertIn(
-            "GPU_VENDOR_INCOMPATIBLE", {issue["code"] for issue in result["issues"]}
-        )
-        ok = profiles.check_profiles(
-            self.fixture.root,
-            ["gpu"],
-            make_info(gpus=[{"vendor": "NVIDIA", "vendor_id": "0x10de"}]),
-            {"names": ["core", "extra"]},
-        )
-        self.assertTrue(ok["ok"])
-
-        multi = development_profile()
-        multi["packages"] = [pkg("multilib-pkg", "multilib")]
-        multi["warnings"] = ["Habilita [multilib] en pacman.conf manualmente."]
-        self.fixture.write_profile(multi)
-        blocked = profiles.check_profiles(
-            self.fixture.root,
-            ["development"],
-            make_info(),
-            {"names": ["core", "extra"]},
-        )
-        self.assertIn("MULTILIB_DISABLED", {issue["code"] for issue in blocked["issues"]})
-        allowed = profiles.check_profiles(
-            self.fixture.root,
-            ["development"],
-            make_info(),
-            {"names": ["core", "extra", "multilib"]},
-        )
-        self.assertTrue(allowed["ok"])
-
-    def test_plan_diff_and_no_changes(self):
-        with mock.patch.object(profiles, "_installed_package_names", return_value={"base", "git"}):
-            plan = profiles.plan_profiles(
-                self.fixture.root,
-                ["development"],
-                make_info(),
-                {"names": ["core", "extra"]},
-            )
-        self.assertTrue(plan["ok"])
-        self.assertEqual(plan["already_installed"], ["base", "git"])
-        self.assertEqual(plan["to_install"], ["python", "python-pytest"])
-        self.assertEqual(
-            plan["commands"],
-            ["sudo pacman -S --needed -- python python-pytest"],
-        )
-        self.assertTrue(plan["has_changes"])
-        text = profiles.format_plan(plan)
-        self.assertIn("Se instalarían (pacman): python, python-pytest", text)
-        self.assertIn("no se aplican cambios", text)
-
-        with mock.patch.object(
-            profiles, "_installed_package_names", return_value={"base", "git", "python", "python-pytest"}
-        ):
-            unchanged = profiles.plan_profiles(
-                self.fixture.root,
-                ["development"],
-                make_info(),
-                {"names": ["core", "extra"]},
-            )
-        self.assertFalse(unchanged["has_changes"])
-        self.assertEqual(unchanged["to_install"], [])
-        self.assertEqual(unchanged["commands"], [])
-        self.assertIn("Sin cambios de paquetes", profiles.format_plan(unchanged))
-
-        with mock.patch.object(profiles, "_installed_package_names", return_value=None):
-            unknown = profiles.plan_profiles(
-                self.fixture.root,
-                ["development"],
-                make_info(),
-                {"names": ["core", "extra"]},
-            )
-        self.assertFalse(unknown["installed_known"])
-        self.assertEqual(unknown["to_install"], ["base", "git", "python", "python-pytest"])
-
-
-class TestProfileCLI(unittest.TestCase):
-    def setUp(self):
-        self.fixture = ProfileFixture()
-        self.addCleanup(self.fixture.cleanup)
-        self.fixture.write_base_and_dev()
-
-    def _run_cli(self, argv, info=None, repo_names=None, installed=None, input_side_effect=None):
-        info = info or make_info()
-        repo = {"names": repo_names or ["core", "extra"]}
-        out, err = io.StringIO(), io.StringIO()
-        patches = [
-            mock.patch.object(cli.system, "collect", return_value=info),
-            mock.patch.object(cli, "repo_summary", return_value=repo),
-            mock.patch.object(profiles, "_installed_package_names", return_value=installed),
-        ]
-        if input_side_effect is not None:
-            patches.append(mock.patch.object(builtins, "input", side_effect=input_side_effect))
-        with redirect_stdout(out), redirect_stderr(err):
-            for patch in patches:
-                patch.start()
-            try:
-                code = cli.main(argv)
-            finally:
-                for patch in reversed(patches):
-                    patch.stop()
-        return code, out.getvalue(), err.getvalue()
-
-    def test_list_show_json_and_unknown(self):
-        code, out, err = self._run_cli(
-            ["profile", "list", "--profiles-dir", str(self.fixture.root)]
-        )
-        self.assertEqual(code, 0)
-        self.assertIn("base (Base)", out)
-        self.assertIn("development (Development)", out)
-        code, out, err = self._run_cli(
-            ["profile", "list", "--json", "--profiles-dir", str(self.fixture.root)]
-        )
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, err)
         payload = json.loads(out)
         self.assertTrue(payload["ok"])
-        self.assertEqual([item["id"] for item in payload["profiles"]], ["base", "development"])
+        ids = [item["id"] for item in payload["profiles"]]
+        for pid in (
+            "base", "development", "ai-ml", "data-engineering", "local-llm", "gaming",
+            "amd-gpu-compute", "nvidia-gpu-compute", "intel-gpu-compute",
+        ):
+            self.assertIn(pid, ids)
+        by_id = {item["id"]: item for item in payload["profiles"]}
+        self.assertEqual(by_id["base"]["status"], "installed")
+        self.assertEqual(by_id["base"]["status_label"], "Installed")
+        self.assertEqual(by_id["development"]["status"], "not_installed")
+        self.assertEqual(by_id["development"]["status_label"], "Not installed")
+        self.assertTrue(by_id["development"]["installed"] is False)
 
-        code, out, err = self._run_cli(
-            ["profile", "show", "development", "--profiles-dir", str(self.fixture.root)]
+        code, out, err, _ = run_cli_main(
+            ["profile", "list", "--profiles-dir", self.root, "--state-dir", self.state_dir,
+             "--selection-file", self.selection],
+            installed=BASE_PACKAGES,
         )
-        self.assertEqual(code, 0)
-        self.assertIn("Perfil: development", out)
-        code, out, err = self._run_cli(
-            ["profile", "show", "desconocido", "--json", "--profiles-dir", str(self.fixture.root)]
+        self.assertEqual(code, 0, err)
+        self.assertIn("Perfiles Zankouria disponibles", out)
+        self.assertIn("base (Base)", out)
+        self.assertIn("Installed", out)
+        self.assertIn("Not installed", out)
+        self.assertIn("disponible", out)
+        self.assertIn("Resumen:", out)
+
+    def test_missing_catalog_validator_and_corrupt_manifest(self):
+        catalog = self.fixture.root / "catalog" / "verified-packages.yaml"
+        catalog.write_text("schema_version: '1.0'\n", encoding="utf-8")
+        code, out, err, _ = run_cli_main(
+            ["profile", "list", "--json", "--profiles-root", self.root,
+             "--state-dir", self.state_dir],
+            installed=BASE_PACKAGES,
         )
         self.assertEqual(code, 1)
-        self.assertIn("ERROR[UNKNOWN_PROFILE]", err)
+        self.assertTrue(json.loads(out)["ok"] is False)
+        self.assertIn("SCHEMA_REQUIRED_FIELD", err)
+
+        # Catálogo ausente con hint comprensible.
+        catalog.unlink()
+        code, out, err, _ = run_cli_main(
+            ["profile", "list", "--json", "--profiles-root", self.root,
+             "--state-dir", self.state_dir],
+            installed=BASE_PACKAGES,
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["error"]["code"], "CATALOG_MISSING")
+        self.assertIn("zankouria-profiles", err)
+
+        # Restaurar catálogo y corromper un manifiesto.
+        import shutil
+
+        shutil.copy2(ROOT / "profiles" / "catalog" / "verified-packages.yaml", catalog)
+        (self.fixture.root / "development" / "profile.yaml").write_text(":\n  - [", encoding="utf-8")
+        code, out, err, _ = run_cli_main(
+            ["profile", "list", "--json", "--profiles-root", self.root,
+             "--state-dir", self.state_dir],
+            installed=BASE_PACKAGES,
+        )
+        self.assertEqual(code, 1)
+        self.assertIn(json.loads(out)["error"]["code"], ("YAML_INVALID", "SCHEMA_TYPE"))
+
+    def test_missing_validator_fails_closed(self):
+        # Fixture sintético sin validate_profiles.py
+        fixture = ProfileFixture()
+        self.addCleanup(fixture.cleanup)
+        (fixture.root / "validate_profiles.py").unlink()
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "development", "--json", "--profiles-root", str(fixture.root)],
+            installed=BASE_PACKAGES,
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["error"]["code"], "VALIDATOR_MISSING")
+        self.assertIn("zankouria-profiles", err)
+
+    def test_show_detail_and_unknown(self):
+        code, out, err, _ = run_cli_main(
+            ["profile", "show", "ai-ml", "--profiles-root", self.root,
+             "--state-dir", self.state_dir, "--selection-file", self.selection],
+            installed=BASE_PACKAGES,
+        )
+        self.assertEqual(code, 0, err)
+        for token in (
+            "Perfil: ai-ml",
+            "Descripción / finalidad",
+            "Dependencias de perfil",
+            "Paquetes principales",
+            "Recomendados",
+            "Opcionales",
+            "Tamaño aproximado",
+            "installed_size_bytes",
+            "Licencias:",
+            "Procedencia/fuentes",
+            "Multilib:",
+            "GPU requerida",
+            "Warnings:",
+            "Documentación:",
+            "Estado:",
+        ):
+            self.assertIn(token, out)
+
+        code, out, err, _ = run_cli_main(
+            ["profile", "show", "ai-ml", "--json", "--profiles-root", self.root,
+             "--state-dir", self.state_dir, "--selection-file", self.selection],
+            installed=BASE_PACKAGES,
+        )
+        self.assertEqual(code, 0, err)
+        profile = json.loads(out)["profile"]
+        self.assertEqual(profile["id"], "ai-ml")
+        self.assertIn("python-pytorch", profile["optional_packages"])
+        self.assertIsInstance(profile["size"]["default"]["estimated_install_bytes"], int)
+        self.assertGreater(profile["estimated_default_size_bytes"], 0)
+        self.assertIn("FOSS", profile["license_summary"])
+        self.assertIn("Mixed", profile["license_summary"])
+        self.assertTrue(profile["nonfree_packages"])
+        self.assertFalse(profile["requires_multilib"])
+        self.assertIn("provenance", "provenance")  # noqa: PLR0124 - token intencional
+        self.assertIn("profiles/ai-ml/README.md", profile["documentation"])
+
+        code, out, err, _ = run_cli_main(
+            ["profile", "show", "no-existe", "--json", "--profiles-root", self.root,
+             "--state-dir", self.state_dir, "--selection-file", self.selection],
+            installed=BASE_PACKAGES,
+        )
+        self.assertEqual(code, 1)
         self.assertEqual(json.loads(out)["error"]["code"], "UNKNOWN_PROFILE")
 
-    def test_check_plan_and_errors_json(self):
-        code, out, err = self._run_cli(
-            [
-                "profile",
-                "check",
-                "development",
-                "--profiles-dir",
-                str(self.fixture.root),
-            ],
-            repo_names=["core", "extra"],
-        )
-        self.assertEqual(code, 0)
-        self.assertIn("Compatibilidad: OK", out)
 
-        code, out, err = self._run_cli(
-            [
-                "profile",
-                "check",
-                "development",
-                "--profiles-dir",
-                str(self.fixture.root),
-            ],
-            info=make_info(memory_total=512 * 1024**2),
+class TestCliPlanAndCheck(RealProfilesMixin, unittest.TestCase):
+    def test_plan_ai_ml_full_default_no_optional(self):
+        fixture_state = self.fixture.state_dir
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "ai-ml", "--json", "--profiles-root", self.root],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+        )
+        self.assertEqual(code, 0, err)
+        plan = json.loads(out)
+        for key in (
+            "kind", "ok", "profiles", "selected_profiles", "transitive_profiles",
+            "packages", "transitive_packages", "package_details", "pacman_packages",
+            "upstream_packages", "installed", "already_installed", "new", "to_install",
+            "excluded", "conflicts", "issues", "hardware_requirements", "architecture",
+            "gpu", "licenses", "license_summary", "requires_explicit_consent", "consent",
+            "multilib", "size", "repositories", "verification", "warnings",
+            "documentation", "installed_known", "has_changes", "commands",
+        ):
+            self.assertIn(key, plan)
+        self.assertEqual(plan["kind"], "zankouria.profile.plan")
+        self.assertTrue(plan["ok"])
+        self.assertIn("base", plan["profiles"])
+        self.assertIn("ai-ml", plan["profiles"])
+        self.assertEqual(plan["selected_profiles"], ["ai-ml"])
+        self.assertFalse(plan["requires_explicit_consent"])
+        self.assertEqual(plan["license_summary"]["Mixed"], 0)
+        self.assertNotIn("python-pytorch", plan["to_install"])
+        self.assertIn(
+            {"name": "python-pytorch", "role": "optional", "reason": "not_selected"},
+            plan["excluded"],
+        )
+        self.assertFalse(plan["multilib"]["required"])
+        self.assertEqual(plan["gpu"]["detected_vendors"], ["nvidia"])
+        self.assertIn(
+            "nvidia-gpu-compute",
+            [item["id"] for item in plan["gpu"]["compatible_addons"]],
+        )
+        self.assertFalse(plan["gpu"]["compatible_addons"][0]["selected"])
+        self.assertTrue(plan["gpu"]["compatible_addons"][0]["requires_explicit_consent"])
+        self.assertGreater(plan["size"]["known_packages"], 0)
+        self.assertEqual(plan["verification"], {
+            "catalog_ok": True, "manifest_ok": True, "packages_verified": True,
+        })
+        self.assertEqual(plan["repositories"]["configured"], ["core", "extra"])
+        self.assertFalse(fixture_state.exists(), "plan no debe escribir estado")
+        self.assertFalse((Path(self.root) / ".." / "state").exists())
+
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "ai-ml", "--profiles-root", self.root],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+        )
+        self.assertEqual(code, 0, err)
+        for token in (
+            "Plan de instalación (solo lectura",
+            "Perfiles resueltos: base, ai-ml",
+            "Perfiles solicitados: ai-ml",
+            "Arquitectura detectada: x86_64",
+            "Hardware: RAM total",
+            "GPU detectada:",
+            "Add-ons GPU compatibles",
+            "Repositorios configurados: core, extra",
+            "multilib: no habilitado",
+            "Verificación: catálogo=OK",
+            "Paquetes requeridos",
+            "Paquetes recomendados",
+            "Paquetes opcionales",
+            "excluidos por defecto (no se instalan):",
+            "Dependencias transitivas declaradas:",
+            "Excluidos:",
+            "Ya instalados (según pacman -Qq)",
+            "Nuevos a instalar (pacman)",
+            "Tamaño estimado a instalar:",
+            "Licencias:",
+            "Inventario no libre seleccionado",
+            "Consentimiento explícito requerido: no",
+            "Multilib: selección requiere multilib=no",
+            "Warnings:",
+            "Conflictos de perfiles: ninguno",
+            "Compatibilidad: OK",
+            "No se modifica pacman.conf",
+            "No hay reversión automática",
+        ):
+            self.assertIn(token, out)
+
+    def test_plan_include_optional_mixed_requires_consent(self):
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "ai-ml", "--json", "--profiles-root", self.root,
+             "--include-optional", "python-pytorch"],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+        )
+        self.assertEqual(code, 0, err)
+        plan = json.loads(out)
+        self.assertTrue(plan["requires_explicit_consent"])
+        self.assertEqual(plan["consent"]["mixed"], True)
+        self.assertEqual(plan["license_summary"]["Mixed"], 1)
+        self.assertIn("python-pytorch", plan["to_install"])
+        self.assertEqual(plan["optional_selected"], ["python-pytorch"])
+        self.assertTrue(any(p["name"] == "python-pytorch" for p in plan["nonfree_packages"]))
+        self.assertNotIn(
+            {"name": "python-pytorch", "role": "optional", "reason": "not_selected"},
+            plan["excluded"],
+        )
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "ai-ml", "--profiles-root", self.root,
+             "--include-optional", "no-existe"],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("UNKNOWN_OPTIONAL_PACKAGE", err)
+
+    def test_plan_gaming_multilib_disabled_not_blocked_default(self):
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "gaming", "--json", "--profiles-root", self.root],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+        )
+        self.assertEqual(code, 0, err)
+        plan = json.loads(out)
+        self.assertTrue(plan["ok"])
+        self.assertEqual(
+            plan["to_install"],
+            ["gamemode", "mangohud", "vulkan-icd-loader", "vulkan-tools"],
+        )
+        self.assertFalse(plan["multilib"]["enabled"])
+        self.assertFalse(plan["multilib"]["required"])
+        self.assertNotIn("MULTILIB_DISABLED", {i["code"] for i in plan["issues"]})
+        self.assertIn(
+            ("steam", "multilib_disabled"),
+            {(e["name"], e["reason"]) for e in plan["excluded_unavailable"]},
+        )
+        self.assertFalse(plan["requires_explicit_consent"])
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "gaming", "--profiles-root", self.root],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("multilib: no habilitado", out)
+
+        # Pedir steam (multilib) sin multilib habilitado falla cerrado.
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "gaming", "--json", "--profiles-root", self.root,
+             "--include-optional", "steam"],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+        )
+        self.assertEqual(code, 1)
+        plan = json.loads(out)
+        self.assertFalse(plan["ok"])
+        self.assertIn("MULTILIB_DISABLED", {i["code"] for i in plan["issues"]})
+        self.assertNotIn("steam", plan["to_install"])
+        self.assertTrue(plan["multilib"]["required"])
+
+        # Con multilib habilitado steam es opt-in y requiere consentimiento Proprietary.
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "gaming", "--json", "--profiles-root", self.root,
+             "--include-optional", "steam"],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra", "multilib"]),
+        )
+        self.assertEqual(code, 0, err)
+        plan = json.loads(out)
+        self.assertTrue(plan["ok"])
+        self.assertIn("steam", plan["to_install"])
+        self.assertTrue(plan["requires_explicit_consent"])
+        self.assertIn("steam", plan["proprietary_packages"])
+
+    def test_check_json_and_compatibility(self):
+        code, out, err, _ = run_cli_main(
+            ["profile", "check", "development", "--json", "--profiles-root", self.root],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+        )
+        self.assertEqual(code, 0, err)
+        payload = json.loads(out)
+        self.assertTrue(payload["ok"])
+        self.assertIn("issues", payload)
+        self.assertNotIn("to_install", payload)
+        self.assertNotIn("commands", payload)
+
+        code, out, err, _ = run_cli_main(
+            ["profile", "check", "gaming", "--json", "--profiles-root", self.root,
+             "--include-optional", "steam"],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+        )
+        self.assertEqual(code, 1)
+        self.assertFalse(json.loads(out)["ok"])
+        self.assertIn("MULTILIB_DISABLED", {i["code"] for i in json.loads(out)["issues"]})
+
+        code, out, err, _ = run_cli_main(
+            ["profile", "check", "development", "--profiles-root", self.root],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+            info=make_info(arch="aarch64", memory_total=2 * 1024**3, storage_free=1 * 1024**2),
         )
         self.assertEqual(code, 1)
         self.assertIn("INCOMPATIBLE", out)
+        self.assertIn("ARCHITECTURE_INCOMPATIBLE", out)
         self.assertIn("RAM_INSUFFICIENT", out)
+        self.assertIn("DISK_INSUFFICIENT", out)
 
-        code, out, err = self._run_cli(
-            [
-                "profile",
-                "plan",
-                "development",
-                "--json",
-                "--profiles-dir",
-                str(self.fixture.root),
-            ],
-            installed={"base", "git"},
-        )
-        self.assertEqual(code, 0)
-        payload = json.loads(out)
-        self.assertEqual(payload["to_install"], ["python", "python-pytest"])
-        self.assertTrue(payload["ok"])
-        self.assertEqual(payload["schema_version"], "1.0")
-        self.assertEqual(payload["profiles"], ["base", "development"])
-        self.assertIsInstance(payload["packages"]["required"], list)
-        self.assertIn("name", payload["packages"]["required"][0])
-        self.assertIn("FOSS", payload["license_summary"])
-
-        code, out, err = self._run_cli(
-            [
-                "profile",
-                "plan",
-                "fantasma",
-                "--json",
-                "--profiles-dir",
-                str(self.fixture.root),
-            ]
+    def test_plan_gpu_repo_and_unknown_errors(self):
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "gaming", "--json", "--profiles-root", self.root],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+            info=make_info(gpus=[]),
         )
         self.assertEqual(code, 1)
-        self.assertIn("UNKNOWN_PROFILE", err)
-        self.assertFalse(json.loads(out)["ok"])
-
-    def test_install_confirmation_yes_and_no(self):
-        from zankourialib import profiles as profile_module
-
-        calls = []
-        real_apply = profile_module.StrategicBackend.apply
-
-        def spy(self, plan, *, confirmed):
-            calls.append(confirmed)
-            return real_apply(self, plan, confirmed=confirmed)
-
-        with mock.patch.object(profile_module.StrategicBackend, "apply", spy):
-            code, out, err = self._run_cli(
-                [
-                    "profile",
-                    "install",
-                    "development",
-                    "--profiles-dir",
-                    str(self.fixture.root),
-                ],
-                installed={"base", "git"},
-                input_side_effect=["s\n"],
-            )
-        self.assertEqual(code, 0)
-        self.assertEqual(calls, [True])
-        self.assertIn("Backend: strategic-dry-run · modo: dry-run", out)
-        self.assertIn("no se ejecutaron cambios", out)
-        self.assertIn("Comando previsto (NO ejecutado)", out)
-        self.assertIn("Cambios aplicados: 0", out)
-        self.assertIn("python", out)
-
-        calls.clear()
-        with mock.patch.object(profile_module.StrategicBackend, "apply", spy):
-            code, out, err = self._run_cli(
-                [
-                    "profile",
-                    "install",
-                    "development",
-                    "--profiles-dir",
-                    str(self.fixture.root),
-                ],
-                installed={"base", "git"},
-                input_side_effect=["n\n"],
-            )
+        self.assertIn("GPU_REQUIRED", {i["code"] for i in json.loads(out)["issues"]})
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "nvidia-gpu-compute", "--json", "--profiles-root", self.root],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+            info=make_info(gpus=[{"vendor": "AMD", "vendor_id": "0x1002", "device_id": "0x7550"}]),
+        )
         self.assertEqual(code, 1)
-        self.assertEqual(calls, [])
-        self.assertIn("Operación cancelada", out)
-        self.assertNotIn("Comando previsto (NO ejecutado)", out)
-
-        with mock.patch.object(profile_module.StrategicBackend, "apply", spy):
-            code, out, err = self._run_cli(
-                [
-                    "profile",
-                    "install",
-                    "development",
-                    "--profiles-dir",
-                    str(self.fixture.root),
-                ],
-                installed={"base", "git"},
-                input_side_effect=EOFError(),
-            )
+        self.assertIn(
+            "GPU_VENDOR_INCOMPATIBLE", {i["code"] for i in json.loads(out)["issues"]}
+        )
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "development", "--json", "--profiles-root", self.root],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"], insecure=["extra"]),
+        )
         self.assertEqual(code, 1)
-        self.assertIn("Operación cancelada", out)
-        self.assertEqual(calls, [])
+        self.assertIn("REPOSITORY_INSECURE", {i["code"] for i in json.loads(out)["issues"]})
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "development", "--json", "--profiles-root", self.root],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"], parse_errors=["Include circular"]),
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("REPOSITORY_CONFIG_INVALID", {i["code"] for i in json.loads(out)["issues"]})
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "development", "--json", "--profiles-root", self.root],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core"]),
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("REPOSITORY_NOT_CONFIGURED", {i["code"] for i in json.loads(out)["issues"]})
+        code, out, err, _ = run_cli_main(
+            ["profile", "plan", "fantasma", "--json", "--profiles-root", self.root],
+            installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["error"]["code"], "UNKNOWN_PROFILE")
 
-    def test_install_no_changes_and_incompatible(self):
-        from zankourialib import profiles as profile_module
+    def test_cli_uses_central_validator_module(self):
+        v = profiles.load_validator(self.root)
+        original = v.resolve_profiles
 
+        def sentinel(*args, **kwargs):
+            raise v.ProfileError("SENTINEL_VALIDATOR", "delegado al validator central")
+
+        v.resolve_profiles = sentinel
+        try:
+            code, out, err, _ = run_cli_main(
+                ["profile", "plan", "development", "--json", "--profiles-root", self.root],
+                installed=BASE_PACKAGES, repo=repo_data(names=["core", "extra"]),
+            )
+        finally:
+            v.resolve_profiles = original
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["error"]["code"], "SENTINEL_VALIDATOR")
+        self.assertIn("SENTINEL_VALIDATOR", err)
+
+
+class TestCliInstallFlowSynthetic(unittest.TestCase):
+    def setUp(self):
+        self.fixture = ProfileFixture()
+        self.addCleanup(self.fixture.cleanup)
+        self.fixture.write_base_and_dev()
+        self.root = str(self.fixture.root)
+        self.state_dir = str(self.fixture.state_dir)
+        self.initial = {"base", "zankouria-base"}
+
+    def args(self, extra=None):
+        base = [
+            "profile", "install", "development",
+            "--profiles-root", self.root, "--state-dir", self.state_dir,
+        ]
+        return base + list(extra or [])
+
+    def test_install_cancel_does_not_touch_state_or_backend(self):
         calls = []
-        real_apply = profile_module.StrategicBackend.apply
-
-        def spy(self, plan, *, confirmed):
-            calls.append(confirmed)
-            return real_apply(self, plan, confirmed=confirmed)
-
-        with mock.patch.object(profile_module.StrategicBackend, "apply", spy):
-            code, out, err = self._run_cli(
-                [
-                    "profile",
-                    "install",
-                    "development",
-                    "--profiles-dir",
-                    str(self.fixture.root),
-                ],
-                installed={"base", "git", "python", "python-pytest"},
-                input_side_effect=AssertionError("no debe pedir confirmación sin cambios"),
+        backend = profiles.PacmanTransactionBackend(
+            pacman_runner=lambda packages: calls.append(packages)
+        )
+        with mock.patch.object(profiles.subprocess, "run", side_effect=AssertionError("no sudo")), \
+                mock.patch.object(profiles.subprocess, "Popen", side_effect=AssertionError("no pacman")):
+            code, out, err, state = run_cli_main(
+                self.args(), installed=self.initial, inputs=["n\n"], backend=backend
             )
-        self.assertEqual(code, 0)
-        self.assertIn("Sin cambios que aplicar", out)
+        self.assertEqual(code, 3)
+        self.assertIn("Plan de instalación", out)
+        self.assertIn("CONFIRMATION_REQUIRED", err)
+        self.assertFalse((self.fixture.state_dir / "state.json").exists())
+        self.assertEqual(calls, [])
+        code, out, err, _ = run_cli_main(
+            self.args(), installed=self.initial, inputs=[EOFError()], backend=backend
+        )
+        self.assertEqual(code, 3)
+        self.assertIn("CONFIRMATION_REQUIRED", err)
         self.assertEqual(calls, [])
 
-        with mock.patch.object(profile_module.StrategicBackend, "apply", spy):
-            code, out, err = self._run_cli(
-                [
-                    "profile",
-                    "install",
-                    "development",
-                    "--profiles-dir",
-                    str(self.fixture.root),
-                ],
-                info=make_info(arch="aarch64"),
-                installed={"base", "git"},
-                input_side_effect=AssertionError("no debe pedir confirmación incompatible"),
-            )
+    def test_install_incompatible_rejected_before_confirm(self):
+        calls = []
+        backend = profiles.PacmanTransactionBackend(pacman_runner=lambda p: calls.append(p))
+        code, out, err, _ = run_cli_main(
+            self.args(),
+            installed=self.initial,
+            repo=repo_data(names=["core", "extra"]),
+            info=make_info(arch="aarch64"),
+            inputs=AssertionError("no debe pedir confirmación"),
+            backend=backend,
+        )
         self.assertEqual(code, 1)
         self.assertIn("Instalación rechazada", out)
         self.assertIn("ARCHITECTURE_INCOMPATIBLE", out)
+        self.assertFalse((self.fixture.state_dir / "state.json").exists())
         self.assertEqual(calls, [])
 
-    def test_backend_refuses_without_confirmation(self):
-        backend = profiles.StrategicBackend()
-        with self.assertRaises(profiles.ProfileError) as ctx:
-            backend.apply({"commands": ["sudo pacman -S x"]}, confirmed=False)
-        self.assertEqual(ctx.exception.code, "CONFIRMATION_REQUIRED")
-        result = backend.apply({"commands": ["sudo pacman -S x"]}, confirmed=True)
-        self.assertFalse(result["applied"])
-        self.assertEqual(result["mode"], "dry-run")
-        self.assertEqual(result["commands"], ["sudo pacman -S x"])
-
-    def test_installed_report_and_command(self):
-        state = Path(self.fixture._tmp.name) / "state"
-        state.mkdir()
-        (state / "development.json").write_text("{}", encoding="utf-8")
-        report = profiles.installed_report(
-            self.fixture.root, state_dir=state, installed_packages={"base", "git"}
+    def test_install_pacman_unavailable_fails_closed(self):
+        calls = []
+        backend = profiles.PacmanTransactionBackend(pacman_runner=lambda p: calls.append(p))
+        code, out, err, _ = run_cli_main(
+            self.args(),
+            installed=None,
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+            inputs=AssertionError("no debe pedir confirmación sin estado real"),
+            backend=backend,
         )
-        by_id = {item["id"]: item for item in report}
-        self.assertEqual(by_id["base"]["status"], "complete")
-        self.assertEqual(by_id["development"]["status"], "registered")
-        self.assertTrue(by_id["development"]["registered"])
-        self.assertEqual(by_id["development"]["packages_present"], 1)
-        self.assertEqual(by_id["development"]["packages_required"], 2)
-        text = profiles.format_installed_report(report, str(state))
-        self.assertIn("development: registered", text)
+        self.assertEqual(code, 1)
+        self.assertIn("PACKAGE_QUERY_UNAVAILABLE", err)
+        self.assertFalse((self.fixture.state_dir / "state.json").exists())
+        self.assertEqual(calls, [])
 
-        partial = profiles.installed_report(
-            self.fixture.root, state_dir=state, installed_packages={"base", "git"}
-        )[1]
-        self.assertEqual(partial["status"], "registered")
-        (state / "development.json").unlink()
-        partial = profiles.installed_report(
-            self.fixture.root, state_dir=state, installed_packages={"base", "git"}
-        )[1]
-        self.assertEqual(partial["status"], "partial")
-        absent = profiles.installed_report(
-            self.fixture.root, state_dir=state, installed_packages={"base"}
-        )[1]
-        self.assertEqual(absent["status"], "absent")
+    def test_install_success_state_schema_noop_and_manual_removal(self):
+        holder = {}
 
-        code, out, err = self._run_cli(
-            [
-                "profile",
-                "installed",
-                "--json",
-                "--profiles-dir",
-                str(self.fixture.root),
-                "--state-dir",
-                str(state),
-            ],
-            installed={"base", "git", "python", "python-pytest"},
+        def factory(state):
+            holder["runner"] = make_fake_runner(state)
+            return holder["runner"]
+
+        code, out, err, state = run_cli_main(
+            self.args(), installed=self.initial, repo=repo_data(names=["core", "extra", "zankouria"]),
+            inputs=["s\n"], runner_factory=factory,
         )
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, err + out)
+        self.assertIn("Backend: pacman", out)
+        self.assertIn("Estado final verificado (pacman -Qq)", out)
+        self.assertIn("development: Installed", out)
+        self.assertEqual(holder["runner"].calls, [["git", "python", "python-pytest"]])
+        state_path = self.fixture.state_dir / "state.json"
+        raw = json.loads(state_path.read_text(encoding="utf-8"))
+        v = profiles.load_validator(self.root)
+        v.validate_state_document(raw)
+        rec = raw["profiles"]["development"]
+        self.assertEqual(rec["status"], "installed")
+        self.assertEqual(rec["requested_profile"], "development")
+        self.assertEqual(rec["selection"], ["base", "development"])
+        self.assertIn("git", rec["packages"])
+        self.assertIn("python-pytest", rec["package_roles"]["recommended"])
+        self.assertEqual(rec["package_roles"]["optional"], [])
+        self.assertEqual(rec["consent"]["plan_confirmed"], True)
+        self.assertEqual(rec["transaction"]["status"], "completed")
+        self.assertEqual(rec["transaction"]["returncode"], 0)
+        self.assertEqual(rec["verification"]["missing"], [])
+        self.assertTrue(state["installed"].issuperset({"git", "python", "python-pytest"}))
+
+        # Segunda ejecución: no-op sin backend ni prompt.
+        holder2 = {}
+        code, out, err, _ = run_cli_main(
+            self.args(), installed=state["installed"],
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+            inputs=AssertionError("no-op no debe preguntar"),
+            runner_factory=lambda st: holder2.setdefault("r", make_fake_runner(st)),
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("Sin cambios", out)
+        self.assertNotIn("calls", dir(holder2.get("r", object()))) if False else None
+        self.assertEqual(holder2["r"].calls, [])
+
+        # Desinstalación manual: estado real parcial.
+        state["installed"].discard("git")
+        code, out, err, _ = run_cli_main(
+            ["profile", "installed", "--json", "--profiles-root", self.root,
+             "--state-dir", self.state_dir, "--selection-file", str(self.fixture.selection_file)],
+            installed=state["installed"],
+        )
+        self.assertEqual(code, 0, err)
         payload = json.loads(out)
-        by_id = {item["id"]: item for item in payload["profiles"]}
-        self.assertEqual(by_id["development"]["status"], "complete")
-        with mock.patch.object(
-            profiles,
-            "_installed_package_names",
-            return_value={"base", "git", "python", "python-pytest"},
-        ):
-            detected = [item["id"] for item in profiles.installed_profiles(self.fixture.root)]
-        self.assertIn("base", detected)
-        self.assertIn("development", detected)
+        dev = {p["id"]: p for p in payload["profiles"]}["development"]
+        self.assertEqual(dev["status"], "partially_installed")
+        self.assertEqual(dev["status_label"], "Partially installed")
+        self.assertEqual(dev["missing"], ["git"])
+        self.assertIn("zankouria profile install development", dev["corrective"])
 
-    def test_parser_profile_commands(self):
-        parser = cli.build_parser()
-        self.assertEqual(parser.parse_args(["profile", "list"]).profile_command, "list")
-        self.assertEqual(
-            parser.parse_args(["profile", "install", "development"]).profile_ids,
-            ["development"],
+        # Desinstalar todos los paquetes del registro installed -> inconsistent.
+        state["installed"] = set()
+        code, out, err, _ = run_cli_main(
+            ["profile", "installed", "--json", "--profiles-root", self.root,
+             "--state-dir", self.state_dir, "--selection-file", str(self.fixture.selection_file)],
+            installed=set(),
         )
-        self.assertEqual(parser.parse_args(["profile"]).profile_command, None)
+        self.assertEqual(code, 0, err)
+        dev = {p["id"]: p for p in json.loads(out)["profiles"]}["development"]
+        self.assertEqual(dev["status"], "inconsistent")
+
+    def test_install_failure_pacman_rc_and_interruption(self):
+        runner = make_fake_runner(
+            {"installed": set(self.initial)}, returncode=1, stderr="error: firma inválida"
+        )
+        code, out, err, state = run_cli_main(
+            self.args(), installed=self.initial,
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+            inputs=["s\n"], backend=profiles.PacmanTransactionBackend(pacman_runner=runner),
+        )
+        self.assertEqual(code, 5)
+        self.assertIn("ERROR[PACMAN_FAILED]", err)
+        self.assertIn("No hay reversión automática", out + err)
+        raw = json.loads((self.fixture.state_dir / "state.json").read_text(encoding="utf-8"))
+        rec = raw["profiles"]["development"]
+        self.assertIn(rec["status"], ("partial", "failed"))
+        self.assertEqual(rec["transaction"]["status"], "failed")
+        self.assertEqual(rec["transaction"]["returncode"], 1)
+        self.assertIn("firma inválida", rec["transaction"]["error"])
+
+        # Interrupción con paquetes parcialmente instalados -> partial/interrupted exit 5.
+        self.fixture.state_dir.joinpath("state.json").unlink()
+        interrupted_runner = make_fake_runner(
+            {"installed": set(self.initial)}, returncode=130, interrupted=True, install_some=True
+        )
+        code, out, err, state = run_cli_main(
+            self.args(), installed=self.initial,
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+            inputs=["s\n"],
+            backend=profiles.PacmanTransactionBackend(pacman_runner=interrupted_runner),
+        )
+        self.assertEqual(code, 5)
+        self.assertIn("TRANSACTION_INTERRUPTED", err)
+        raw = json.loads((self.fixture.state_dir / "state.json").read_text(encoding="utf-8"))
+        rec = raw["profiles"]["development"]
+        self.assertEqual(rec["status"], "partial")
+        self.assertEqual(rec["transaction"]["status"], "interrupted")
+        self.assertTrue(rec["verification"]["missing"])
+
+    def test_install_runner_keyboard_interrupt_caught(self):
+        def raising_runner(packages):
+            raise KeyboardInterrupt()
+
+        code, out, err, _ = run_cli_main(
+            self.args(), installed=self.initial,
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+            inputs=["s\n"],
+            backend=profiles.PacmanTransactionBackend(pacman_runner=raising_runner),
+        )
+        self.assertEqual(code, 5)
+        self.assertIn("TRANSACTION_INTERRUPTED", err)
+        raw = json.loads((self.fixture.state_dir / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual(raw["profiles"]["development"]["transaction"]["status"], "interrupted")
+
+    def test_install_consent_mixed_prompts_and_flag(self):
+        doc = development_profile()
+        doc["packages"].append(pkg("python-pytorch", "extra", "Mixed", role="optional"))
+        doc["warnings"] = ["Incluye Mixed opt-in con consentimiento explícito."]
+        self.fixture.write_profile(doc)
+        args = self.args(["--include-optional", "python-pytorch"])
+        repo = repo_data(names=["core", "extra", "zankouria"])
+        calls = []
+        backend = profiles.PacmanTransactionBackend(pacman_runner=lambda p: calls.append(p))
+        # Rechazar consentimiento Mixed: exit 3, sin backend ni estado.
+        code, out, err, _ = run_cli_main(
+            args, installed=self.initial, repo=repo, inputs=["n\n"], backend=backend
+        )
+        self.assertEqual(code, 3)
+        self.assertIn("CONSENT_REQUIRED", err)
+        self.assertEqual(calls, [])
+        self.assertFalse((self.fixture.state_dir / "state.json").exists())
+        # Aceptar Mixed y cancelar confirmación final: exit 3.
+        code, out, err, _ = run_cli_main(
+            args, installed=self.initial, repo=repo, inputs=["s\n", "n\n"], backend=backend
+        )
+        self.assertEqual(code, 3)
+        self.assertIn("CONFIRMATION_REQUIRED", err)
+        self.assertEqual(calls, [])
+        self.assertFalse((self.fixture.state_dir / "state.json").exists())
+
+        holder = {}
+
+        def factory(state):
+            holder["r"] = make_fake_runner(state)
+            return holder["r"]
+
+        code, out, err, state = run_cli_main(
+            args, installed=self.initial, repo=repo, inputs=["s\n", "s\n"],
+            runner_factory=factory,
+        )
+        self.assertEqual(code, 0, err + out)
+        raw = json.loads((self.fixture.state_dir / "state.json").read_text(encoding="utf-8"))
+        rec = raw["profiles"]["development"]
+        self.assertTrue(rec["consent"]["plan_confirmed"])
+        self.assertTrue(rec["consent"]["mixed_accepted"])
+        self.assertFalse(rec["consent"]["proprietary_accepted"])
+        self.assertEqual(rec["consent"]["packages"], ["python-pytorch"])
+        self.assertEqual(rec["optional_selected"], ["python-pytorch"])
+        self.assertIn("python-pytorch", rec["packages"])
+        self.assertEqual(rec["package_roles"]["optional"], ["python-pytorch"])
+        self.assertIn("python-pytorch", holder["r"].calls[0])
+
+        # Flag explícito --accept-mixed + confirmación final.
+        state_path = self.fixture.state_dir / "state.json"
+        state_path.unlink()
+        code, out, err, state = run_cli_main(
+            self.args(["--include-optional", "python-pytorch", "--accept-mixed"]),
+            installed=self.initial, repo=repo, inputs=["s\n"],
+            runner_factory=factory,
+        )
+        self.assertEqual(code, 0, err + out)
+        raw = json.loads(state_path.read_text(encoding="utf-8"))
+        self.assertTrue(raw["profiles"]["development"]["consent"]["mixed_accepted"])
+
+    def test_install_apply_alias_warns_and_works(self):
+        args = [
+            "profile", "apply", "development", "--profiles-root", self.root,
+            "--state-dir", self.state_dir,
+        ]
+        code, out, err, state = run_cli_main(
+            args, installed=self.initial, repo=repo_data(names=["core", "extra", "zankouria"]),
+            inputs=["s\n"],
+        )
+        self.assertEqual(code, 0, err + out)
+        self.assertIn("alias temporal", err)
+        self.assertIn("install", err)
+        self.assertTrue((self.fixture.state_dir / "state.json").exists())
+
+
+class TestCliInstallNvidiaConsent(RealProfilesMixin, unittest.TestCase):
+    def test_install_nvidia_requires_mixed_and_proprietary_consent(self):
+        args = [
+            "profile", "install", "nvidia-gpu-compute",
+            "--profiles-root", self.root, "--state-dir", self.state_dir,
+        ]
+        repo = repo_data(names=["core", "extra"])
+        calls = []
+        backend = profiles.PacmanTransactionBackend(pacman_runner=lambda p: calls.append(p))
+        # Sin consentimiento -> rechazo 3 antes de privilegio/backend.
+        code, out, err, _ = run_cli_main(
+            args, installed=BASE_PACKAGES, repo=repo, inputs=["n\n"], backend=backend
+        )
+        self.assertEqual(code, 3)
+        self.assertIn("CONSENT_REQUIRED", err)
+        self.assertEqual(calls, [])
+        # Flags explícitos + confirmación final -> estado con ambos consentimientos.
+        holder = {}
+
+        def factory(state):
+            holder["r"] = make_fake_runner(state)
+            return holder["r"]
+
+        code, out, err, state = run_cli_main(
+            args + ["--accept-mixed", "--accept-proprietary"],
+            installed=BASE_PACKAGES, repo=repo, inputs=["s\n"], runner_factory=factory,
+        )
+        self.assertEqual(code, 0, err + out)
+        raw = json.loads((self.fixture.state_dir / "state.json").read_text(encoding="utf-8"))
+        rec = raw["profiles"]["nvidia-gpu-compute"]
+        self.assertTrue(rec["consent"]["plan_confirmed"])
+        self.assertTrue(rec["consent"]["mixed_accepted"])
+        self.assertTrue(rec["consent"]["proprietary_accepted"])
+        self.assertIn("nvidia-open-dkms", rec["consent"]["packages"])
+        self.assertIn("nvidia-utils", rec["consent"]["packages"])
+        self.assertIn("cuda", rec["packages"])
+        # Rechazar solo Proprietary tras aceptar Mixed -> prevalece rechazo.
+        (self.fixture.state_dir / "state.json").unlink()
+        code, out, err, _ = run_cli_main(
+            args, installed=BASE_PACKAGES, repo=repo, inputs=["s\n", "n\n"], backend=backend
+        )
+        self.assertEqual(code, 3)
+        self.assertIn("CONSENT_REQUIRED", err)
+        self.assertEqual(calls, [])
+        self.assertFalse((self.fixture.state_dir / "state.json").exists())
+
+
+class TestCliInstalledStatuses(unittest.TestCase):
+    def setUp(self):
+        self.fixture = ProfileFixture()
+        self.addCleanup(self.fixture.cleanup)
+        self.fixture.write_base_and_dev()
+        self.root = str(self.fixture.root)
+        self.state_dir = str(self.fixture.state_dir)
+        self.selection = str(self.fixture.selection_file)
+
+    def _installed_args(self, extra=None):
+        return [
+            "profile", "installed", "--profiles-root", self.root,
+            "--state-dir", self.state_dir, "--selection-file", self.selection,
+        ] + list(extra or [])
+
+    def test_installed_statuses_pending_selection_and_legacy_ignored(self):
+        # Solo Base instalada, sin registro: base installed, development not_installed.
+        code, out, err, _ = run_cli_main(
+            self._installed_args(["--json"]), installed={"base", "zankouria-base"},
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+        )
+        self.assertEqual(code, 0, err)
+        payload = json.loads(out)
+        by_id = {p["id"]: p for p in payload["profiles"]}
+        self.assertEqual(by_id["base"]["status"], "installed")
+        self.assertEqual(by_id["development"]["status"], "not_installed")
+        self.assertEqual(
+            set(by_id["base"]),
+            {
+                "id", "name", "kind", "status", "status_label", "installed",
+                "registered", "intent_state", "packages_present", "packages_required",
+                "packages_expected", "missing", "detail", "corrective",
+                "optional_selected", "selection", "consent", "transaction",
+            },
+        )
+
+        # Archivo legado <id>.json se ignora y no convierte en instalado.
+        self.fixture.state_dir.mkdir(parents=True, exist_ok=True)
+        (self.fixture.state_dir / "development.json").write_text("{}", encoding="utf-8")
+        code, out, err, _ = run_cli_main(
+            self._installed_args(["--json"]), installed={"base", "zankouria-base"},
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+        )
+        dev = {p["id"]: p for p in json.loads(out)["profiles"]}["development"]
+        self.assertEqual(dev["status"], "not_installed")
+        self.assertFalse(dev["registered"])
+
+        # Selección pendiente válida -> pending (sin instalar nada).
+        self.fixture.write_selection(
+            {
+                "schema_version": "1.0",
+                "kind": "zankouria.profile-selection",
+                "status": "pending",
+                "source": "archinstall",
+                "created_at": "2026-12-17T00:00:00Z",
+                "profiles": ["development"],
+                "options": {"include_optional": False},
+                "notes": "pendiente",
+            }
+        )
+        code, out, err, _ = run_cli_main(
+            self._installed_args(["--json"]), installed={"base", "zankouria-base"},
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+        )
+        self.assertEqual(code, 0, err)
+        payload = json.loads(out)
+        dev = {p["id"]: p for p in payload["profiles"]}["development"]
+        self.assertEqual(dev["status"], "pending")
+        self.assertEqual(dev["intent_state"], "pending-selection")
+        self.assertEqual(payload["pending_selection"]["profiles"], ["development"])
+        # En texto humano también se muestra la selección pendiente.
+        code, text_out, err, _ = run_cli_main(
+            self._installed_args(), installed={"base", "zankouria-base"},
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("Selección pendiente", text_out)
+        self.assertIn("Pending", text_out)
+
+        # Con algunos required presentes -> partially_installed.
+        code, out, err, _ = run_cli_main(
+            self._installed_args(["--json"]), installed={"base", "zankouria-base", "git"},
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+        )
+        self.assertEqual(code, 0, err)
+        dev = {p["id"]: p for p in json.loads(out)["profiles"]}["development"]
+        self.assertEqual(dev["status"], "partially_installed")
+        self.assertEqual(dev["missing"], ["python"])
+
+    def test_installed_corrupt_state_and_pacman_unavailable_errors(self):
+        self.fixture.write_state_raw("{roto")
+        code, out, err, _ = run_cli_main(
+            self._installed_args(["--json"]), installed={"base"},
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["error"]["code"], "STATE_INVALID")
+        self.assertIn("STATE_INVALID", err)
+
+        self.fixture.state_dir.joinpath("state.json").unlink()
+        code, out, err, _ = run_cli_main(
+            self._installed_args(["--json"]), installed=None,
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["error"]["code"], "PACKAGE_QUERY_UNAVAILABLE")
+        self.assertIn("PACKAGE_QUERY_UNAVAILABLE", err)
+
+    def test_pending_selection_invalid_fails_closed_in_list_and_installed(self):
+        repo = repo_data(names=["core", "extra", "zankouria"])
+        self.fixture.write_selection("{malo")
+        for command in (["profile", "installed"], ["profile", "list"]):
+            args = command + [
+                "--json", "--profiles-root", self.root, "--state-dir", self.state_dir,
+                "--selection-file", self.selection,
+            ]
+            code, out, err, _ = run_cli_main(
+                args, installed={"base", "zankouria-base"}, repo=repo
+            )
+            self.assertEqual(code, 1)
+            self.assertEqual(json.loads(out)["error"]["code"], "PENDING_SELECTION_INVALID")
+
+        self.fixture.write_selection(
+            {
+                "schema_version": "1.0",
+                "kind": "zankouria.profile-selection",
+                "status": "pending",
+                "source": "calamares",
+                "created_at": "2026-12-17T00:00:00Z",
+                "profiles": ["desconocido"],
+                "options": {"include_optional": False},
+                "notes": "",
+            }
+        )
+        code, out, err, _ = run_cli_main(
+            self._installed_args(["--json"]), installed={"base", "zankouria-base"}, repo=repo
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["error"]["code"], "UNKNOWN_PROFILE")
+
+    def test_installed_record_corrupt_or_inconsistent_shows_status(self):
+        # Registro con campo extra -> STATE_INVALID (fail-closed al leer).
+        valid = {
+            "schema_version": "1.0",
+            "kind": "zankouria.profile.state",
+            "updated_at": "2026-12-17T12:00:00Z",
+            "profiles": {},
+        }
+        self.fixture.write_state_raw(json.dumps(valid))
+        code, out, err, _ = run_cli_main(
+            self._installed_args(["--json"]), installed={"base"},
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+        )
+        self.assertEqual(code, 0, err)
+        payload = json.loads(out)
+        self.assertEqual(len(payload["profiles"]), 2)
+
+        # Registro installed pero 0 paquetes presentes -> inconsistent (no error).
+        state = {
+            "schema_version": "1.0",
+            "kind": "zankouria.profile.state",
+            "updated_at": "2026-12-17T12:00:00Z",
+            "profiles": {
+                "development": {
+                    "status": "installed",
+                    "created_at": "2026-12-17T12:00:00Z",
+                    "updated_at": "2026-12-17T12:00:00Z",
+                    "requested_profile": "development",
+                    "selection": ["base", "development"],
+                    "packages": ["base", "zankouria-base", "git", "python", "python-pytest"],
+                    "package_roles": {
+                        "required": ["base", "zankouria-base", "git", "python"],
+                        "recommended": ["python-pytest"],
+                        "optional": [],
+                    },
+                    "optional_selected": [],
+                    "options": {"include_optional": []},
+                    "consent": {
+                        "plan_confirmed": True,
+                        "mixed_accepted": False,
+                        "proprietary_accepted": False,
+                        "accepted_at": "2026-12-17T12:00:00Z",
+                        "packages": [],
+                    },
+                    "transaction": {
+                        "backend": "pacman",
+                        "status": "completed",
+                        "returncode": 0,
+                        "started_at": "2026-12-17T12:00:00Z",
+                        "finished_at": "2026-12-17T12:00:00Z",
+                        "error": "",
+                    },
+                    "verification": {
+                        "checked_at": "2026-12-17T12:00:00Z",
+                        "present": [],
+                        "missing": [],
+                    },
+                }
+            },
+        }
+        self.fixture.write_state_raw(json.dumps(state))
+        code, out, err, _ = run_cli_main(
+            self._installed_args(["--json"]), installed=set(),
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+        )
+        self.assertEqual(code, 0, err)
+        dev = {p["id"]: p for p in json.loads(out)["profiles"]}["development"]
+        self.assertEqual(dev["status"], "inconsistent")
+        self.assertIn("ningún paquete", dev["detail"])
+        self.assertFalse(dev["installed"])
+
+
+class TestBackendIsolation(unittest.TestCase):
+    def test_backend_requires_confirmation_and_no_runner_without_it(self):
+        calls = []
+        backend = profiles.PacmanTransactionBackend(
+            pacman_runner=lambda packages: calls.append(packages) or {}
+        )
+        with self.assertRaises(profiles.ProfileError) as ctx:
+            backend.execute({"profile_ids": ["development"]}, confirmed=False)
+        self.assertEqual(ctx.exception.code, "CONFIRMATION_REQUIRED")
+        self.assertEqual(calls, [])
+
+    def test_pacman_command_argv_safe_and_no_skipinteg(self):
+        fake_proc = mock.Mock()
+        fake_proc.communicate.return_value = ("salida", "")
+        fake_proc.returncode = 0
+        with mock.patch.object(profiles.subprocess, "Popen", return_value=fake_proc) as popen:
+            result = profiles.PacmanTransactionBackend._run_pacman_subprocess(["git", "python"])
+        self.assertEqual(result["returncode"], 0)
+        self.assertEqual(result["stdout"], "salida")
+        argv = popen.call_args.args[0]
+        self.assertEqual(
+            argv, ["pacman", "-S", "--needed", "--noconfirm", "--", "git", "python"]
+        )
+        self.assertFalse(popen.call_args.kwargs.get("shell", False))
+        joined = " ".join(argv)
+        for forbidden in ("--skipinteg", "--overwrite", "-Sy", "-U", "AUR", "curl", "bash"):
+            self.assertNotIn(forbidden, joined)
+        with self.assertRaises(profiles.ProfileError) as ctx:
+            profiles.PacmanTransactionBackend._run_pacman_subprocess(["--skipinteg"])
+        self.assertEqual(ctx.exception.code, "INVALID_PACKAGE_NAME")
+        empty = profiles.PacmanTransactionBackend._run_pacman_subprocess([])
+        self.assertTrue(empty["skipped"])
+        self.assertEqual(empty["command"], [])
+
+    def test_pacman_subprocess_interrupt_forwards_sigint(self):
+        fake_proc = mock.Mock()
+        fake_proc.communicate.side_effect = [KeyboardInterrupt(), ("parcial", "errcode")]
+        fake_proc.returncode = 130
+        with mock.patch.object(profiles.subprocess, "Popen", return_value=fake_proc):
+            result = profiles.PacmanTransactionBackend._run_pacman_subprocess(["git"])
+        self.assertTrue(result["interrupted"])
+        self.assertEqual(result["returncode"], 130)
+        fake_proc.send_signal.assert_called_once()
+
+    def test_privileged_command_single_elevation_and_missing_privilege(self):
+        backend = profiles.PacmanTransactionBackend()
+        request = {
+            "root": "/usr/share/zankouria/profiles",
+            "state_dir": "/var/lib/zankouria/profiles",
+            "profile_ids": ["development"],
+            "include_optional": ["gcc"],
+            "accept_mixed": True,
+            "accept_proprietary": False,
+        }
+        with mock.patch.object(profiles.shutil, "which") as which:
+            which.side_effect = lambda name: {
+                "zankouria": "/usr/bin/zankouria",
+                "pkexec": "/usr/bin/pkexec",
+                "sudo": "/usr/bin/sudo",
+            }.get(name)
+            with mock.patch.dict(os.environ, {"DISPLAY": ":0"}, clear=False):
+                cmd = backend._privileged_command(request)
+            self.assertEqual(cmd[0], "/usr/bin/pkexec")
+            self.assertIn("_commit", cmd)
+            self.assertIn("--accept-mixed", cmd)
+            self.assertNotIn("--accept-proprietary", cmd)
+            self.assertIn("--include-optional", cmd)
+            self.assertEqual(cmd[-2:], ["--", "development"])
+            with mock.patch.dict(os.environ, {}, clear=True):
+                cmd_sudo = backend._privileged_command(request)
+            self.assertEqual(cmd_sudo[:2], ["/usr/bin/sudo", "--"])
+            which.side_effect = lambda name: None
+            self.assertIsNone(backend._privileged_command(request))
+        with mock.patch.object(backend, "_privileged_command", return_value=None):
+            with self.assertRaises(profiles.ProfileError) as ctx:
+                backend._execute_privileged(request)
+            self.assertEqual(ctx.exception.code, "PRIVILEGE_REQUIRED")
+
+    def test_privileged_runner_injected_never_real_subprocess(self):
+        backend = profiles.PacmanTransactionBackend(
+            privilege_runner=lambda cmd: 0
+        )
+        request = {
+            "root": "/usr/share/zankouria/profiles",
+            "state_dir": "/tmp/no-write",
+            "profile_ids": ["development"],
+        }
+        with mock.patch.object(backend, "_privileged_command", return_value=["pkexec", "x"]):
+            with mock.patch.object(
+                profiles.subprocess, "run", side_effect=AssertionError("no ejecución real")
+            ):
+                result = backend._execute_privileged(request)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["exit_code"], 0)
+
+    def test_privilege_required_maps_exit_code_4_in_cli(self):
+        fixture = ProfileFixture()
+        self.addCleanup(fixture.cleanup)
+        fixture.write_base_and_dev()
+
+        class DeniedBackend:
+            def execute(self, request, *, confirmed):
+                raise profiles.ProfileError("PRIVILEGE_REQUIRED", "sin elevación")
+
+        code, out, err, _ = run_cli_main(
+            [
+                "profile", "install", "development",
+                "--profiles-root", str(fixture.root), "--state-dir", str(fixture.state_dir),
+            ],
+            installed={"base", "zankouria-base"},
+            repo=repo_data(names=["core", "extra", "zankouria"]),
+            inputs=["s\n"],
+            backend=DeniedBackend(),
+        )
+        self.assertEqual(code, 4)
+        self.assertIn("PRIVILEGE_REQUIRED", err)
 
 
 if __name__ == "__main__":

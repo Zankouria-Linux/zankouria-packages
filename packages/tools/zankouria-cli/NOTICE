@@ -2,5 +2,16 @@ Zankouria Linux CLI
 Copyright (C) 2026 Zankouria Linux contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 
-Dependencia de runtime declarada: python-yaml (PyYAML, licencia MIT) para leer
-los manifiestos YAML de perfiles con yaml.safe_load.
+Dependencias de runtime declaradas:
+- python-yaml (PyYAML, licencia MIT): lectura de manifiestos/catálogo YAML.
+- zankouria-profiles (GPL-3.0-or-later): instala el catálogo verificado, los
+  manifiestos y el validador/resolutor central en /usr/share/zankouria/profiles/.
+  La CLI consume ese validador instalado y no duplica sus reglas.
+
+Estado y preferencias de usuario:
+- El estado de instalación root-owned se guarda en
+  /var/lib/zankouria/profiles/state.json (escritura atómica solo tras
+  confirmación y privilegios limitados a la transacción).
+- La bienvenida de primer inicio usa un marcador de usuario en
+  ~/.local/state/zankouria/welcome-seen (nunca root/SDDM) y no descarga ni
+  instala nada.

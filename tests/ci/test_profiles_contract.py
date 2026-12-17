@@ -433,8 +433,15 @@ class TestProfileValidationFailures(TempProfilesMixin, unittest.TestCase):
         cat_path = self.write_catalog(cat_doc)
         catalog, profiles = vp.validate_all(self.profiles_dir, cat_path)
         plan = vp.resolve_profiles(catalog, profiles, ["llm"])
-        self.assertEqual(plan["upstream_packages"], ["vllm-upstream-verificado"])
+        # Optional no se instala por defecto; upstream queda excluido.
+        self.assertEqual(plan["upstream_packages"], [])
+        self.assertIn("vllm-upstream-verificado", plan["excluded_optional_names"])
         self.assertNotIn("vllm-upstream-verificado", plan["pacman_packages"])
+        selected = vp.resolve_profiles(
+            catalog, profiles, ["llm"], include_optional=["vllm-upstream-verificado"]
+        )
+        self.assertEqual(selected["upstream_packages"], ["vllm-upstream-verificado"])
+        self.assertNotIn("vllm-upstream-verificado", selected["pacman_packages"])
 
 
 class TestDependenciesConflictsComposition(TempProfilesMixin, unittest.TestCase):

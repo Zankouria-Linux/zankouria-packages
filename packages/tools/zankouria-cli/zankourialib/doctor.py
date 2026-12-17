@@ -74,11 +74,46 @@ def checks(info=None, repo=None) -> list[Check]:
             "configurado" if repo["zankouria_configured"] else "no configurado",
         )
     )
+    parse_errors = repo.get("parse_errors") or []
+    insecure = repo.get("insecure") or []
+    insecure_details = repo.get("insecure_details") or {}
+    if parse_errors:
+        results.append(
+            Check(
+                "Firmas de pacman",
+                WARN,
+                "pacman.conf con errores/Include inválido: " + "; ".join(str(e) for e in parse_errors),
+            )
+        )
+    elif insecure:
+        details = []
+        for name in insecure:
+            reasons = insecure_details.get(name) or []
+            details.append(f"{name}: " + ("; ".join(reasons) if reasons else "SigLevel debilitado"))
+        results.append(
+            Check("Firmas de pacman", WARN, "INSEGURA — " + " | ".join(details))
+        )
+    elif "repos" in repo:
+        results.append(
+            Check(
+                "Firmas de pacman",
+                OK,
+                "todos los repositorios exigen firmas de paquetes (Required/TrustedOnly)",
+            )
+        )
+    else:
+        results.append(
+            Check("Firmas de pacman", WARN, "estado de firmas no disponible (no se asume OK)")
+        )
     results.append(
         Check(
             "Firmas de desarrollo",
             INFO,
-            "clave dev presente" if repo["dev_key"] else "sin clave dev",
+            (
+                "clave dev presente (solo desarrollo; no es ancla de producción)"
+                if repo["dev_key"]
+                else "sin clave dev"
+            ),
         )
     )
     firmware = _firmware_present()

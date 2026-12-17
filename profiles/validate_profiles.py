@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
-"""Validador y resolutor fail-closed del contrato común de perfiles Zankouria v1.0.
+"""Validador y resolutor central fail-closed del contrato de perfiles Zankouria v1.0.
 
-Requiere Python 3 y PyYAML (ya presente en CI/local). El schema declarativo vive
-en profiles/schema/profile.schema.json y el catálogo verificado en
-profiles/catalog/verified-packages.yaml. Cualquier error de schema, licencia,
-catálogo, dependencia o composición se rechaza con excepción ProfileError/código
-de salida 1; nunca se infiere ni se completa metadata ausente.
+Única autoridad sobre schema, catálogo verificado, dependencias, conflictos,
+licencias/procedencia, hardware, arquitectura, GPU, AUR, opcionales, multilib,
+repositorios/firmas y estado/plan. La CLI (`zankouria-cli`) lo consume desde
+`/usr/share/zankouria/profiles/validate_profiles.py`; no duplica reglas.
+
+Requiere Python 3 y PyYAML. Cualquier error de schema, licencia, catálogo,
+dependencia, composición o estado se rechaza con `ProfileError(code, message)`
+y exit 1; nunca se infiere ni completa metadata ausente.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
+import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 try:
@@ -23,6 +29,9 @@ except ImportError:  # pragma: no cover - fail-closed si falta PyYAML
 
 CONTRACT_VERSION = "1.0"
 SUPPORTED_SCHEMA_VERSIONS = frozenset({"1.0"})
+DEFAULT_PROFILES_ROOT = "/usr/share/zankouria/profiles"
+DEFAULT_STATE_PATH = "/var/lib/zankouria/profiles/state.json"
+DEFAULT_SELECTION_PATH = "/etc/zankouria/profile-selection.json"
 PROFILE_KINDS = (
     "base",
     "development",
@@ -38,13 +47,17 @@ SOURCES = ("core", "extra", "multilib", "zankouria", "AUR revisado", "upstream")
 CATALOG_SOURCES = ("core", "extra", "multilib", "zankouria", "upstream")
 LICENSE_CLASSES = ("FOSS", "Mixed", "Proprietary", "Unknown")
 CATALOG_LICENSE_CLASSES = ("FOSS", "Mixed", "Proprietary")
+NONFREE_CLASSES = ("Mixed", "Proprietary")
 GPU_VENDORS = ("amd", "intel", "nvidia")
 COMPUTE_STACKS = ("rocm", "cuda", "oneapi")
+GPU_STACKS = {"amd": "rocm", "nvidia": "cuda", "intel": "oneapi"}
+PACMAN_SOURCES = ("core", "extra", "multilib", "zankouria")
 
 ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 PACKAGE_RE = re.compile(r"^[a-z0-9][a-z0-9@._+-]*$")
 ARCH_RE = re.compile(r"^[a-z0-9_]+$")
 DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$")
 
 PROFILE_REQUIRED = {
     "schema_version",
@@ -98,40 +111,89 @@ CATALOG_PACKAGE_REQUIRED = {
 }
 CATALOG_PACKAGE_OPTIONAL = {"notes"}
 CATALOG_SOURCE_REQUIRED = {"name", "url", "accessed"}
+STATE_TOP_REQUIRED = {"schema_version", "kind", "updated_at", "profiles"}
+STATE_RECORD_REQUIRED = {
+    "status",
+    "created_at",
+    "updated_at",
+    "requested_profile",
+    "selection",
+    "packages",
+    "package_roles",
+    "optional_selected",
+    "options",
+    "consent",
+    "transaction",
+    "verification",
+}
+STATE_CONSENT_REQUIRED = {
+    "plan_confirmed",
+    "mixed_accepted",
+    "proprietary_accepted",
+    "accepted_at",
+    "packages",
+}
+STATE_TRANSACTION_REQUIRED = {
+    "backend",
+    "status",
+    "returncode",
+    "started_at",
+    "finished_at",
+    "error",
+}
+STATE_VERIFICATION_REQUIRED = {"checked_at", "present", "missing"}
+SELECTION_REQUIRED = {
+    "schema_version",
+    "kind",
+    "status",
+    "source",
+    "created_at",
+    "profiles",
+    "options",
+    "notes",
+}
 
-# Paquetes de driver/acelerador GPU que solo pueden declararse en add-ons
-# kind: gpu-compute (nunca en Base ni en perfiles de software).
-GPU_PROTECTED_PATTERNS = (
-    re.compile(r"^nvidia(?:-|$)"),
-    re.compile(r"^lib32-nvidia(?:-|$)"),
-    re.compile(r"^cuda(?:-|$)"),
-    re.compile(r"^cudnn(?:-|$)"),
-    re.compile(r"^cudss(?:-|$)"),
-    re.compile(r"^cutensor(?:-|$)"),
-    re.compile(r"^tensorrt(?:-|$)"),
-    re.compile(r"^opencl-nvidia$"),
-    re.compile(r"^lib32-opencl-nvidia$"),
-    re.compile(r"^rocm(?:-|$)"),
-    re.compile(r"^hip(?:-|$)"),
-    re.compile(r"^rocminfo$"),
-    re.compile(r"^amdsmi$"),
-    re.compile(r"^hsa-rocr$"),
-    re.compile(r"^comgr$"),
-    re.compile(r"^miopen(?:-|$)"),
-    re.compile(r"^rocblas(?:-|$)"),
-    re.compile(r"^rocfft(?:-|$)"),
-    re.compile(r"^rocsolver(?:-|$)"),
-    re.compile(r"^rocsparse(?:-|$)"),
-    re.compile(r"^roctracer(?:-|$)"),
-    re.compile(r"^rocprofiler(?:-|$)"),
-    re.compile(r"^intel-compute-runtime(?:-|$)"),
-    re.compile(r"^intel-oneapi(?:-|$)"),
-    re.compile(r"^level-zero(?:-|$)"),
-    re.compile(r"^oneapi(?:-|$)"),
-    re.compile(r"^intel-pti(?:-|$)"),
-    re.compile(r"^intel-level-zero(?:-|$)"),
-    re.compile(r"^intel-opencl(?:-|$)"),
-)
+# Paquetes de driver/acelerador GPU protegidos por vendor. Solo se admiten en
+# add-ons kind: gpu-compute del vendor correspondiente (nunca en Base/perfiles
+# de software), y dentro del add-on solo del mismo vendor (coherencia M-07).
+GPU_PROTECTED_PATTERNS = {
+    "nvidia": (
+        re.compile(r"^nvidia(?:-|$)"),
+        re.compile(r"^lib32-nvidia(?:-|$)"),
+        re.compile(r"^cuda(?:-|$)"),
+        re.compile(r"^cudnn(?:-|$)"),
+        re.compile(r"^cudss(?:-|$)"),
+        re.compile(r"^cutensor(?:-|$)"),
+        re.compile(r"^tensorrt(?:-|$)"),
+        re.compile(r"^opencl-nvidia$"),
+        re.compile(r"^lib32-opencl-nvidia$"),
+        re.compile(r"^nccl$"),
+    ),
+    "amd": (
+        re.compile(r"^rocm(?:-|$)"),
+        re.compile(r"^hip(?:-|$)"),
+        re.compile(r"^rocminfo$"),
+        re.compile(r"^amdsmi$"),
+        re.compile(r"^hsa-rocr$"),
+        re.compile(r"^comgr$"),
+        re.compile(r"^miopen(?:-|$)"),
+        re.compile(r"^rocblas(?:-|$)"),
+        re.compile(r"^rocfft(?:-|$)"),
+        re.compile(r"^rocsolver(?:-|$)"),
+        re.compile(r"^rocsparse(?:-|$)"),
+        re.compile(r"^roctracer(?:-|$)"),
+        re.compile(r"^rocprofiler(?:-|$)"),
+    ),
+    "intel": (
+        re.compile(r"^intel-compute-runtime(?:-|$)"),
+        re.compile(r"^intel-oneapi(?:-|$)"),
+        re.compile(r"^level-zero(?:-|$)"),
+        re.compile(r"^oneapi(?:-|$)"),
+        re.compile(r"^intel-pti(?:-|$)"),
+        re.compile(r"^intel-level-zero(?:-|$)"),
+        re.compile(r"^intel-opencl(?:-|$)"),
+    ),
+}
 
 
 class ProfileError(Exception):
@@ -202,9 +264,21 @@ def _check_url(value, where: str) -> str:
     return value
 
 
+def _check_timestamp(value, where: str, *, allow_empty: bool = False) -> str:
+    if allow_empty and value == "":
+        return value
+    if not isinstance(value, str) or not TIMESTAMP_RE.fullmatch(value):
+        raise ProfileError("SCHEMA_TYPE", f"{where}: timestamp ISO-8601 UTC inválido")
+    return value
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _yaml_load(path: Path):
     if yaml is None:
-        raise ProfileError("YAML_UNAVAILABLE", "PyYAML no está instalado; validación fail-closed")
+        raise ProfileError("YAML_UNAVAILABLE", "PyYAML no está instalado; validación fail-closed (instala python-yaml)")
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -280,7 +354,14 @@ def validate_catalog_document(doc: dict) -> dict[str, dict]:
 
 
 def load_catalog(path: Path | str) -> dict[str, dict]:
-    doc = _yaml_load(Path(path))
+    catalog_path = Path(path)
+    if not catalog_path.is_file():
+        raise ProfileError(
+            "CATALOG_MISSING",
+            f"no se encontró catálogo verificado en {catalog_path}; "
+            "instala el paquete zankouria-profiles o usa --profiles-root",
+        )
+    doc = _yaml_load(catalog_path)
     return validate_catalog_document(doc)
 
 
@@ -324,8 +405,15 @@ def _validate_documentation(value, where: str) -> None:
             raise ProfileError("SCHEMA_TYPE", f"{where}: ruta de documentación no permitida {item!r}")
 
 
+def _gpu_protected_vendor(name: str) -> str | None:
+    for vendor, patterns in GPU_PROTECTED_PATTERNS.items():
+        if any(pattern.search(name) for pattern in patterns):
+            return vendor
+    return None
+
+
 def _is_gpu_protected(name: str) -> bool:
-    return any(pattern.search(name) for pattern in GPU_PROTECTED_PATTERNS)
+    return _gpu_protected_vendor(name) is not None
 
 
 def validate_profile_document(doc: dict, *, directory_name: str | None = None) -> dict:
@@ -391,6 +479,7 @@ def validate_profile_document(doc: dict, *, directory_name: str | None = None) -
     names: set[str] = set()
     non_foss = False
     special_warning = kind == "gpu-compute"
+    has_multilib = False
     for idx, pkg in enumerate(packages):
         where = f"{pid}.packages[{idx}]"
         _check_keys(pkg, PACKAGE_REQUIRED, set(), where)
@@ -425,7 +514,8 @@ def validate_profile_document(doc: dict, *, directory_name: str | None = None) -
         _check_string_list(pkg["hardware_conditions"], f"{where}.hardware_conditions")
         if not _is_nonempty_str(pkg["justification"]):
             raise ProfileError("SCHEMA_TYPE", f"{where} ({pname}): justification requerida")
-        if kind != "gpu-compute" and _is_gpu_protected(pname):
+        protected_vendor = _gpu_protected_vendor(pname)
+        if kind != "gpu-compute" and protected_vendor:
             raise ProfileError(
                 "GPU_PACKAGE_OUTSIDE_ADDON",
                 f"{where} ({pname}): paquete GPU/driver solo admitido en kind gpu-compute",
@@ -435,17 +525,31 @@ def validate_profile_document(doc: dict, *, directory_name: str | None = None) -
                 "UPSTREAM_REQUIRED_NOT_ALLOWED",
                 f"{where} ({pname}): upstream solo recommended/optional, nunca required",
             )
-        if pkg["license_class"] in ("Mixed", "Proprietary"):
+        if pkg["license_class"] in NONFREE_CLASSES:
             non_foss = True
             special_warning = True
         if pkg["source"] in ("multilib", "upstream"):
             special_warning = True
+            if pkg["source"] == "multilib":
+                has_multilib = True
 
+    if kind == "base" and non_foss:
+        raise ProfileError(
+            "BASE_NONFREE_FORBIDDEN",
+            f"{pid}: el perfil Base es FOSS-first y no admite paquetes Mixed/Proprietary",
+        )
     if special_warning and not doc["warnings"]:
         raise ProfileError(
             "WARNINGS_REQUIRED",
             f"{pid}: warnings no vacía obligatoria (Mixed/Proprietary/multilib/upstream/gpu-compute)",
         )
+    if has_multilib:
+        joined = " ".join(doc["warnings"]).lower()
+        if "multilib" not in joined or "pacman.conf" not in joined:
+            raise ProfileError(
+                "MULTILIB_WARNING_REQUIRED",
+                f"{pid}: warnings debe indicar habilitar [multilib] en pacman.conf",
+            )
 
     gpu = doc.get("gpu_addon")
     if kind == "gpu-compute":
@@ -453,16 +557,22 @@ def validate_profile_document(doc: dict, *, directory_name: str | None = None) -
             raise ProfileError("GPU_ADDON_REQUIRED", f"{pid}: kind gpu-compute exige gpu_addon")
         _check_keys(gpu, GPU_ADDON_REQUIRED, set(), f"{pid}.gpu_addon")
         if gpu["vendor"] not in GPU_VENDORS:
-            raise ProfileError("SCHEMA_TYPE", f"{pid}.gpu_addon.vendor inválido")
+            raise ProfileError("GPU_ADDON_INVALID", f"{pid}.gpu_addon.vendor inválido")
         if gpu["compute_stack"] not in COMPUTE_STACKS:
-            raise ProfileError("SCHEMA_TYPE", f"{pid}.gpu_addon.compute_stack inválido")
+            raise ProfileError("GPU_ADDON_INVALID", f"{pid}.gpu_addon.compute_stack inválido")
+        if gpu["compute_stack"] != GPU_STACKS[gpu["vendor"]]:
+            raise ProfileError(
+                "GPU_ADDON_INCOHERENT",
+                f"{pid}: compute_stack {gpu['compute_stack']!r} incoherente con vendor "
+                f"{gpu['vendor']!r} (esperado {GPU_STACKS[gpu['vendor']]!r})",
+            )
         if gpu["driver_auto_install"] is not False:
             raise ProfileError(
                 "DRIVER_AUTO_INSTALL_FORBIDDEN",
                 f"{pid}: gpu_addon.driver_auto_install debe ser false",
             )
         if not isinstance(gpu["requires_explicit_consent"], bool):
-            raise ProfileError("SCHEMA_TYPE", f"{pid}.gpu_addon.requires_explicit_consent inválido")
+            raise ProfileError("GPU_ADDON_INVALID", f"{pid}.gpu_addon.requires_explicit_consent inválido")
         if gpu["requires_explicit_consent"] != non_foss:
             raise ProfileError(
                 "CONSENT_FLAG_INCONSISTENT",
@@ -482,25 +592,48 @@ def validate_profile_document(doc: dict, *, directory_name: str | None = None) -
                 "GPU_VENDOR_MISMATCH",
                 f"{pid}: vendor {gpu['vendor']!r} ausente en hardware_requirements.gpu_vendors",
             )
+        for pkg in packages:
+            vendor = _gpu_protected_vendor(pkg["name"])
+            if vendor and vendor != gpu["vendor"]:
+                raise ProfileError(
+                    "GPU_ADDON_INCOHERENT",
+                    f"{pid}: paquete {pkg['name']!r} corresponde a {vendor}, no a {gpu['vendor']}",
+                )
     elif gpu is not None:
         raise ProfileError("GPU_ADDON_NOT_ALLOWED", f"{pid}: gpu_addon solo para kind gpu-compute")
 
     return doc
 
 
-def discover_profile_paths(profiles_dir: Path) -> list[Path]:
-    if not profiles_dir.is_dir():
-        raise ProfileError("PROFILES_DIR_MISSING", f"{profiles_dir}: directorio inexistente")
+def discover_profile_paths(profiles_dir: Path | str) -> list[Path]:
+    root = Path(profiles_dir)
+    if not root.is_dir():
+        raise ProfileError(
+            "PROFILES_DIR_MISSING",
+            f"no se encontró directorio de perfiles en {root}; "
+            "instala el paquete zankouria-profiles o usa --profiles-root",
+        )
     paths = []
-    for path in sorted(profiles_dir.rglob("profile.yaml")):
-        rel = path.relative_to(profiles_dir)
+    for path in sorted(root.rglob("profile.yaml")):
+        rel = path.relative_to(root)
         if rel.parts[0] in {"schema", "catalog", "docs", "examples", "fixtures"}:
             continue
         paths.append(path)
     return paths
 
 
-def load_profiles(profiles_dir: Path | str) -> dict[str, dict]:
+def load_profile(path: Path | str, catalog: dict[str, dict] | None = None) -> dict:
+    manifest = Path(path)
+    doc = _yaml_load(manifest)
+    validate_profile_document(doc, directory_name=manifest.parent.name)
+    if catalog is not None:
+        validate_profile_catalog({doc["id"]: doc}, catalog)
+    return doc
+
+
+def load_profiles(
+    profiles_dir: Path | str, catalog: dict[str, dict] | None = None
+) -> dict[str, dict]:
     root = Path(profiles_dir)
     profiles: dict[str, dict] = {}
     for path in discover_profile_paths(root):
@@ -512,6 +645,8 @@ def load_profiles(profiles_dir: Path | str) -> dict[str, dict]:
         profiles[pid] = doc
     if not profiles:
         raise ProfileError("NO_PROFILES", f"{root}: no se encontraron perfiles")
+    if catalog is not None:
+        validate_profile_catalog(profiles, catalog)
     return profiles
 
 
@@ -615,17 +750,38 @@ def validate_all(
     return catalog, profiles
 
 
+def load_installed_system(root: Path | str | None = None) -> tuple[dict[str, dict], dict[str, dict]]:
+    """Carga el catálogo/manifiestos de la raíz instalada (sin fallback a repo)."""
+    base = Path(root) if root is not None else Path(DEFAULT_PROFILES_ROOT)
+    if not base.is_dir():
+        raise ProfileError(
+            "PROFILES_DIR_MISSING",
+            f"no se encontró directorio de perfiles instalado en {base}; "
+            "instala el paquete zankouria-profiles o usa --profiles-root",
+        )
+    return validate_all(base, base / "catalog" / "verified-packages.yaml")
+
+
 def resolve_profiles(
-    catalog: dict[str, dict], profiles: dict[str, dict], selected_ids: list[str]
+    catalog: dict[str, dict],
+    profiles: dict[str, dict],
+    selected_ids: list[str],
+    *,
+    include_optional: list[str] | tuple[str, ...] = (),
 ) -> dict:
-    """Resuelve Base + perfiles pedidos + dependencias; deduplica y falla cerrado."""
-    for pid in selected_ids:
+    """Resuelve Base + perfiles pedidos + dependencias; fail-closed.
+
+    Selección por defecto: paquetes required y recommended. Los optional se
+    muestran en `packages.optional` y `excluded_optional` como excluidos
+    (`not_selected`) salvo que se pidan explícitamente en `include_optional`.
+    """
+    requested = list(selected_ids)
+    for pid in requested:
         if pid not in profiles:
             raise ProfileError("UNKNOWN_PROFILE", f"perfil desconocido {pid!r}")
     bases = [pid for pid, doc in profiles.items() if doc["kind"] == "base"]
     if bases != ["base"]:
         raise ProfileError("BASE_PROFILE_INVALID", f"perfil base inválido: {bases}")
-    # Dependencias primero (DFS post-orden) para orden determinista con base al inicio.
     ordered: list[str] = []
     visiting: set[str] = set()
     done: set[str] = set()
@@ -645,11 +801,9 @@ def resolve_profiles(
         ordered.append(node)
 
     add("base")
-    for pid in selected_ids:
+    for pid in requested:
         add(pid)
-    # Base primero y resto en orden determinista.
     ordered = ["base"] + sorted(p for p in ordered if p != "base")
-
     selected_set = set(ordered)
     for member in ordered:
         conflicts = set(profiles[member]["conflicts_with"]) & selected_set
@@ -658,6 +812,11 @@ def resolve_profiles(
                 "PROFILE_CONFLICT",
                 f"{member!r} conflictúa con {sorted(conflicts)} en la selección",
             )
+
+    explicit_profiles = list(dict.fromkeys(requested))
+    transitive_profiles = sorted(
+        pid for pid in ordered if pid != "base" and pid not in explicit_profiles
+    )
 
     merged: dict[str, dict] = {}
     warnings: list[str] = []
@@ -668,7 +827,7 @@ def resolve_profiles(
     min_ram = 0.0
     min_disk = 0.0
     requires_gpu = False
-    requires_consent = False
+    gpu_addons: list[dict] = []
 
     for pid in ordered:
         doc = profiles[pid]
@@ -693,8 +852,17 @@ def resolve_profiles(
             if item not in documentation:
                 documentation.append(item)
         gpu = doc.get("gpu_addon")
-        if gpu and gpu["requires_explicit_consent"]:
-            requires_consent = True
+        if gpu:
+            gpu_addons.append(
+                {
+                    "id": pid,
+                    "vendor": gpu["vendor"],
+                    "compute_stack": gpu["compute_stack"],
+                    "driver_auto_install": False,
+                    "requires_explicit_consent": bool(gpu["requires_explicit_consent"]),
+                    "driver_packages": list(gpu["driver_packages"]),
+                }
+            )
 
         for pkg in doc["packages"]:
             name = pkg["name"]
@@ -706,11 +874,18 @@ def resolve_profiles(
                 raise ProfileError(
                     "SOURCE_NOT_ADMISSIBLE", f"{pid}/{name}: AUR no admitido en perfil activo"
                 )
-            if doc["kind"] != "gpu-compute" and _is_gpu_protected(name):
+            protected_vendor = _gpu_protected_vendor(name)
+            if doc["kind"] != "gpu-compute" and protected_vendor:
                 raise ProfileError(
                     "GPU_PACKAGE_OUTSIDE_ADDON",
                     f"{pid}/{name}: paquete GPU/driver fuera de add-on gpu-compute",
                 )
+            if doc["kind"] == "gpu-compute" and protected_vendor:
+                if protected_vendor != doc["gpu_addon"]["vendor"]:
+                    raise ProfileError(
+                        "GPU_ADDON_INCOHERENT",
+                        f"{pid}/{name}: paquete de {protected_vendor} en add-on {doc['gpu_addon']['vendor']}",
+                    )
             entry = catalog.get(name)
             if entry is None:
                 raise ProfileError(
@@ -726,13 +901,17 @@ def resolve_profiles(
                     "UPSTREAM_REQUIRED_NOT_ALLOWED",
                     f"{pid}/{name}: upstream no puede ser required",
                 )
-            if pkg["license_class"] in ("Mixed", "Proprietary"):
-                requires_consent = True
             if name not in merged:
                 merged[name] = {
                     "name": name,
                     "source": pkg["source"],
                     "license_class": pkg["license_class"],
+                    "license_raw": list(entry.get("license_raw", [])),
+                    "version_checked": entry.get("version_checked", ""),
+                    "checked_at": entry.get("checked_at", ""),
+                    "url": entry.get("url", ""),
+                    "installed_size_bytes": entry.get("installed_size_bytes"),
+                    "notes": entry.get("notes", ""),
                     "role": pkg["role"],
                     "dependencies": list(pkg["dependencies"]),
                     "hardware_conditions": list(pkg["hardware_conditions"]),
@@ -760,27 +939,160 @@ def resolve_profiles(
                 if pid not in current["profiles"]:
                     current["profiles"].append(pid)
 
+    optional_names = sorted(
+        name for name, item in merged.items() if item["role"] == "optional"
+    )
+    include_opt = list(dict.fromkeys(include_optional or []))
+    optional_set = set(optional_names)
+    for name in include_opt:
+        if not isinstance(name, str) or not PACKAGE_RE.fullmatch(name):
+            raise ProfileError("INVALID_PACKAGE_NAME", f"optional inválido {name!r}")
+        if name not in optional_set:
+            raise ProfileError(
+                "UNKNOWN_OPTIONAL_PACKAGE",
+                f"{name!r} no es un paquete opcional del plan {ordered}",
+            )
+    include_set = set(include_opt)
+    for name, item in merged.items():
+        item["selected"] = item["role"] in ("required", "recommended") or name in include_set
+
+    package_details = [merged[name] for name in sorted(merged)]
     packages_by_role: dict[str, list[dict]] = {role: [] for role in ROLES}
-    for name in sorted(merged):
-        item = merged[name]
+    for item in package_details:
         packages_by_role[item["role"]].append(item)
 
-    license_summary = {"FOSS": 0, "Mixed": 0, "Proprietary": 0}
-    for item in merged.values():
-        license_summary[item["license_class"]] += 1
+    selected_names = sorted(name for name, item in merged.items() if item["selected"])
     pacman_packages = sorted(
-        name for name, item in merged.items() if item["source"] in ("core", "extra", "multilib", "zankouria")
+        name for name in selected_names if merged[name]["source"] in PACMAN_SOURCES
     )
     upstream_packages = sorted(
-        name for name, item in merged.items() if item["source"] == "upstream"
+        name for name in selected_names if merged[name]["source"] == "upstream"
     )
+    excluded_optional_names = sorted(
+        name for name in optional_names if name not in include_set
+    )
+    excluded_optional = [merged[name] for name in excluded_optional_names]
+    excluded = [
+        {"name": name, "role": "optional", "reason": "not_selected"}
+        for name in excluded_optional_names
+    ]
+
+    license_summary = {"FOSS": 0, "Mixed": 0, "Proprietary": 0}
+    for name in selected_names:
+        license_summary[merged[name]["license_class"]] += 1
+    nonfree_packages = [
+        {
+            "name": item["name"],
+            "source": item["source"],
+            "license_class": item["license_class"],
+            "license_raw": item["license_raw"],
+            "justification": item["justification"],
+            "profiles": item["profiles"],
+        }
+        for item in package_details
+        if item["selected"] and item["license_class"] in NONFREE_CLASSES
+    ]
+    consent_reasons: list[str] = []
+    if nonfree_packages:
+        consent_reasons.append(
+            "paquetes Mixed/Proprietary seleccionados requieren consentimiento explícito: "
+            + ", ".join(pkg["name"] for pkg in nonfree_packages)
+        )
+    for addon in gpu_addons:
+        if addon["requires_explicit_consent"]:
+            consent_reasons.append(
+                f"add-on GPU {addon['id']} requiere consentimiento explícito"
+            )
+    requires_consent = bool(nonfree_packages) or any(
+        addon["requires_explicit_consent"] for addon in gpu_addons
+    )
+
+    # Dependencias transitivas: depends_on de perfiles ya expandido + nombres de
+    # packages[].dependencies de los paquetes seleccionados (cierre declarado).
+    transitive_pairs: dict[str, dict] = {}
+
+    def add_transitive(name: str, via: str, profiles_origin: list[str]) -> None:
+        info = transitive_pairs.setdefault(
+            name,
+            {
+                "name": name,
+                "via": [],
+                "profiles": [],
+                "in_catalog": name in catalog,
+                "dependencies": [],
+            },
+        )
+        if via not in info["via"]:
+            info["via"].append(via)
+        for pid in profiles_origin:
+            if pid not in info["profiles"]:
+                info["profiles"].append(pid)
+        if name in merged and not info["dependencies"]:
+            info["dependencies"] = list(merged[name]["dependencies"])
+
+    for name in selected_names:
+        item = merged[name]
+        for dep in item["dependencies"]:
+            add_transitive(dep, name, item["profiles"])
+    for dep in transitive_profiles:
+        add_transitive(f"profile:{dep}", dep, [dep])
+    # Expandir dependencias declaradas de paquetes que también están en el plan.
+    queue = list(transitive_pairs)
+    seen: set[str] = set()
+    while queue:
+        name = queue.pop(0)
+        if name in seen:
+            continue
+        seen.add(name)
+        item = merged.get(name)
+        if not item:
+            continue
+        for dep in item["dependencies"]:
+            if dep not in transitive_pairs:
+                add_transitive(dep, name, item["profiles"])
+                queue.append(dep)
+            else:
+                if name not in transitive_pairs[dep]["via"]:
+                    transitive_pairs[dep]["via"].append(name)
+    transitive_details = [transitive_pairs[n] for n in sorted(transitive_pairs)]
+    transitive_names = sorted(
+        {n for n in transitive_pairs if not n.startswith("profile:")}
+        | set(transitive_profiles)
+    )
+
+    size_known = 0
+    size_unknown: list[str] = []
+    for name in selected_names:
+        size = merged[name]["installed_size_bytes"]
+        if isinstance(size, int) and not isinstance(size, bool) and size >= 0:
+            size_known += size
+        else:
+            size_unknown.append(name)
+
+    multilib_all = sorted(name for name, item in merged.items() if item["source"] == "multilib")
+    multilib_selected = sorted(
+        name for name in selected_names if merged[name]["source"] == "multilib"
+    )
+
     plan = {
         "ok": True,
+        "kind": "zankouria.profile.plan",
         "schema_version": CONTRACT_VERSION,
         "profiles": ordered,
+        "selected_profiles": explicit_profiles,
+        "transitive_profiles": transitive_profiles,
         "packages": packages_by_role,
+        "package_details": package_details,
+        "transitive_packages": transitive_names,
+        "transitive_package_details": transitive_details,
+        "selected_packages": selected_names,
+        "optional_selected": sorted(include_opt),
+        "excluded_optional_names": excluded_optional_names,
+        "excluded_optional": excluded_optional,
+        "excluded": excluded,
         "pacman_packages": pacman_packages,
         "upstream_packages": upstream_packages,
+        "gpu_addons": gpu_addons,
         "warnings": warnings,
         "hardware_requirements": {
             "architectures": sorted(architectures or set()),
@@ -791,10 +1103,1067 @@ def resolve_profiles(
             "notes": notes,
         },
         "license_summary": license_summary,
+        "licenses": {"summary": license_summary, "nonfree": nonfree_packages},
+        "nonfree_packages": nonfree_packages,
         "requires_explicit_consent": requires_consent,
+        "consent": {
+            "required": requires_consent,
+            "mixed": license_summary["Mixed"] > 0,
+            "proprietary": license_summary["Proprietary"] > 0,
+            "reasons": consent_reasons,
+        },
+        "consent_reasons": consent_reasons,
+        "multilib": {
+            "required": bool(multilib_selected),
+            "enabled": None,
+            "packages": multilib_all,
+        },
+        "size": {
+            "estimated_install_bytes": size_known if not size_unknown else size_known,
+            "known_packages": len(selected_names) - len(size_unknown),
+            "unknown_packages": len(size_unknown),
+            "note": "estimación desde installed_size_bytes del catálogo; no es tamaño real de disco",
+        },
+        "estimated_size_bytes": size_known,
+        "size_known_packages": len(selected_names) - len(size_unknown),
+        "size_unknown_packages": size_unknown,
+        "repositories": {
+            "pacman": pacman_packages,
+            "upstream": upstream_packages,
+            "aur": [],
+            "zankouria": sorted(
+                name
+                for name in selected_names
+                if merged[name]["source"] == "zankouria"
+            ),
+            "sources": sorted({merged[name]["source"] for name in selected_names}),
+        },
         "documentation": documentation,
     }
     return plan
+
+
+def _info_get(info, key: str, default=None):
+    if isinstance(info, dict):
+        return info.get(key, default)
+    return getattr(info, key, default)
+
+
+def _detected_vendors(gpus: list[dict] | None) -> list[str]:
+    vendors: set[str] = set()
+    for gpu in gpus or []:
+        if not isinstance(gpu, dict):
+            continue
+        vendor = str(gpu.get("vendor", "")).lower()
+        if vendor in GPU_VENDORS:
+            vendors.add(vendor)
+            continue
+        vendor_id = str(gpu.get("vendor_id", "")).lower()
+        mapping = {"0x1002": "amd", "0x8086": "intel", "0x10de": "nvidia"}
+        if vendor_id in mapping:
+            vendors.add(mapping[vendor_id])
+    return sorted(vendors)
+
+
+def _normalized_gpus(gpus: list[dict] | None) -> list[dict]:
+    result = []
+    for gpu in gpus or []:
+        if not isinstance(gpu, dict):
+            continue
+        raw_vendor = str(gpu.get("vendor", "")).lower()
+        vendor_id = str(gpu.get("vendor_id", "")).lower()
+        mapping = {"0x1002": "amd", "0x8086": "intel", "0x10de": "nvidia"}
+        vendor = raw_vendor if raw_vendor in GPU_VENDORS else mapping.get(vendor_id, raw_vendor or vendor_id)
+        result.append(
+            {
+                "vendor": vendor,
+                "vendor_id": gpu.get("vendor_id", ""),
+                "device_id": gpu.get("device_id", ""),
+                "driver": gpu.get("driver", ""),
+                "path": gpu.get("path", ""),
+            }
+        )
+    return result
+
+
+def _repo_names(repo_data: dict | None) -> set[str]:
+    if not isinstance(repo_data, dict):
+        return set()
+    names = repo_data.get("names")
+    if isinstance(names, (list, tuple, set)):
+        return {str(name) for name in names}
+    repos = repo_data.get("repos")
+    if isinstance(repos, list):
+        result = set()
+        for repo in repos:
+            if isinstance(repo, dict):
+                result.add(str(repo.get("name", "")))
+            else:
+                result.add(str(getattr(repo, "name", "")))
+        result.discard("")
+        return result
+    return set()
+
+
+def _repo_insecure(repo_data: dict | None) -> set[str]:
+    if not isinstance(repo_data, dict):
+        return set()
+    insecure = repo_data.get("insecure", [])
+    if isinstance(insecure, dict):
+        return {str(key) for key, value in insecure.items() if value}
+    if isinstance(insecure, (list, tuple, set)):
+        return {str(name) for name in insecure}
+    return set()
+
+
+def _evaluate_compatibility(
+    plan: dict,
+    system_info,
+    repo_data: dict | None = None,
+    installed_packages: set[str] | list[str] | None = None,
+) -> dict:
+    issues: list[dict] = []
+    excluded_unavailable: list[dict] = []
+
+    def add(code: str, message: str, severity: str = "error") -> None:
+        issues.append({"code": code, "message": message, "severity": severity})
+
+    hw = plan["hardware_requirements"]
+    arch = str(_info_get(system_info, "arch", "") or "")
+    if arch not in hw["architectures"]:
+        add(
+            "ARCHITECTURE_INCOMPATIBLE",
+            f"arquitectura detectada {arch or 'desconocida'}; soportadas: "
+            f"{', '.join(hw['architectures'])}",
+        )
+    memory_total = _info_get(system_info, "memory_total", 0) or 0
+    ram_needed = int(hw["min_ram_gb"] * 1024**3)
+    if memory_total < ram_needed:
+        add(
+            "RAM_INSUFFICIENT",
+            f"memoria insuficiente: se requieren {hw['min_ram_gb']} GiB y hay "
+            f"{memory_total / 1024**3:.1f} GiB",
+        )
+    storage_free = _info_get(system_info, "storage_free", 0) or 0
+    disk_needed = int(hw["min_disk_gb"] * 1024**3)
+    if storage_free < disk_needed:
+        add(
+            "DISK_INSUFFICIENT",
+            f"espacio libre insuficiente: se requieren {hw['min_disk_gb']} GiB y hay "
+            f"{storage_free / 1024**3:.1f} GiB",
+        )
+    gpus = _info_get(system_info, "gpus", []) or []
+    detected_vendors = _detected_vendors(gpus)
+    if hw["requires_gpu"]:
+        if not gpus:
+            add("GPU_REQUIRED", "el perfil requiere GPU y no se detectó ninguna en /sys/class/drm")
+        elif hw["gpu_vendors"] and not (set(detected_vendors) & set(hw["gpu_vendors"])):
+            add(
+                "GPU_VENDOR_INCOMPATIBLE",
+                f"GPU requerida {', '.join(hw['gpu_vendors'])}; detectadas: "
+                f"{', '.join(detected_vendors) or 'ninguna'}",
+            )
+    for addon in plan.get("gpu_addons", []):
+        if hw["requires_gpu"] and addon["vendor"] not in detected_vendors:
+            add(
+                "GPU_VENDOR_INCOMPATIBLE",
+                f"add-on {addon['id']} requiere GPU {addon['vendor']}; detectadas: "
+                f"{', '.join(detected_vendors) or 'ninguna'}",
+            )
+
+    # Repositorios/firmas: no ofrecer/instalar paquetes de repos no configurados
+    # o con SigLevel debilitado. Multilib ausente no bloquea el resto si los
+    # paquetes multilib no están en la selección; si lo están, MULTILIB_DISABLED.
+    repo_names = _repo_names(repo_data) if repo_data is not None else set()
+    insecure = _repo_insecure(repo_data)
+    installed_lookup = (
+        {str(name) for name in installed_packages} if installed_packages is not None else None
+    )
+    repo_errors: list[str] = []
+    if isinstance(repo_data, dict):
+        for key in ("parse_errors", "errors"):
+            value = repo_data.get(key)
+            if value:
+                repo_errors.extend(str(item) for item in value)
+    if repo_errors:
+        add(
+            "REPOSITORY_CONFIG_INVALID",
+            "configuración de pacman.conf inválida: " + "; ".join(repo_errors),
+        )
+
+    available_names: list[str] = []
+    upstream_available: list[str] = []
+    selected_lookup = {
+        item["name"]: item for item in plan.get("package_details", []) if item.get("selected")
+    }
+    if not selected_lookup:
+        selected_lookup = {
+            name: item
+            for name, item in (
+                (entry["name"], entry)
+                for role in ROLES
+                for entry in plan["packages"].get(role, [])
+                if entry.get("selected", True)
+            )
+        }
+
+    missing_repo_sources: dict[str, list[str]] = {}
+    insecure_sources: dict[str, list[str]] = {}
+    multilib_excluded: list[str] = []
+    upstream_selected: list[str] = []
+
+    for name in plan.get("selected_packages", []):
+        item = selected_lookup.get(name)
+        if item is None:
+            continue
+        source = item["source"]
+        role = item["role"]
+        if source == "upstream":
+            upstream_selected.append(name)
+            excluded_unavailable.append(
+                {
+                    "name": name,
+                    "reason": "upstream_not_installable",
+                    "message": "paquete upstream no instalable por pacman; no se instala automáticamente",
+                }
+            )
+            continue
+        if repo_data is None:
+            if source in PACMAN_SOURCES:
+                available_names.append(name)
+            continue
+        if source not in repo_names:
+            if source == "zankouria" and installed_lookup is not None and name in installed_lookup:
+                # Los paquetes Zankouria ya instalados por el instalador no
+                # requieren un repositorio Zankouria de producción configurado.
+                available_names.append(name)
+                continue
+            if source == "multilib":
+                multilib_excluded.append(name)
+                excluded_unavailable.append(
+                    {
+                        "name": name,
+                        "reason": "multilib_disabled",
+                        "message": "[multilib] no está habilitado en pacman.conf",
+                    }
+                )
+            else:
+                missing_repo_sources.setdefault(source, []).append(name)
+                excluded_unavailable.append(
+                    {
+                        "name": name,
+                        "reason": "repository_not_configured",
+                        "message": f"repositorio [{source}] no configurado en pacman.conf",
+                    }
+                )
+            continue
+        if source in insecure:
+            insecure_sources.setdefault(source, []).append(name)
+            excluded_unavailable.append(
+                {
+                    "name": name,
+                    "reason": "repository_insecure",
+                    "message": f"repositorio [{source}] tiene SigLevel debilitado/TrustAll",
+                }
+            )
+            continue
+        available_names.append(name)
+
+    for source, names in sorted(missing_repo_sources.items()):
+        add(
+            "REPOSITORY_NOT_CONFIGURED",
+            f"repositorio [{source}] no configurado en pacman.conf; paquetes no disponibles: "
+            f"{', '.join(sorted(names))}",
+        )
+    for source, names in sorted(insecure_sources.items()):
+        add(
+            "REPOSITORY_INSECURE",
+            f"repositorio [{source}] con firmas debilitadas (TrustAll/Never/Optional); "
+            f"no se instala desde él: {', '.join(sorted(names))}",
+        )
+    if upstream_selected:
+        add(
+            "UPSTREAM_NOT_INSTALLABLE",
+            "paquetes upstream seleccionados no son instalables por pacman: "
+            + ", ".join(sorted(upstream_selected)),
+        )
+    if multilib_excluded:
+        required_multilib = sorted(
+            name for name in multilib_excluded if selected_lookup.get(name, {}).get("role") == "required"
+        )
+        if required_multilib:
+            add(
+                "MULTILIB_DISABLED",
+                "la selección requiere paquetes de [multilib] y no está habilitado en "
+                f"pacman.conf ({', '.join(required_multilib)}); habilítalo manualmente "
+                "o excluye esos paquetes de la selección",
+            )
+        else:
+            add(
+                "MULTILIB_DISABLED",
+                "la selección incluye paquetes opcionales de [multilib] y no está habilitado "
+                f"en pacman.conf ({', '.join(multilib_excluded)}); no se ofrecen/instalan. "
+                "Habilita [multilib] manualmente en /etc/pacman.conf o exclúyelos",
+            )
+    elif repo_data is not None and "multilib" not in repo_names:
+        optional_multilib = sorted(
+            item["name"]
+            for item in plan.get("package_details", [])
+            if item["source"] == "multilib" and item["role"] == "optional"
+        )
+        if optional_multilib:
+            # No bloquea el perfil: los optional no se instalan por defecto.
+            excluded_unavailable.extend(
+                {
+                    "name": name,
+                    "reason": "multilib_disabled",
+                    "message": "opcional de [multilib] no disponible (multilib deshabilitado); no seleccionado por defecto",
+                }
+                for name in optional_multilib
+            )
+
+    if repo_data is not None:
+        multilib_enabled = "multilib" in repo_names
+    else:
+        multilib_enabled = None
+
+    # Deduplicar excluded_unavailable por nombre+reason
+    seen_excl: set[tuple[str, str]] = set()
+    excluded_unique = []
+    for item in excluded_unavailable:
+        key = (item["name"], item["reason"])
+        if key not in seen_excl:
+            seen_excl.add(key)
+            excluded_unique.append(item)
+
+    return {
+        "issues": issues,
+        "excluded_unavailable": excluded_unique,
+        "available_packages": sorted(available_names),
+        "available_upstream": sorted(upstream_selected),
+        "detected_vendors": detected_vendors,
+        "multilib_enabled": multilib_enabled,
+    }
+
+
+def compatibility_issues(
+    plan: dict, system_info: dict, repo_data: dict | None = None
+) -> list[dict]:
+    return _evaluate_compatibility(plan, system_info, repo_data)["issues"]
+
+
+def build_plan(
+    catalog: dict[str, dict],
+    profiles: dict[str, dict],
+    selected_ids: list[str],
+    *,
+    system_info: dict,
+    repo_data: dict | None = None,
+    include_optional: list[str] | tuple[str, ...] = (),
+    installed_packages: set[str] | list[str] | None = None,
+    state: dict | None = None,
+) -> dict:
+    base = resolve_profiles(
+        catalog, profiles, selected_ids, include_optional=include_optional
+    )
+    installed_lookup_build = (
+        {str(name) for name in installed_packages} if installed_packages is not None else None
+    )
+    evaluation = _evaluate_compatibility(
+        base, system_info, repo_data, installed_packages=installed_lookup_build
+    )
+    issues = evaluation["issues"]
+    excluded_unavailable = evaluation["excluded_unavailable"]
+    excluded_names = {item["name"] for item in excluded_unavailable}
+    available_names = set(evaluation["available_packages"])
+    # `available_packages` only includes pacman sources available; preserve
+    # upstream as not available.
+    available_pacman = sorted(
+        name for name in base["pacman_packages"] if name in available_names and name not in excluded_names
+    )
+    selected_available = [
+        item
+        for item in base["package_details"]
+        if item["selected"] and item["name"] in available_names
+    ]
+    available_set = {item["name"] for item in selected_available}
+    selected_names = [item["name"] for item in selected_available]
+
+    if installed_packages is None:
+        installed_known = False
+        installed_set: set[str] = set()
+    else:
+        installed_known = True
+        installed_set = {str(name) for name in installed_packages}
+    already_installed = sorted(name for name in available_pacman if name in installed_set)
+    to_install = sorted(name for name in available_pacman if name not in installed_set)
+
+    # Recalcular licencias/consentimiento/tamaño sobre paquetes disponibles seleccionados.
+    license_summary = {"FOSS": 0, "Mixed": 0, "Proprietary": 0}
+    for item in selected_available:
+        license_summary[item["license_class"]] += 1
+    nonfree_packages = [
+        {
+            "name": item["name"],
+            "source": item["source"],
+            "license_class": item["license_class"],
+            "license_raw": item["license_raw"],
+            "justification": item["justification"],
+            "profiles": item["profiles"],
+        }
+        for item in selected_available
+        if item["license_class"] in NONFREE_CLASSES
+    ]
+    active_gpu_addons = [
+        addon for addon in base["gpu_addons"] if addon["id"] in base["profiles"]
+    ]
+    consent_reasons: list[str] = []
+    if nonfree_packages:
+        consent_reasons.append(
+            "paquetes Mixed/Proprietary seleccionados requieren consentimiento explícito: "
+            + ", ".join(pkg["name"] for pkg in nonfree_packages)
+        )
+    for addon in active_gpu_addons:
+        if addon["requires_explicit_consent"]:
+            consent_reasons.append(
+                f"add-on GPU {addon['id']} requiere consentimiento explícito"
+            )
+    requires_consent = bool(nonfree_packages) or any(
+        addon["requires_explicit_consent"] for addon in active_gpu_addons
+    )
+    mixed_present = license_summary["Mixed"] > 0
+    proprietary_present = license_summary["Proprietary"] > 0
+
+    # Tamaño de paquetes a instalar (o del conjunto si installed desconocido).
+    target_names = to_install if installed_known else available_pacman
+    known_bytes = 0
+    known_count = 0
+    unknown_names = []
+    details_by_name = {item["name"]: item for item in base["package_details"]}
+    for name in target_names:
+        size = details_by_name.get(name, {}).get("installed_size_bytes")
+        if isinstance(size, int) and not isinstance(size, bool) and size >= 0:
+            known_bytes += size
+            known_count += 1
+        else:
+            unknown_names.append(name)
+    estimated = known_bytes if known_count > 0 else None
+
+    # `excluded` canónico: optional no seleccionados + seleccionados no disponibles.
+    excluded = list(base.get("excluded", []))
+    selected_intent = set(base.get("selected_packages", []))
+    for item in excluded_unavailable:
+        if item["name"] not in selected_intent:
+            continue
+        entry = {
+            "name": item["name"],
+            "role": details_by_name.get(item["name"], {}).get("role", "optional"),
+            "reason": "unavailable",
+        }
+        if not any(x["name"] == entry["name"] and x["reason"] == entry["reason"] for x in excluded):
+            excluded.append(entry)
+    excluded.sort(key=lambda item: (item["name"], item["reason"]))
+
+    multilib_all = base["multilib"]["packages"]
+    multilib_enabled = evaluation["multilib_enabled"]
+    multilib_required = base["multilib"]["required"]
+
+    normalized_gpus = _normalized_gpus(_info_get(system_info, "gpus", []) or [])
+    arch = str(_info_get(system_info, "arch", "") or "")
+    detected_vendors = evaluation["detected_vendors"]
+    compatible_addons = []
+    for pid, doc in sorted(profiles.items()):
+        if doc["kind"] != "gpu-compute":
+            continue
+        addon = doc["gpu_addon"]
+        if addon["vendor"] in detected_vendors:
+            compatible_addons.append(
+                {
+                    "id": pid,
+                    "vendor": addon["vendor"],
+                    "compute_stack": addon["compute_stack"],
+                    "selected": pid in base["profiles"],
+                    "requires_explicit_consent": bool(addon["requires_explicit_consent"]),
+                }
+            )
+
+    repo_names_list = sorted(_repo_names(repo_data)) if repo_data is not None else []
+    repo_insecure_list = sorted(_repo_insecure(repo_data)) if repo_data is not None else []
+    selected_sources = sorted({item["source"] for item in selected_available})
+    plan = dict(base)
+    plan.update(
+        {
+            "ok": not any(issue.get("severity", "error") == "error" for issue in issues),
+            "issues": issues,
+            "excluded_unavailable": [
+                item for item in excluded_unavailable if item["name"] in selected_names or item["reason"] == "multilib_disabled"
+            ],
+            "excluded": excluded,
+            "available_packages": sorted(available_pacman),
+            "pacman_packages": available_pacman,
+            "upstream_packages": [],
+            "to_install": to_install,
+            "new": to_install,
+            "already_installed": already_installed,
+            "installed": already_installed,
+            "installed_known": installed_known,
+            "has_changes": bool(to_install),
+            "commands": (
+                ["pacman -S --needed -- " + " ".join(to_install)] if to_install else []
+            ),
+            "license_summary": license_summary,
+            "licenses": {"summary": license_summary, "nonfree": nonfree_packages},
+            "nonfree_packages": nonfree_packages,
+            "requires_explicit_consent": requires_consent,
+            "consent": {
+                "required": requires_consent,
+                "mixed": mixed_present,
+                "proprietary": proprietary_present,
+                "reasons": consent_reasons,
+            },
+            "consent_reasons": consent_reasons,
+            "mixed_packages": sorted(
+                item["name"]
+                for item in selected_available
+                if item["license_class"] == "Mixed"
+            ),
+            "proprietary_packages": sorted(
+                item["name"]
+                for item in selected_available
+                if item["license_class"] == "Proprietary"
+            ),
+            "multilib": {
+                "required": multilib_required,
+                "enabled": multilib_enabled,
+                "packages": multilib_all,
+            },
+            "size": {
+                "estimated_install_bytes": estimated,
+                "known_packages": known_count,
+                "unknown_packages": len(unknown_names),
+                "note": "estimación desde installed_size_bytes del catálogo; no es tamaño real de disco",
+            },
+            "estimated_size_bytes": estimated,
+            "size_unknown_packages": sorted(unknown_names),
+            "repositories": {
+                "pacman": available_pacman,
+                "upstream": [],
+                "aur": [],
+                "zankouria": sorted(
+                    item["name"] for item in selected_available if item["source"] == "zankouria"
+                ),
+                "sources": selected_sources,
+                "configured": repo_names_list,
+                "insecure": repo_insecure_list,
+            },
+            "verification": {
+                "catalog_ok": True,
+                "manifest_ok": True,
+                "packages_verified": True,
+            },
+            "architecture": {
+                "detected": arch,
+                "required": base["hardware_requirements"]["architectures"],
+                "compatible": arch in base["hardware_requirements"]["architectures"],
+            },
+            "gpu": {
+                "detected": normalized_gpus,
+                "required": base["hardware_requirements"]["requires_gpu"],
+                "vendors": base["hardware_requirements"]["gpu_vendors"],
+                "compatible": not any(
+                    issue["code"] in ("GPU_REQUIRED", "GPU_VENDOR_INCOMPATIBLE")
+                    for issue in issues
+                ),
+                "compatible_addons": compatible_addons,
+                "detected_vendors": detected_vendors,
+            },
+            "system": {
+                "arch": arch,
+                "memory_total": _info_get(system_info, "memory_total", 0) or 0,
+                "storage_free": _info_get(system_info, "storage_free", 0) or 0,
+                "gpus": normalized_gpus,
+                "detected_gpu_vendors": detected_vendors,
+                "repositories": repo_names_list,
+                "insecure_repositories": repo_insecure_list,
+                "multilib_enabled": multilib_enabled,
+            },
+            "conflicts": [],
+        }
+    )
+    return plan
+
+
+# ---------------------------------------------------------------------------
+# Estado root-owned, selección pendiente y estado efectivo
+
+
+def _validate_state_record_shape(rec, where: str) -> None:
+    _check_keys(rec, STATE_RECORD_REQUIRED, set(), where)
+    if rec["status"] not in ("pending", "installed", "partial", "failed"):
+        raise ProfileError("STATE_INVALID", f"{where}.status inválido {rec['status']!r}")
+    _check_timestamp(rec["created_at"], f"{where}.created_at")
+    _check_timestamp(rec["updated_at"], f"{where}.updated_at")
+    if not isinstance(rec["requested_profile"], str) or not ID_RE.fullmatch(rec["requested_profile"]):
+        raise ProfileError("STATE_INVALID", f"{where}.requested_profile inválido")
+    _check_id_list(rec["selection"], f"{where}.selection")
+    _check_string_list(rec["packages"], f"{where}.packages")
+    roles = rec["package_roles"]
+    _check_keys(roles, set(ROLES), set(), f"{where}.package_roles")
+    for role in ROLES:
+        _check_string_list(roles[role], f"{where}.package_roles.{role}")
+    _check_string_list(rec["optional_selected"], f"{where}.optional_selected")
+    options = rec["options"]
+    _check_keys(options, {"include_optional"}, set(), f"{where}.options")
+    _check_string_list(options["include_optional"], f"{where}.options.include_optional")
+    consent = rec["consent"]
+    _check_keys(consent, STATE_CONSENT_REQUIRED, set(), f"{where}.consent")
+    for flag in ("plan_confirmed", "mixed_accepted", "proprietary_accepted"):
+        if not isinstance(consent[flag], bool):
+            raise ProfileError("STATE_INVALID", f"{where}.consent.{flag} debe ser bool")
+    if consent["accepted_at"] is not None:
+        _check_timestamp(consent["accepted_at"], f"{where}.consent.accepted_at")
+    _check_string_list(consent["packages"], f"{where}.consent.packages")
+    transaction = rec["transaction"]
+    _check_keys(transaction, STATE_TRANSACTION_REQUIRED, set(), f"{where}.transaction")
+    if not _is_nonempty_str(transaction["backend"]):
+        raise ProfileError("STATE_INVALID", f"{where}.transaction.backend inválido")
+    if transaction["status"] not in ("pending", "completed", "failed", "interrupted"):
+        raise ProfileError("STATE_INVALID", f"{where}.transaction.status inválido")
+    rc = transaction["returncode"]
+    if rc is not None and (not isinstance(rc, int) or isinstance(rc, bool)):
+        raise ProfileError("STATE_INVALID", f"{where}.transaction.returncode inválido")
+    _check_timestamp(transaction["started_at"], f"{where}.transaction.started_at")
+    if transaction["finished_at"] is not None:
+        _check_timestamp(transaction["finished_at"], f"{where}.transaction.finished_at")
+    if not isinstance(transaction["error"], str):
+        raise ProfileError("STATE_INVALID", f"{where}.transaction.error inválido")
+    verification = rec["verification"]
+    _check_keys(verification, STATE_VERIFICATION_REQUIRED, set(), f"{where}.verification")
+    if verification["checked_at"] is not None:
+        _check_timestamp(verification["checked_at"], f"{where}.verification.checked_at")
+    _check_string_list(verification["present"], f"{where}.verification.present")
+    _check_string_list(verification["missing"], f"{where}.verification.missing")
+
+
+def _validate_state_document_inner(doc: dict) -> dict:
+    if not isinstance(doc, dict):
+        raise ProfileError("STATE_INVALID", "state.json debe ser un objeto JSON")
+    _check_keys(doc, STATE_TOP_REQUIRED, set(), "state")
+    if doc["schema_version"] != CONTRACT_VERSION:
+        raise ProfileError(
+            "STATE_INVALID",
+            f"state.schema_version {doc['schema_version']!r} no soportada; esperada {CONTRACT_VERSION!r}",
+        )
+    if doc["kind"] != "zankouria.profile.state":
+        raise ProfileError("STATE_INVALID", f"state.kind inválido {doc['kind']!r}")
+    _check_timestamp(doc["updated_at"], "state.updated_at")
+    profiles = doc["profiles"]
+    if not isinstance(profiles, dict):
+        raise ProfileError("STATE_INVALID", "state.profiles debe ser un objeto")
+    for pid, record in profiles.items():
+        if not isinstance(pid, str) or not ID_RE.fullmatch(pid):
+            raise ProfileError("STATE_INVALID", f"state.profiles: id inválido {pid!r}")
+        _validate_state_record_shape(record, f"state.profiles.{pid}")
+        if record["requested_profile"] != pid:
+            raise ProfileError(
+                "STATE_INVALID",
+                f"state.profiles.{pid}.requested_profile {record['requested_profile']!r} incoherente",
+            )
+    return doc
+
+
+def validate_state_document(doc: dict) -> dict:
+    try:
+        return _validate_state_document_inner(doc)
+    except ProfileError as exc:
+        if exc.code == "STATE_INVALID":
+            raise
+        raise ProfileError("STATE_INVALID", exc.message) from exc
+
+
+def empty_state() -> dict:
+    return {
+        "schema_version": CONTRACT_VERSION,
+        "kind": "zankouria.profile.state",
+        "updated_at": "1970-01-01T00:00:00Z",
+        "profiles": {},
+    }
+
+
+def read_state(path: Path | str) -> dict:
+    state_path = Path(path)
+    if not state_path.exists():
+        return empty_state()
+    if not state_path.is_file():
+        raise ProfileError("STATE_INVALID", f"{state_path}: no es un archivo regular")
+    try:
+        text = state_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ProfileError("STATE_INVALID", f"no se pudo leer {state_path}: {exc}") from exc
+    try:
+        doc = json.loads(text)
+    except Exception as exc:
+        raise ProfileError("STATE_INVALID", f"state.json inválido en {state_path}: {exc}") from exc
+    try:
+        return validate_state_document(doc)
+    except ProfileError as exc:
+        raise ProfileError("STATE_INVALID", f"{state_path}: {exc.message}") from exc
+
+
+def write_state(path: Path | str, state: dict) -> None:
+    state_path = Path(path)
+    validate_state_document(state)
+    parent = state_path.parent
+    created = False
+    try:
+        if not parent.exists():
+            parent.mkdir(parents=True, mode=0o755)
+            created = True
+        if created:
+            os.chmod(parent, 0o755)
+    except OSError as exc:
+        raise ProfileError("STATE_INVALID", f"no se pudo crear directorio de estado {parent}: {exc}") from exc
+    tmp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=str(parent),
+            prefix=".state.json.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_name = handle.name
+            json.dump(state, handle, ensure_ascii=False, indent=2, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, 0o644)
+        os.replace(tmp_name, state_path)
+        tmp_name = None
+        try:
+            dir_fd = os.open(str(parent), os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except OSError:
+            pass
+    except OSError as exc:
+        raise ProfileError("STATE_INVALID", f"no se pudo escribir {state_path}: {exc}") from exc
+    finally:
+        if tmp_name:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+
+
+# Selección pendiente §5 ----------------------------------------------------
+
+
+def default_pending_selection() -> dict:
+    return {
+        "schema_version": CONTRACT_VERSION,
+        "kind": "zankouria.profile-selection",
+        "status": "empty",
+        "source": "archinstall",
+        "created_at": "1970-01-01T00:00:00Z",
+        "profiles": [],
+        "options": {"include_optional": False},
+        "notes": "",
+    }
+
+
+def validate_pending_selection_document(
+    doc: dict, profiles: dict[str, dict] | None = None
+) -> dict:
+    if not isinstance(doc, dict):
+        raise ProfileError("PENDING_SELECTION_INVALID", "profile-selection.json debe ser un objeto JSON")
+    try:
+        _check_keys(doc, SELECTION_REQUIRED, set(), "profile-selection")
+    except ProfileError as exc:
+        raise ProfileError("PENDING_SELECTION_INVALID", exc.message) from exc
+    if doc["schema_version"] != CONTRACT_VERSION:
+        raise ProfileError(
+            "PENDING_SELECTION_INVALID",
+            f"profile-selection.schema_version {doc['schema_version']!r} no soportada",
+        )
+    if doc["kind"] != "zankouria.profile-selection":
+        raise ProfileError("PENDING_SELECTION_INVALID", f"profile-selection.kind inválido {doc['kind']!r}")
+    if doc["status"] not in ("empty", "pending"):
+        raise ProfileError(
+            "PENDING_SELECTION_INVALID",
+            f"profile-selection.status inválido {doc['status']!r}",
+        )
+    if doc["source"] not in ("archinstall", "calamares"):
+        raise ProfileError(
+            "PENDING_SELECTION_INVALID",
+            f"profile-selection.source inválido {doc['source']!r}",
+        )
+    if not isinstance(doc["created_at"], str) or not doc["created_at"].strip():
+        raise ProfileError("PENDING_SELECTION_INVALID", "profile-selection.created_at inválido")
+    profiles_list = doc["profiles"]
+    if not isinstance(profiles_list, list) or not all(
+        isinstance(item, str) and ID_RE.fullmatch(item) for item in profiles_list
+    ):
+        raise ProfileError(
+            "PENDING_SELECTION_INVALID",
+            "profile-selection.profiles debe ser lista de IDs válidos",
+        )
+    if len(set(profiles_list)) != len(profiles_list):
+        raise ProfileError("PENDING_SELECTION_INVALID", "profile-selection.profiles contiene duplicados")
+    options = doc["options"]
+    try:
+        _check_keys(options, {"include_optional"}, set(), "profile-selection.options")
+    except ProfileError as exc:
+        raise ProfileError("PENDING_SELECTION_INVALID", exc.message) from exc
+    if not isinstance(options["include_optional"], bool):
+        raise ProfileError(
+            "PENDING_SELECTION_INVALID",
+            "profile-selection.options.include_optional debe ser bool",
+        )
+    if not isinstance(doc["notes"], str):
+        raise ProfileError("PENDING_SELECTION_INVALID", "profile-selection.notes debe ser string")
+    if doc["status"] == "empty" and profiles_list:
+        raise ProfileError(
+            "PENDING_SELECTION_INVALID",
+            "profile-selection.status=empty exige profiles vacío",
+        )
+    if doc["status"] == "pending" and not profiles_list:
+        raise ProfileError(
+            "PENDING_SELECTION_INVALID",
+            "profile-selection.status=pending exige profiles no vacío",
+        )
+    if profiles is not None:
+        for pid in profiles_list:
+            if pid not in profiles:
+                raise ProfileError("UNKNOWN_PROFILE", f"selección pendiente referencia perfil desconocido {pid!r}")
+    return doc
+
+
+def read_pending_selection(
+    path: Path | str | None = None, profiles: dict[str, dict] | None = None
+) -> dict:
+    sel_path = Path(path) if path is not None else Path(DEFAULT_SELECTION_PATH)
+    if not sel_path.exists():
+        return default_pending_selection()
+    if not sel_path.is_file():
+        raise ProfileError("PENDING_SELECTION_INVALID", f"{sel_path}: no es un archivo regular")
+    try:
+        text = sel_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ProfileError("PENDING_SELECTION_INVALID", f"no se pudo leer {sel_path}: {exc}") from exc
+    try:
+        doc = json.loads(text)
+    except Exception as exc:
+        raise ProfileError("PENDING_SELECTION_INVALID", f"JSON inválido en {sel_path}: {exc}") from exc
+    return validate_pending_selection_document(doc, profiles)
+
+
+# Estado efectivo ----------------------------------------------------------
+
+
+def _record_problem(record, pid: str, profile: dict, catalog: dict[str, dict]) -> str | None:
+    if not isinstance(record, dict):
+        return "registro no es un objeto"
+    try:
+        _validate_state_record_shape(record, f"state.profiles.{pid}")
+    except ProfileError as exc:
+        return f"registro inválido: {exc.message}"
+    if record["requested_profile"] != pid:
+        return f"requested_profile {record['requested_profile']!r} no coincide con {pid!r}"
+    declared = {pkg["name"] for pkg in profile["packages"]}
+    required = {
+        pkg["name"] for pkg in profile["packages"] if pkg["role"] == "required"
+    }
+    packages = list(record["packages"])
+    for name in packages:
+        if name not in catalog:
+            return f"paquete {name!r} desconocido en el catálogo"
+    missing_required = sorted(required - set(packages))
+    if missing_required:
+        return f"registro no incluye paquetes required del perfil: {missing_required}"
+    # Debe incluir al menos los paquetes declarados por el perfil que estén en
+    # la selección resuelta; los de Base/dependencias también son válidos.
+    unknown_to_profile = [name for name in packages if name not in declared]
+    # Permitir paquetes de base/dependencias conocidos del catálogo.
+    if unknown_to_profile and not required:
+        return f"registro con paquetes ajenos al perfil: {unknown_to_profile}"
+    roles = record["package_roles"]
+    role_names = [n for role in ROLES for n in roles[role]]
+    if sorted(role_names) != sorted(packages):
+        return "package_roles no coincide con packages"
+    for role in ROLES:
+        for name in roles[role]:
+            if name not in packages:
+                return f"package_roles.{role} contiene {name!r} ausente de packages"
+    for name in packages:
+        entry = catalog.get(name)
+        if entry is None:
+            continue
+        if entry["license_class"] == "Mixed" and not record["consent"]["mixed_accepted"]:
+            return f"paquete Mixed {name!r} sin consentimiento mixed_accepted"
+        if entry["license_class"] == "Proprietary" and not record["consent"]["proprietary_accepted"]:
+            return f"paquete Proprietary {name!r} sin consentimiento proprietary_accepted"
+    if record["status"] == "installed" and not record["consent"]["plan_confirmed"]:
+        return "registro installed sin plan_confirmed"
+    return None
+
+
+def installed_status(
+    profiles: dict[str, dict],
+    catalog: dict[str, dict] | None = None,
+    installed_packages: set[str] | list[str] | None = None,
+    records: dict | None = None,
+    pending_selection: dict | None = None,
+) -> list[dict]:
+    """Estado efectivo por perfil; verifica paquetes reales (pacman -Qq)."""
+    if installed_packages is None:
+        raise ProfileError(
+            "PACKAGE_QUERY_UNAVAILABLE",
+            "no se pudo consultar pacman -Qq; no se puede verificar el estado real",
+        )
+    if catalog is None:
+        catalog = {}
+    installed = {str(name) for name in installed_packages}
+    records_map = records if isinstance(records, dict) else {}
+    if isinstance(records_map, dict) and "profiles" in records_map and isinstance(records_map["profiles"], dict):
+        records_map = records_map["profiles"]
+    pending_ids: set[str] = set()
+    pending_source = ""
+    if isinstance(pending_selection, dict) and pending_selection.get("status") == "pending":
+        pending_ids = set(pending_selection.get("profiles", []))
+        pending_source = str(pending_selection.get("source", ""))
+
+    labels = {
+        "installed": "Installed",
+        "partially_installed": "Partially installed",
+        "pending": "Pending",
+        "not_installed": "Not installed",
+        "inconsistent": "Inconsistent",
+    }
+    report: list[dict] = []
+    for pid in sorted(profiles, key=lambda p: (p != "base", p)):
+        profile = profiles[pid]
+        required_names = sorted(
+            pkg["name"] for pkg in profile["packages"] if pkg["role"] == "required"
+        )
+        record = records_map.get(pid)
+        registered = record is not None
+        intent_state = "none"
+        if pid in pending_ids:
+            intent_state = "pending-selection"
+        if registered and isinstance(record, dict) and isinstance(record.get("status"), str):
+            intent_state = str(record["status"])
+        status = ""
+        detail = ""
+        expected: list[str] = required_names
+        missing: list[str] = []
+        present_count = 0
+        record_problem = None
+        if registered:
+            record_problem = _record_problem(record, pid, profile, catalog)
+        if record_problem:
+            status = "inconsistent"
+            detail = record_problem
+            if isinstance(record, dict) and isinstance(record.get("packages"), list):
+                expected = [x for x in record["packages"] if isinstance(x, str)]
+            present_count = sum(1 for name in expected if name in installed)
+            missing = [name for name in expected if name not in installed]
+        elif registered:
+            expected = list(record["packages"])
+            missing = sorted(name for name in expected if name not in installed)
+            present_count = len(expected) - len(missing)
+            rstatus = record["status"]
+            if not missing:
+                status = "installed"
+                detail = "paquetes esperados presentes según pacman"
+                if rstatus == "pending":
+                    detail = "paquetes presentes según pacman (registro pending reconciliable)"
+            elif present_count == 0:
+                if rstatus == "pending":
+                    status = "pending"
+                    detail = "selección pendiente; ningún paquete esperado instalado aún"
+                elif rstatus == "installed":
+                    status = "inconsistent"
+                    detail = "registro installed pero ningún paquete esperado está presente"
+                else:
+                    status = "not_installed"
+                    detail = f"último intento {rstatus} sin paquetes esperados presentes"
+            elif present_count == len(expected):
+                status = "installed"
+                detail = "paquetes esperados presentes según pacman"
+            else:
+                status = "partially_installed"
+                if rstatus == "installed":
+                    detail = f"faltan paquetes tras desinstalación/estado parcial: {', '.join(missing)}"
+                else:
+                    detail = f"transacción {rstatus}; faltan: {', '.join(missing)}"
+        else:
+            # Sin registro: se verifica el estado real frente a required del manifiesto.
+            expected = required_names
+            missing = sorted(name for name in expected if name not in installed)
+            present_count = len(expected) - len(missing)
+            if not missing:
+                status = "installed"
+                detail = "todos los paquetes required presentes según pacman (sin registro previo)"
+            elif present_count == 0:
+                if pid in pending_ids:
+                    status = "pending"
+                    detail = (
+                        f"selección pendiente ({pending_source or 'instalador'}); "
+                        "ejecuta zankouria profile plan/install"
+                    )
+                else:
+                    status = "not_installed"
+                    detail = "ningún paquete required instalado"
+            else:
+                status = "partially_installed"
+                detail = f"algunos paquetes required presentes; faltan: {', '.join(missing)}"
+
+        corrective = ""
+        if status in ("partially_installed", "inconsistent"):
+            corrective = f"zankouria profile install {pid}"
+        elif status == "pending":
+            corrective = f"zankouria profile plan {pid} && zankouria profile install {pid}"
+        elif status == "not_installed":
+            corrective = f"zankouria profile install {pid}"
+        report.append(
+            {
+                "id": pid,
+                "name": profile["name"],
+                "kind": profile["kind"],
+                "status": status,
+                "status_label": labels[status],
+                "installed": status == "installed",
+                "registered": registered,
+                "intent_state": intent_state,
+                "packages_present": present_count,
+                "packages_required": len(expected),
+                "packages_expected": expected,
+                "missing": missing,
+                "detail": detail,
+                "corrective": corrective,
+                "optional_selected": (
+                    list(record.get("optional_selected", [])) if isinstance(record, dict) else []
+                ),
+                "selection": (
+                    list(record.get("selection", [])) if isinstance(record, dict) else []
+                ),
+                "consent": (
+                    dict(record.get("consent", {})) if isinstance(record, dict) else {}
+                ),
+                "transaction": (
+                    dict(record.get("transaction", {})) if isinstance(record, dict) else {}
+                ),
+            }
+        )
+    return report
+
+
+# ---------------------------------------------------------------------------
+# CLI del validador (interfaz de subproceso estable)
 
 
 def _default_paths() -> tuple[Path, Path]:
@@ -833,6 +2202,7 @@ def build_parser() -> argparse.ArgumentParser:
     res.add_argument("--profiles-dir", type=Path, default=default_profiles)
     res.add_argument("--catalog", type=Path, default=default_catalog)
     res.add_argument("--profile", action="append", default=[], dest="profiles")
+    res.add_argument("--include-optional", action="append", default=[])
     res.add_argument("--json", action="store_true")
     return parser
 
@@ -876,7 +2246,9 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"{row['id']}\t{row['kind']}\t{flag}\t{row['name']}")
             return 0
         if args.command == "resolve":
-            plan = resolve_profiles(catalog, profiles, args.profiles)
+            plan = resolve_profiles(
+                catalog, profiles, args.profiles, include_optional=args.include_optional
+            )
             if as_json:
                 print(json.dumps(plan, ensure_ascii=False, sort_keys=True))
             else:
