@@ -1,4 +1,4 @@
-"""Información de GPU. Solo detección; no valida drivers ni cómputo."""
+"""Información de GPU. Detecta hardware/driver; no valida cómputo."""
 
 from __future__ import annotations
 
@@ -15,11 +15,12 @@ def summary() -> str:
     devices = system.gpu_devices()
     if not devices:
         return "No se detectaron GPU en /sys/class/drm."
-    lines = ["GPU detectadas (solo identificación de hardware):"]
+    lines = ["GPU detectadas (identificación de hardware y driver vinculado):"]
     for device in devices:
+        driver = device.get("driver") or "sin driver"
         lines.append(
             f"- {device['vendor']} dispositivo {device['device_id']} "
-            f"(vendor {device['vendor_id']}, {device['path']})"
+            f"(vendor {device['vendor_id']}, {device['path']}, driver {driver})"
         )
         note = NOTES.get(device["vendor"])
         if note:

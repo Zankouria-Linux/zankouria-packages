@@ -1,0 +1,533 @@
+schema_version: '1.0'
+id: development
+name: Development
+description: 'Estación de desarrollo y productividad FOSS-first: Git, shell, editores,
+  depuración, compilación C/C++, contenedores, terminal, herramientas CLI y Python.
+  No incluye drivers GPU ni frameworks AI.'
+kind: development
+default_enabled: false
+depends_on:
+- base
+conflicts_with: []
+packages:
+- name: git
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - curl
+  - expat
+  - grep
+  - openssl
+  - pcre2
+  - perl
+  - perl-error
+  - perl-mailtools
+  - shadow
+  - zlib-ng
+  hardware_conditions: []
+  justification: '[Git] Control de versiones distribuido; base del flujo de trabajo
+    del perfil.'
+- name: git-lfs
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - git
+  hardware_conditions: []
+  justification: '[Git] Soporte Git Large File Storage para repositorios con binarios.'
+- name: shellcheck
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - ghc-libs
+  - haskell-aeson
+  - haskell-diff
+  - haskell-fgl
+  - haskell-quickcheck
+  - haskell-regex-tdfa
+  hardware_conditions: []
+  justification: '[Shell] Análisis estático de scripts de shell para detectar errores.'
+- name: shfmt
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - glibc
+  hardware_conditions: []
+  justification: '[Shell] Formateador determinista de scripts de shell.'
+- name: direnv
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - glibc
+  hardware_conditions: []
+  justification: '[Shell] Carga automática de entornos de proyecto por directorio.'
+- name: fzf
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - bash
+  - glibc
+  hardware_conditions: []
+  justification: '[Productividad] Buscador difuso interactivo para terminal y flujos
+    Git.'
+- name: ripgrep
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - glibc
+  - libgcc
+  - pcre2
+  hardware_conditions: []
+  justification: '[Productividad] Búsqueda recursiva rápida de texto en código.'
+- name: fd
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - glibc
+  - jemalloc
+  - libgcc
+  hardware_conditions: []
+  justification: '[Productividad] Buscador de archivos orientado a desarrollo.'
+- name: jq
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - glibc
+  - oniguruma
+  hardware_conditions: []
+  justification: '[Productividad] Procesamiento de JSON en línea de comandos.'
+- name: yq
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - jq
+  - python-argcomplete
+  - python-tomlkit
+  - python-xmltodict
+  - python-yaml
+  hardware_conditions: []
+  justification: '[Productividad] Procesamiento de YAML en línea de comandos.'
+- name: hyperfine
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - libgcc
+  hardware_conditions: []
+  justification: '[Productividad] Benchmarking reproducible de comandos y scripts.'
+- name: just
+  source: extra
+  license_class: FOSS
+  role: optional
+  dependencies:
+  - glibc
+  - libgcc
+  hardware_conditions: []
+  justification: '[Productividad] Ejecutor de tareas de proyecto (justfile) para flujos
+    reproducibles.'
+- name: neovim
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - glibc
+  - libgcc
+  - libluv
+  - libutf8proc
+  - libuv
+  - libvterm
+  - lua51-lpeg
+  - luajit
+  - msgpack-c
+  - tree-sitter
+  - tree-sitter-c
+  - tree-sitter-lua
+  - tree-sitter-markdown
+  - tree-sitter-query
+  - tree-sitter-vim
+  - tree-sitter-vimdoc
+  - unibilium
+  hardware_conditions: []
+  justification: '[Editores] Editor modal extensible en terminal con soporte LSP y
+    treesitter.'
+- name: vim
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - acl
+  - glibc
+  - gpm
+  - libgcrypt
+  - vim-runtime
+  - zlib
+  hardware_conditions: []
+  justification: '[Editores] Editor vi clásico como alternativa en terminal.'
+- name: gdb
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - bash
+  - boost-libs
+  - expat
+  - gdb-common
+  - glibc
+  - gmp
+  - libelf
+  - libgcc
+  - libstdc++
+  - mpfr
+  - ncurses
+  - python
+  - readline
+  - source-highlight
+  - xxhash
+  - xz
+  - zstd
+  hardware_conditions: []
+  justification: '[Depuración] Depurador GNU para C/C++ y binarios ELF.'
+- name: strace
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - glibc
+  - libunwind
+  hardware_conditions: []
+  justification: '[Depuración] Traza de llamadas al sistema para diagnóstico de procesos.'
+- name: valgrind
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - debuginfod
+  - glibc
+  - perl
+  hardware_conditions: []
+  justification: '[Depuración] Detección de errores de memoria y análisis de rendimiento.'
+- name: gcc
+  source: core
+  license_class: FOSS
+  role: required
+  dependencies:
+  - binutils
+  - glibc
+  - gmp
+  - libasan
+  - libgcc
+  - libhwasan
+  - liblsan
+  - libmpc
+  - libstdc++
+  - libtsan
+  - libubsan
+  - mpfr
+  - zlib
+  - zstd
+  hardware_conditions: []
+  justification: '[Compilación] Compilador C/C++ de la toolchain base.'
+- name: binutils
+  source: core
+  license_class: FOSS
+  role: required
+  dependencies:
+  - glibc
+  - jansson
+  - libelf
+  - libgcc
+  - libstdc++
+  - zlib
+  - zstd
+  hardware_conditions: []
+  justification: '[Compilación] Ensamblador, enlazador y utilidades binarias de GNU.'
+- name: make
+  source: core
+  license_class: FOSS
+  role: required
+  dependencies:
+  - glibc
+  - guile
+  hardware_conditions: []
+  justification: '[Compilación] Gestor de builds Make para proyectos C/C++ y scripts.'
+- name: pkgconf
+  source: core
+  license_class: FOSS
+  role: required
+  dependencies:
+  - glibc
+  hardware_conditions: []
+  justification: '[Compilación] Resolución de flags de compilación (pkg-config).'
+- name: clang
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - clang-libs
+  - compiler-rt
+  - gcc
+  - libgcc
+  - libxml2
+  - llvm
+  - llvm-libs
+  hardware_conditions: []
+  justification: '[Compilación] Compilador C/C++ basado en LLVM y frontend de herramientas.'
+- name: cmake
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - cppdap
+  - curl
+  - expat
+  - glibc
+  - hicolor-icon-theme
+  - jsoncpp
+  - libarchive
+  - libgcc
+  - libstdc++
+  - libuv
+  - ncurses
+  - rhash
+  - zlib
+  hardware_conditions: []
+  justification: '[Compilación] Sistema de generación de builds multiplataforma.'
+- name: ninja
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - glibc
+  - libgcc
+  - libstdc++
+  hardware_conditions: []
+  justification: '[Compilación] Backend de build rápido para CMake y Meson.'
+- name: meson
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - bash
+  - ninja
+  - python
+  - python-tqdm
+  hardware_conditions: []
+  justification: '[Compilación] Sistema de build moderno basado en Ninja.'
+- name: autoconf
+  source: core
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - awk
+  - diffutils
+  - m4
+  - perl
+  - sh
+  hardware_conditions: []
+  justification: '[Compilación] Generación de scripts configure para proyectos autotools.'
+- name: automake
+  source: core
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - bash
+  - perl
+  hardware_conditions: []
+  justification: '[Compilación] Generación de Makefiles portables con autotools.'
+- name: libtool
+  source: core
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - glibc
+  - sh
+  - tar
+  hardware_conditions: []
+  justification: '[Compilación] Abstracción de enlazado de bibliotecas en autotools.'
+- name: podman
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - catatonit
+  - conmon
+  - containers-common
+  - glibc
+  - gpgme
+  - libgcc
+  - libseccomp
+  - nftables
+  - oci-runtime
+  - passt
+  - shadow
+  - sqlite
+  hardware_conditions: []
+  justification: '[Contenedores] Gestión de contenedores OCI sin daemon y con soporte
+    rootless.'
+- name: buildah
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - containers-common
+  - glibc
+  - gpgme
+  - libseccomp
+  - oci-runtime
+  - passt
+  - skopeo
+  - sqlite
+  hardware_conditions: []
+  justification: '[Contenedores] Construcción de imágenes de contenedor OCI.'
+- name: skopeo
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - containers-common
+  - device-mapper
+  - gpgme
+  - sqlite
+  hardware_conditions: []
+  justification: '[Contenedores] Inspección, copia y firma de imágenes de contenedor.'
+- name: tmux
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - libevent
+  - libutempter
+  - ncurses
+  - systemd-libs
+  hardware_conditions: []
+  justification: '[Terminal] Multiplexor de terminal para sesiones persistentes.'
+- name: python
+  source: core
+  license_class: FOSS
+  role: required
+  dependencies:
+  - bzip2
+  - expat
+  - gdbm
+  - libffi
+  - libnsl
+  - libxcrypt
+  - mpdecimal
+  - openssl-3
+  - tzdata
+  - zlib
+  - zstd
+  hardware_conditions: []
+  justification: '[Python] Intérprete Python del sistema usado por herramientas y
+    CLI Zankouria.'
+- name: uv
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - bzip2
+  - glibc
+  - jemalloc
+  - libgcc
+  - zstd
+  hardware_conditions: []
+  justification: '[Python] Gestor rápido de entornos y dependencias Python.'
+- name: python-pip
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python
+  - python-attrs
+  - python-cryptography
+  - python-filelock
+  - python-wheel
+  hardware_conditions: []
+  justification: '[Python] Instalador de paquetes Python estándar de la distribución.'
+- name: python-virtualenv
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python
+  - python-distlib
+  - python-filelock
+  - python-platformdirs
+  - python-python-discovery
+  hardware_conditions: []
+  justification: '[Python] Creación de entornos virtuales Python aislados.'
+- name: python-pytest
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - python-iniconfig
+  - python-packaging
+  - python-pluggy
+  - python-pygments
+  hardware_conditions: []
+  justification: '[Python] Framework de pruebas unitarias y funcionales en Python.'
+- name: ruff
+  source: extra
+  license_class: FOSS
+  role: required
+  dependencies:
+  - glibc
+  - jemalloc
+  - libgcc
+  hardware_conditions: []
+  justification: '[Python] Linter y formateador rápido para Python.'
+- name: pre-commit
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python-cfgv
+  - python-identify
+  - python-nodeenv
+  - python-toml
+  - python-virtualenv
+  - python-yaml
+  hardware_conditions: []
+  justification: '[Python] Gestión de hooks de calidad ejecutados antes de cada commit.'
+- name: python-build
+  source: extra
+  license_class: FOSS
+  role: recommended
+  dependencies:
+  - python
+  - python-packaging
+  - python-pyproject-hooks
+  hardware_conditions: []
+  justification: '[Python] Construcción de paquetes Python (PEP 517) reproducible.'
+hardware_requirements:
+  architectures:
+  - x86_64
+  min_ram_gb: 4
+  min_disk_gb: 15
+  requires_gpu: false
+  gpu_vendors: []
+  notes:
+  - 'Sin requisitos de GPU: no incluye drivers ni stacks de cómputo; los add-ons GPU
+    son explícitos y opcionales.'
+  - Espacio mínimo orientativo para toolchain y artefactos de build locales; no incluye
+    modelos ni datasets.
+warnings:
+- 'Perfil FOSS-first: no incluye paquetes Mixed ni Proprietary; los componentes no
+  libres solo pueden llegar mediante add-ons GPU explícitos con consentimiento.'
+- No incluye drivers GPU ni frameworks AI; añade add-ons GPU de forma explícita si
+  se necesitan.
+documentation:
+- profiles/README.md
+- profiles/docs/ARCHITECTURE.md
+- profiles/docs/CATALOG.md
+- profiles/development/README.md

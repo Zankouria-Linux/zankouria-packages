@@ -3,15 +3,15 @@
 pkgname=zankouria-cli
 pkgver=0.1.0
 pkgrel=1
-pkgdesc="Zankouria Linux command line tools (doctor, system, gpu, repo)"
+pkgdesc="Zankouria Linux command line tools (welcome, profile, doctor, system, gpu, repo)"
 arch=('any')
 url="https://zankouria.example"
 license=('GPL-3.0-or-later')
-depends=('python')
+depends=('python' 'python-yaml')
 provides=('zankouria')
 optdepends=('pciutils: detección alternativa de GPU')
 source=('zankouria-cli-0.1.0.tar.gz')
-sha256sums=('bca65255168b2775d7318bd9dcd1324bb1b5d2c515d4e19a99beecf6d2ab7dbf')
+sha256sums=('ba336f7b28f60f2cc96ec7804129b98f36ee1fbaf7bc30a2c1d0455b3f199c23')
 
 package() {
     local src="$srcdir/zankouria-cli-0.1.0"

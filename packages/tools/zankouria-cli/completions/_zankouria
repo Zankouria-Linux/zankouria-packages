@@ -7,7 +7,22 @@ _zankouria() {
     'doctor:diagnóstico del sistema'
     'gpu:información de GPU'
     'repo:estado de repositorios'
+    'welcome:bienvenida de primer arranque (solo lectura)'
+    'profile:perfiles disponibles y planificación'
   )
-  _describe 'command' commands
+  if (( CURRENT == 2 )); then
+    _describe 'command' commands
+  elif (( CURRENT == 3 )) && [[ $words[2] == "profile" ]]; then
+    local -a profile_commands
+    profile_commands=(
+      'list:listar perfiles disponibles'
+      'show:detalle de un perfil'
+      'check:comprobar compatibilidad y conflictos'
+      'plan:previsualizar paquetes y cambios'
+      'install:plan con confirmación y backend seco'
+      'installed:consultar perfiles instalados'
+    )
+    _describe 'profile command' profile_commands
+  fi
 }
 _zankouria "$@"
