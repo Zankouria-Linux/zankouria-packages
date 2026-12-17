@@ -416,6 +416,17 @@ class TestWelcome(unittest.TestCase):
         self.assertIn("PENDING_SELECTION_INVALID", text)
         self.assertIn("development (Development)", text)
 
+    def test_welcome_no_false_partial_from_shared_packages(self):
+        data = self._collect(installed={"base", "zankouria-base", "python", "git"})
+        by_id = {item["id"]: item for item in data["profiles_available"]}
+        self.assertEqual(by_id["base"]["status"], "installed")
+        self.assertEqual(by_id["development"]["status"], "not_installed")
+        self.assertEqual(data["profiles_installed"][0]["id"], "base")
+        self.assertEqual(data["profiles_attention"], [])
+        text = welcome.render(data)
+        self.assertNotIn("Partially installed", text)
+        self.assertIn("development (Development) [opcional] — estado: Not installed", text)
+
     def test_cli_welcome_json_and_text(self):
         data = self._collect()
         with mock.patch.object(cli.welcome, "collect", return_value=data):
@@ -443,33 +454,93 @@ class TestWelcomeAutostart(unittest.TestCase):
     SCRIPT = PACKAGE_DIR / "zankouria-welcome-autostart"
     DESKTOP = PACKAGE_DIR / "autostart" / "zankouria-welcome.desktop"
 
-    def test_desktop_entry_only_user_kde(self):
+    def test_desktop_entry_only_user_kde_order(self):
         parser = configparser.ConfigParser(interpolation=None)
         parser.read(self.DESKTOP, encoding="utf-8")
         entry = parser["Desktop Entry"]
         self.assertEqual(entry["Type"], "Application")
         self.assertEqual(entry["OnlyShowIn"], "KDE;")
+        self.assertEqual(entry["X-KDE-autostart-after"], "panel")
         self.assertEqual(entry["Exec"], "/usr/lib/zankouria/zankouria-welcome-autostart")
         self.assertEqual(entry["Terminal"], "false")
         self.assertNotIn("sudo", self.DESKTOP.read_text(encoding="utf-8").lower())
         self.assertTrue(self.SCRIPT.is_file())
         self.assertTrue(os.access(self.SCRIPT, os.X_OK))
-        self.assertNotIn("sudo", self.SCRIPT.read_text(encoding="utf-8").lower())
+        script = self.SCRIPT.read_text(encoding="utf-8")
+        self.assertNotIn("sudo", script.lower())
+        self.assertIn("kdialog --msgbox --title \"Zankouria Welcome\"", script)
+        self.assertNotIn("--textbox", script)
+        self.assertIn("welcome-seen NO se marca", script)
+        self.assertIn("autostart.log", script)
+        self.assertIn("X-KDE-autostart-after=panel", self.DESKTOP.read_text(encoding="utf-8"))
 
-    def _fake_bin(self, tmp, *, fake_id=None, kdialog_log=None):
+    def _fake_bin(
+        self,
+        tmp,
+        *,
+        fake_id=None,
+        kdialog_log=None,
+        kdialog_rc=0,
+        zenity_log=None,
+        zenity_rc=0,
+        konsole_log=None,
+        notify_log=None,
+        sleep_log=None,
+    ):
         bin_dir = Path(tmp) / "bin"
         bin_dir.mkdir(exist_ok=True)
+        # PATH aislado del host: utilidades mínimas reales + fakes de tools.
+        for name in ("date", "mktemp", "mkdir", "cat", "rm", "id"):
+            if name == "id" and fake_id is not None:
+                continue
+            target = Path("/usr/bin") / name
+            if target.exists() and not (bin_dir / name).exists():
+                os.symlink(target, bin_dir / name)
         if fake_id is not None:
             (bin_dir / "id").write_text(f"#!/bin/sh\necho {fake_id}\n", encoding="utf-8")
             (bin_dir / "id").chmod(0o755)
+        if sleep_log is not None:
+            (bin_dir / "sleep").write_text(
+                "#!/bin/sh\n"
+                f"printf '%s\\n' \"$*\" >> {sleep_log}\n"
+                "exit 0\n",
+                encoding="utf-8",
+            )
+        else:
+            (bin_dir / "sleep").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        (bin_dir / "sleep").chmod(0o755)
         if kdialog_log is not None:
             (bin_dir / "kdialog").write_text(
                 "#!/bin/sh\n"
                 f"printf '%s\\n' \"$*\" >> {kdialog_log}\n"
-                "exit 0\n",
+                f"exit {kdialog_rc}\n",
                 encoding="utf-8",
             )
             (bin_dir / "kdialog").chmod(0o755)
+        if zenity_log is not None:
+            (bin_dir / "zenity").write_text(
+                "#!/bin/sh\n"
+                f"printf '%s\\n' \"$*\" >> {zenity_log}\n"
+                f"exit {zenity_rc}\n",
+                encoding="utf-8",
+            )
+            (bin_dir / "zenity").chmod(0o755)
+        if konsole_log is not None:
+            (bin_dir / "konsole").write_text(
+                "#!/bin/sh\n"
+                f"printf '%s\\n' \"$*\" >> {konsole_log}\n"
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            (bin_dir / "konsole").chmod(0o755)
+        if notify_log is not None:
+            (bin_dir / "notify-send").write_text(
+                "#!/bin/sh\n"
+                f"printf '%s\\n' \"$*\" >> {notify_log}\n"
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            (bin_dir / "notify-send").chmod(0o755)
         (bin_dir / "zankouria").write_text(
             "#!/bin/sh\necho 'WELCOME-TEXT-FAKE'\n", encoding="utf-8"
         )
@@ -484,13 +555,14 @@ class TestWelcomeAutostart(unittest.TestCase):
                 "XDG_STATE_HOME": str(Path(tmp) / "state"),
                 "XDG_CURRENT_DESKTOP": "KDE",
                 "DISPLAY": ":99",
-                "PATH": f"{Path(tmp) / 'bin'}:/usr/bin:/bin",
+                "PATH": str(Path(tmp) / "bin"),
             }
         )
+        env.pop("WAYLAND_DISPLAY", None)
         if extra_env:
             env.update(extra_env)
         return subprocess.run(
-            ["bash", str(self.SCRIPT), *args],
+            [shutil.which("bash") or "/bin/bash", str(self.SCRIPT), *args],
             capture_output=True,
             text=True,
             env=env,
@@ -502,12 +574,11 @@ class TestWelcomeAutostart(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "kdialog.log"
             self._fake_bin(tmp, fake_id=0, kdialog_log=log)
-            # PATH con id falso 0; /usr/bin/id real vendría después, así que el
-            # fake id se usa por orden PATH.
             result = self._run_script(tmp)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(log.exists())
         self.assertFalse((Path(tmp) / "state").exists())
+        self.assertFalse((Path(tmp) / "home").exists())
 
     def test_autostart_sddm_greeter_guard_does_nothing(self):
         if os.geteuid() == 0:
@@ -522,30 +593,103 @@ class TestWelcomeAutostart(unittest.TestCase):
         self.assertFalse(log.exists())
         self.assertFalse((Path(tmp) / "state").exists())
 
-    def test_autostart_shows_once_sentinel_and_force(self):
+    def test_autostart_kdialog_once_sentinel_force_and_log(self):
         if os.geteuid() == 0:
             self.skipTest("el script está pensado para sesión de usuario no-root")
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "kdialog.log"
-            self._fake_bin(tmp, kdialog_log=log)
+            sleep_log = Path(tmp) / "sleep.log"
+            self._fake_bin(tmp, kdialog_log=log, kdialog_rc=0, sleep_log=sleep_log)
             result = self._run_script(tmp)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("--textbox", log.read_text(encoding="utf-8"))
+            kd_calls = log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(kd_calls), 1)
+            self.assertIn("--msgbox", kd_calls[0])
+            self.assertIn("--title Zankouria Welcome", kd_calls[0])
+            self.assertIn("WELCOME-TEXT-FAKE", kd_calls[0])
+            self.assertNotIn("--textbox", kd_calls[0])
+            self.assertEqual(sleep_log.read_text(encoding="utf-8").strip(), "2")
             sentinel = Path(tmp) / "state" / "zankouria" / "welcome-seen"
             self.assertTrue(sentinel.is_file())
             self.assertIn("closed_at=", sentinel.read_text(encoding="utf-8"))
+            start_log = (Path(tmp) / "state" / "zankouria" / "autostart.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("kdialog --msgbox mostrado y confirmado", start_log)
+            self.assertIn("welcome-seen actualizado", start_log)
             # Segundo login: no reaparece.
             result = self._run_script(tmp)
             self.assertEqual(result.returncode, 0)
             self.assertEqual(len(log.read_text(encoding="utf-8").splitlines()), 1)
-            # Reinicio manual --force: vuelve a mostrarse.
-            result = self._run_script(tmp, args=("--force",))
+            # Reinicio manual --force: vuelve a mostrarse (con delay configurable).
+            result = self._run_script(
+                tmp, args=("--force",), extra_env={"ZANKOURIA_WELCOME_DELAY": "0"}
+            )
             self.assertEqual(result.returncode, 0)
             self.assertEqual(len(log.read_text(encoding="utf-8").splitlines()), 2)
             # Borrar sentinel (documentado) permite mostrarla de nuevo.
             sentinel.unlink()
             result = self._run_script(tmp)
             self.assertEqual(len(log.read_text(encoding="utf-8").splitlines()), 3)
+
+    def test_autostart_no_sentinel_without_confirmed_gui(self):
+        if os.geteuid() == 0:
+            self.skipTest("requiere usuario no-root para la sesión")
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "kdialog.log"
+            self._fake_bin(tmp, kdialog_log=log, kdialog_rc=1)
+            result = self._run_script(tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(log.read_text(encoding="utf-8").splitlines()), 1)
+            self.assertFalse((Path(tmp) / "state" / "zankouria" / "welcome-seen").exists())
+            text = (Path(tmp) / "state" / "zankouria" / "autostart.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("kdialog --msgbox no confirmado (rc=1)", text)
+            self.assertIn("welcome-seen NO se marca", text)
+
+    def test_autostart_zenity_confirmed_marks_sentinel(self):
+        if os.geteuid() == 0:
+            self.skipTest("requiere usuario no-root para la sesión")
+        with tempfile.TemporaryDirectory() as tmp:
+            zlog = Path(tmp) / "zenity.log"
+            self._fake_bin(tmp, zenity_log=zlog, zenity_rc=0)
+            result = self._run_script(tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("--title=Zankouria Welcome", zlog.read_text(encoding="utf-8"))
+            self.assertTrue((Path(tmp) / "state" / "zankouria" / "welcome-seen").is_file())
+        with tempfile.TemporaryDirectory() as tmp:
+            zlog = Path(tmp) / "zenity.log"
+            self._fake_bin(tmp, zenity_log=zlog, zenity_rc=1)
+            result = self._run_script(tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((Path(tmp) / "state" / "zankouria" / "welcome-seen").exists())
+
+    def test_autostart_notify_only_and_no_gui_never_mark_sentinel(self):
+        if os.geteuid() == 0:
+            self.skipTest("requiere usuario no-root para la sesión")
+        with tempfile.TemporaryDirectory() as tmp:
+            nlog = Path(tmp) / "notify.log"
+            self._fake_bin(tmp, notify_log=nlog)
+            result = self._run_script(tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Bienvenida disponible", nlog.read_text(encoding="utf-8"))
+            self.assertFalse((Path(tmp) / "state" / "zankouria" / "welcome-seen").exists())
+            text = (Path(tmp) / "state" / "zankouria" / "autostart.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("solo notify-send (notificación transitoria)", text)
+            self.assertIn("welcome-seen NO se marca", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            self._fake_bin(tmp)
+            result = self._run_script(tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((Path(tmp) / "state" / "zankouria" / "welcome-seen").exists())
+            text = (Path(tmp) / "state" / "zankouria" / "autostart.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("sin GUI disponible", text)
+            self.assertIn("welcome-seen NO se marca", text)
 
     def test_autostart_non_kde_and_non_graphical(self):
         if os.geteuid() == 0:
@@ -556,10 +700,12 @@ class TestWelcomeAutostart(unittest.TestCase):
             result = self._run_script(tmp, extra_env={"XDG_CURRENT_DESKTOP": "GNOME"})
             self.assertEqual(result.returncode, 0)
             self.assertFalse(log.exists())
+            self.assertFalse((Path(tmp) / "state").exists())
             result = self._run_script(tmp, extra_env={"DISPLAY": "", "WAYLAND_DISPLAY": ""})
             self.assertEqual(result.returncode, 0)
             self.assertIn("WELCOME-TEXT-FAKE", result.stdout)
             self.assertFalse((Path(tmp) / "state" / "zankouria" / "welcome-seen").exists())
+            self.assertFalse(log.exists())
 
 
 if __name__ == "__main__":

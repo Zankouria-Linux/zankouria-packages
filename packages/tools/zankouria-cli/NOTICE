@@ -7,6 +7,9 @@ Dependencias de runtime declaradas:
 - zankouria-profiles (GPL-3.0-or-later): instala el catálogo verificado, los
   manifiestos y el validador/resolutor central en /usr/share/zankouria/profiles/.
   La CLI consume ese validador instalado y no duplica sus reglas.
+- kdialog (LGPL-2.0-or-later; paquete oficial Arch extra 26.12.0-1 verificado en
+  la API Arch el 2026-12-17): ventana real cerrable de la bienvenida de primer
+  inicio en KDE (`kdialog --msgbox --title "Zankouria Welcome"`).
 
 Estado y preferencias de usuario:
 - El estado de instalación root-owned se guarda en

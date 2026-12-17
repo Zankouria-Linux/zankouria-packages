@@ -598,5 +598,48 @@ class TestCLI(unittest.TestCase):
             self.assertIn(payload["error"]["code"], ("NO_PROFILES", "PROFILES_DIR_MISSING"))
 
 
+class TestInstalledStatusIntentContract(unittest.TestCase):
+    """Sin registro/pending, solo Base se calcula por paquetes reales."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.catalog, cls.profiles = vp.validate_all(PROFILES, CATALOG_PATH)
+
+    def test_clean_base_with_shared_packages_has_no_false_partials(self):
+        base_required = {
+            pkg["name"]
+            for pkg in self.profiles["base"]["packages"]
+            if pkg["role"] == "required"
+        }
+        installed = base_required | {"python", "git"}
+        report = vp.installed_status(self.profiles, self.catalog, installed, {})
+        by_id = {item["id"]: item for item in report}
+        self.assertEqual(by_id["base"]["status"], "installed")
+        for pid in (
+            "development",
+            "ai-ml",
+            "data-engineering",
+            "local-llm",
+            "gaming",
+            "amd-gpu-compute",
+            "nvidia-gpu-compute",
+            "intel-gpu-compute",
+        ):
+            self.assertEqual(by_id[pid]["status"], "not_installed", pid)
+            self.assertNotEqual(by_id[pid]["status"], "partially_installed", pid)
+
+    def test_all_default_packages_without_registry_is_inconsistent(self):
+        dev = self.profiles["development"]
+        default_pkgs = {
+            pkg["name"]
+            for pkg in dev["packages"]
+            if pkg["role"] in ("required", "recommended")
+        }
+        report = vp.installed_status(self.profiles, self.catalog, default_pkgs, {})
+        dev_status = {item["id"]: item for item in report}["development"]
+        self.assertEqual(dev_status["status"], "inconsistent")
+        self.assertIn("sin registro", dev_status["detail"])
+
+
 if __name__ == "__main__":
     unittest.main()

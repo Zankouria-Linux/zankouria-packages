@@ -721,9 +721,28 @@ class TestStatePendingAndInstalledStatus(ValidatorFixtureMixin, unittest.TestCas
         self.assertEqual(by_id["development"]["status"], "not_installed")
         self.assertEqual(by_id["development"]["status_label"], "Not installed")
 
+        # Coincidencia ambiental con paquetes de Base sin registro ni pending:
+        # un perfil no-Base no se marca parcial; sigue not_installed.
         report = vp.installed_status(self.profiles, self.catalog, {"base", "git"}, {})
         dev = {item["id"]: item for item in report}["development"]
-        self.assertEqual(dev["status"], "partially_installed")
+        self.assertEqual(dev["status"], "not_installed")
+        self.assertIn("sin registro de selección", dev["detail"])
+        # Base sí se calcula por paquetes reales: parcial si falta un required.
+        base_partial = {item["id"]: item for item in report}["base"]
+        self.assertEqual(base_partial["status"], "partially_installed")
+        self.assertEqual(base_partial["missing"], ["zankouria-base"])
+
+        # Todos los required+recommended sin registro -> inconsistent honesto.
+        default_dev = ["git", "python", "python-pytest"]
+        report = vp.installed_status(
+            self.profiles,
+            self.catalog,
+            {"base", "zankouria-base", *default_dev},
+            {},
+        )
+        dev = {item["id"]: item for item in report}["development"]
+        self.assertEqual(dev["status"], "inconsistent")
+        self.assertIn("sin registro", dev["detail"])
 
         # Registro installed pero faltan todos -> inconsistent.
         record = self._record()
@@ -813,6 +832,61 @@ class TestStatePendingAndInstalledStatus(ValidatorFixtureMixin, unittest.TestCas
         with self.assertRaises(vp.ProfileError) as ctx:
             vp.installed_status(self.profiles, self.catalog, None, {})
         self.assertEqual(ctx.exception.code, "PACKAGE_QUERY_UNAVAILABLE")
+
+    def test_no_record_real_profiles_no_false_partial_from_base_overlap(self):
+        catalog, profiles = vp.load_installed_system(ROOT / "profiles")
+        # Base limpio + paquetes compartidos típicos (python/git) de otros usos.
+        installed = {
+            "base", "linux", "mkinitcpio", "systemd", "pacman", "networkmanager",
+            "sudo", "zankouria-base", "zankouria-cli", "python", "git",
+        }
+        report = vp.installed_status(profiles, catalog, installed, {})
+        by_id = {item["id"]: item for item in report}
+        self.assertEqual(by_id["base"]["status"], "installed")
+        for pid in (
+            "development", "ai-ml", "data-engineering", "local-llm", "gaming",
+            "amd-gpu-compute", "nvidia-gpu-compute", "intel-gpu-compute",
+        ):
+            with self.subTest(pid=pid):
+                self.assertEqual(by_id[pid]["status"], "not_installed")
+                self.assertNotEqual(by_id[pid]["status"], "partially_installed")
+
+        # Add-on GPU sin registro con paquetes coincidentes -> not_installed.
+        addon = profiles["nvidia-gpu-compute"]
+        coincident = {"base", "linux", "cuda"} | {
+            pkg["name"] for pkg in addon["packages"] if pkg["role"] == "required"
+        }
+        # Aunque falte recommended, presencia de required no equivale a parcial.
+        report = vp.installed_status(profiles, catalog, coincident, {})
+        nv = {item["id"]: item for item in report}["nvidia-gpu-compute"]
+        self.assertEqual(nv["status"], "not_installed")
+
+        # Todos los required+recommended de add-on sin registro -> inconsistent.
+        all_default = {
+            pkg["name"]
+            for pkg in addon["packages"]
+            if pkg["role"] in ("required", "recommended")
+        } | {"base", "linux"}
+        report = vp.installed_status(profiles, catalog, all_default, {})
+        nv = {item["id"]: item for item in report}["nvidia-gpu-compute"]
+        self.assertEqual(nv["status"], "inconsistent")
+        self.assertIn("sin registro", nv["detail"])
+
+        # Selección pendiente + solapamiento de Base -> pending (no partial).
+        pending = {
+            "schema_version": "1.0",
+            "kind": "zankouria.profile-selection",
+            "status": "pending",
+            "source": "archinstall",
+            "created_at": "2026-12-17T00:00:00Z",
+            "profiles": ["development"],
+            "options": {"include_optional": False},
+            "notes": "pendiente",
+        }
+        report = vp.installed_status(profiles, catalog, installed, {}, pending_selection=pending)
+        dev = {item["id"]: item for item in report}["development"]
+        self.assertEqual(dev["status"], "pending")
+        self.assertEqual(dev["intent_state"], "pending-selection")
 
     def test_pending_selection_validation_and_pending_status(self):
         valid = {

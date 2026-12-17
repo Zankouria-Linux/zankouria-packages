@@ -8,9 +8,10 @@ pkgbase = zankouria-cli
 	depends = python
 	depends = python-yaml
 	depends = zankouria-profiles
+	depends = kdialog
 	optdepends = pciutils: detección alternativa de GPU
 	provides = zankouria
 	source = zankouria-cli-0.1.0.tar.gz
-	sha256sums = 97a9f136c2013ed828c21bbeb30862c6737b40e936a468c9517a96e72422deeb
+	sha256sums = 77015f1b4119f35e2529e19db9a36658c9d261e7563d8dd058c1abebd8d24222
 
 pkgname = zankouria-cli

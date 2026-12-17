@@ -29,7 +29,7 @@ from profile_support import (  # noqa: E402
     run_cli_main,
 )
 
-from zankourialib import cli, profiles, system  # noqa: E402
+from zankourialib import cli, profiles, system, welcome  # noqa: E402
 
 
 class RealProfilesMixin:
@@ -852,15 +852,17 @@ class TestCliInstalledStatuses(unittest.TestCase):
         self.assertIn("Selección pendiente", text_out)
         self.assertIn("Pending", text_out)
 
-        # Con algunos required presentes -> partially_installed.
+        # Selección pendiente + paquetes coincidentes de Base -> sigue pending
+        # (no se marca parcial por coincidencia ambiental).
         code, out, err, _ = run_cli_main(
             self._installed_args(["--json"]), installed={"base", "zankouria-base", "git"},
             repo=repo_data(names=["core", "extra", "zankouria"]),
         )
         self.assertEqual(code, 0, err)
         dev = {p["id"]: p for p in json.loads(out)["profiles"]}["development"]
-        self.assertEqual(dev["status"], "partially_installed")
+        self.assertEqual(dev["status"], "pending")
         self.assertEqual(dev["missing"], ["python"])
+        self.assertEqual(dev["packages_present"], 1)
 
     def test_installed_corrupt_state_and_pacman_unavailable_errors(self):
         self.fixture.write_state_raw("{roto")
@@ -983,6 +985,126 @@ class TestCliInstalledStatuses(unittest.TestCase):
         self.assertEqual(dev["status"], "inconsistent")
         self.assertIn("ningún paquete", dev["detail"])
         self.assertFalse(dev["installed"])
+
+
+class TestCliStateRealIntegration(RealProfilesMixin, unittest.TestCase):
+    def _installed_args(self, extra=None):
+        return [
+            "profile", "installed", "--profiles-root", self.root,
+            "--state-dir", self.state_dir, "--selection-file", self.selection,
+        ] + list(extra or [])
+
+    def test_clean_base_no_false_partials_dev_install_and_removal(self):
+        repo = repo_data(names=["core", "extra"])
+        # Base limpio + paquetes compartidos típicos (python/git) presentes en
+        # el sistema instalado; ningún perfil especializado fue seleccionado.
+        clean = {
+            "base", "linux", "mkinitcpio", "systemd", "pacman", "networkmanager",
+            "sudo", "zankouria-base", "zankouria-cli", "python", "git",
+        }
+        code, out, err, _ = run_cli_main(
+            ["profile", "list", "--json", "--profiles-root", self.root,
+             "--state-dir", self.state_dir, "--selection-file", self.selection],
+            installed=clean, repo=repo,
+        )
+        self.assertEqual(code, 0, err)
+        by_id = {p["id"]: p for p in json.loads(out)["profiles"]}
+        self.assertEqual(by_id["base"]["status"], "installed")
+        for pid in (
+            "development", "ai-ml", "data-engineering", "local-llm", "gaming",
+            "amd-gpu-compute", "nvidia-gpu-compute", "intel-gpu-compute",
+        ):
+            self.assertEqual(by_id[pid]["status"], "not_installed", pid)
+            self.assertNotEqual(by_id[pid]["status"], "partially_installed", pid)
+
+        code, out, err, state = run_cli_main(
+            ["profile", "install", "development", "--profiles-root", self.root,
+             "--state-dir", self.state_dir],
+            installed=clean, repo=repo, inputs=["s\n"],
+        )
+        self.assertEqual(code, 0, err + out)
+        after_install = state["installed"]
+        code, out, err, _ = run_cli_main(
+            self._installed_args(["--json"]), installed=after_install, repo=repo,
+        )
+        self.assertEqual(code, 0, err)
+        by_id = {p["id"]: p for p in json.loads(out)["profiles"]}
+        dev = by_id["development"]
+        self.assertEqual(dev["status"], "installed")
+        self.assertEqual(dev["packages_present"], dev["packages_required"])
+        self.assertEqual(dev["packages_present"], 47)
+        # Otros perfiles no seleccionados siguen not_installed pese al solapamiento.
+        for pid in (
+            "ai-ml", "data-engineering", "local-llm", "gaming",
+            "amd-gpu-compute", "nvidia-gpu-compute", "intel-gpu-compute",
+        ):
+            self.assertEqual(by_id[pid]["status"], "not_installed", pid)
+
+        # Desinstalación manual controlada de shfmt -> partially_installed 46/47.
+        after_install.discard("shfmt")
+        code, out, err, _ = run_cli_main(
+            self._installed_args(["--json"]), installed=after_install, repo=repo,
+        )
+        self.assertEqual(code, 0, err)
+        dev = {p["id"]: p for p in json.loads(out)["profiles"]}["development"]
+        self.assertEqual(dev["status"], "partially_installed")
+        self.assertEqual(dev["packages_present"], 46)
+        self.assertEqual(dev["packages_required"], 47)
+        self.assertEqual(dev["missing"], ["shfmt"])
+        self.assertIn("zankouria profile install development", dev["corrective"])
+
+        # Welcome refleja los mismos estados reales sin falsos parciales.
+        extra = [
+            mock.patch.object(
+                system,
+                "package_state",
+                return_value={"installed": 925, "upgradable": 0, "detail": ""},
+            ),
+            mock.patch.object(
+                system, "zankouria_config", return_value={"channel": "alpha"}
+            ),
+            mock.patch.object(
+                system,
+                "network_interfaces",
+                return_value=[{"name": "enp0s1", "state": "up", "address": "aa:bb"}],
+            ),
+            mock.patch.object(welcome, "repo_summary", return_value=repo),
+            mock.patch.object(welcome, "_docs_local", return_value=[]),
+            mock.patch.object(
+                welcome, "read_os_release", return_value={"ID": "zankouria"}
+            ),
+            mock.patch.object(
+                profiles, "_installed_package_names", return_value=set(after_install)
+            ),
+            mock.patch.object(
+                welcome.doctor, "checks", return_value=[mock.Mock(status="OK")]
+            ),
+        ]
+        import contextlib
+        import io
+
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+            with mock.patch.object(system, "collect", return_value=make_info()):
+                for patch in extra:
+                    patch.start()
+                try:
+                    code = cli.main(
+                        [
+                            "welcome", "--json", "--profiles-root", self.root,
+                            "--state-dir", self.state_dir,
+                            "--selection-file", self.selection,
+                        ]
+                    )
+                finally:
+                    for patch in reversed(extra):
+                        patch.stop()
+        self.assertEqual(code, 0, err_buf.getvalue())
+        payload = json.loads(out_buf.getvalue())
+        states = {p["id"]: p["status"] for p in payload["profiles_available"]}
+        self.assertEqual(states["development"], "partially_installed")
+        self.assertEqual(states["gaming"], "not_installed")
+        self.assertEqual(states["ai-ml"], "not_installed")
 
 
 class TestBackendIsolation(unittest.TestCase):

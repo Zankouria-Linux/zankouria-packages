@@ -2101,26 +2101,72 @@ def installed_status(
                 else:
                     detail = f"transacción {rstatus}; faltan: {', '.join(missing)}"
         else:
-            # Sin registro: se verifica el estado real frente a required del manifiesto.
-            expected = required_names
-            missing = sorted(name for name in expected if name not in installed)
-            present_count = len(expected) - len(missing)
-            if not missing:
-                status = "installed"
-                detail = "todos los paquetes required presentes según pacman (sin registro previo)"
-            elif present_count == 0:
-                if pid in pending_ids:
-                    status = "pending"
+            # Sin registro: la intención manda en perfiles no-Base. Solo Base
+            # (default_enabled/kind base) se deduce de paquetes reales; un
+            # perfil especializado o add-on GPU no seleccionado nunca se marca
+            # parcial por paquetes compartidos con Base u otros perfiles.
+            default_names = sorted(
+                pkg["name"]
+                for pkg in profile["packages"]
+                if pkg["role"] in ("required", "recommended")
+            )
+            is_base = profile["kind"] == "base"
+            if pid in pending_ids:
+                expected = required_names
+                missing = sorted(name for name in expected if name not in installed)
+                present_count = len(expected) - len(missing)
+                status = "pending"
+                detail = (
+                    f"selección pendiente ({pending_source or 'instalador'}); "
+                    "no instalada automáticamente; ejecuta zankouria profile plan/install"
+                )
+                if not missing:
                     detail = (
                         f"selección pendiente ({pending_source or 'instalador'}); "
-                        "ejecuta zankouria profile plan/install"
+                        "paquetes required presentes pero sin transacción registrada; "
+                        "ejecuta zankouria profile install para confirmar/registrar"
+                    )
+            elif is_base:
+                expected = required_names
+                missing = sorted(name for name in expected if name not in installed)
+                present_count = len(expected) - len(missing)
+                if not missing:
+                    status = "installed"
+                    detail = "todos los paquetes required presentes según pacman (Base, sin registro previo)"
+                elif present_count == 0:
+                    status = "not_installed"
+                    detail = "ningún paquete required de Base instalado"
+                else:
+                    status = "partially_installed"
+                    detail = f"faltan paquetes required de Base: {', '.join(missing)}"
+            else:
+                all_default_present = bool(default_names) and all(
+                    name in installed for name in default_names
+                )
+                if all_default_present:
+                    expected = default_names
+                    missing = []
+                    present_count = len(default_names)
+                    status = "inconsistent"
+                    detail = (
+                        "todos los paquetes required+recommended están presentes sin registro "
+                        f"de selección; ejecuta zankouria profile install {pid} para "
+                        "registrar/verificar la intención"
                     )
                 else:
+                    expected = required_names
+                    missing = sorted(name for name in expected if name not in installed)
+                    present_count = len(expected) - len(missing)
                     status = "not_installed"
-                    detail = "ningún paquete required instalado"
-            else:
-                status = "partially_installed"
-                detail = f"algunos paquetes required presentes; faltan: {', '.join(missing)}"
+                    detail = (
+                        "sin registro de selección ni selección pendiente; no se infiere "
+                        "instalación por paquetes coincidentes con Base u otros perfiles"
+                    )
+                    if present_count:
+                        detail += (
+                            f" ({present_count}/{len(expected)} paquetes required "
+                            "coincidentes ignorados como intención)"
+                        )
 
         corrective = ""
         if status in ("partially_installed", "inconsistent"):

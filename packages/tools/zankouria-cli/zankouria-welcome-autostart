@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Welcome de primer inicio: se ejecuta en la sesión gráfica del usuario KDE,
-# nunca como root ni desde SDDM. Ventana cerrable con botón/Escape y marcador
-# de usuario para no reaparecer en cada login. Solo lectura del sistema.
+# nunca como root ni desde SDDM/greeter. Ventana real cerrable con kdialog
+# (dependencia de zankouria-cli) y marcador de usuario solo tras confirmación
+# de la ventana; los fallbacks transitorios nunca marcan welcome-seen.
 set -u
 
 if [ "$(id -u)" = "0" ]; then
@@ -19,6 +20,14 @@ fi
 
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/zankouria"
 sentinel="$state_dir/welcome-seen"
+logfile="$state_dir/autostart.log"
+
+log() {
+    mkdir -p "$state_dir" 2>/dev/null || true
+    printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" \
+        >>"$logfile" 2>/dev/null || true
+}
+
 force="${1:-}"
 if [ "$force" != "--force" ] && [ -e "$sentinel" ]; then
     exit 0
@@ -43,23 +52,57 @@ if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
     exit 0
 fi
 
-shown=0
-if command -v kdialog >/dev/null 2>&1; then
-    kdialog --title "Zankouria Welcome" --textbox "$tmp" 760 560 >/dev/null 2>&1 || true
-    shown=1
-elif command -v zenity >/dev/null 2>&1; then
-    zenity --text-info --title="Zankouria Welcome" --width=760 --height=560 --filename="$tmp" >/dev/null 2>&1 || true
-    shown=1
-elif [ -n "$zankouria_bin" ] && command -v konsole >/dev/null 2>&1; then
-    konsole -e "$zankouria_bin" welcome >/dev/null 2>&1 || true
-    shown=1
-elif command -v notify-send >/dev/null 2>&1; then
-    notify-send "Zankouria Linux" "Bienvenida disponible: ejecuta 'zankouria welcome'." >/dev/null 2>&1 || true
-    shown=1
+# Deja pasar el arranque de Plasma/panel y de plasma-welcome (KDED) para que
+# la ventana modal de Zankouria sea la más reciente y quede visible encima.
+# Override documentado: ZANKOURIA_WELCOME_DELAY=0 desactiva la espera.
+delay="${ZANKOURIA_WELCOME_DELAY:-2}"
+if [ "$delay" != "0" ]; then
+    sleep "$delay" 2>/dev/null || true
 fi
 
-if [ "$shown" = "1" ]; then
+text="$(cat "$tmp")"
+confirmed=0
+
+if command -v kdialog >/dev/null 2>&1; then
+    kdialog --msgbox --title "Zankouria Welcome" "$text" >/dev/null 2>&1
+    rc=$?
+    if [ "$rc" = "0" ]; then
+        confirmed=1
+        log "kdialog --msgbox mostrado y confirmado (rc=0); botón Aceptar/Cerrar pulsado"
+    else
+        log "kdialog --msgbox no confirmado (rc=$rc); welcome-seen NO se marca"
+    fi
+elif command -v zenity >/dev/null 2>&1; then
+    zenity --info --title="Zankouria Welcome" --width=760 --height=560 \
+        --text="$text" >/dev/null 2>&1
+    rc=$?
+    if [ "$rc" = "0" ]; then
+        confirmed=1
+        log "zenity --info mostrado y confirmado (rc=0)"
+    else
+        log "zenity --info no confirmado (rc=$rc); welcome-seen NO se marca"
+    fi
+elif [ -n "$zankouria_bin" ] && command -v konsole >/dev/null 2>&1; then
+    konsole -e "$zankouria_bin" welcome >/dev/null 2>&1
+    rc=$?
+    if [ "$rc" = "0" ]; then
+        confirmed=1
+        log "konsole mostrado y cerrado (rc=0)"
+    else
+        log "konsole no confirmado (rc=$rc); welcome-seen NO se marca"
+    fi
+elif command -v notify-send >/dev/null 2>&1; then
+    notify-send "Zankouria Linux" \
+        "Bienvenida disponible: ejecuta 'zankouria welcome' en un terminal." \
+        >/dev/null 2>&1 || true
+    log "solo notify-send (notificación transitoria); welcome-seen NO se marca; instala kdialog (dependencia zankouria-cli)"
+else
+    log "sin GUI disponible (kdialog/zenity/konsole/notify-send); welcome-seen NO se marca"
+fi
+
+if [ "$confirmed" = "1" ]; then
     mkdir -p "$state_dir" 2>/dev/null || true
     printf 'closed_at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$sentinel" 2>/dev/null || true
+    log "ventana cerrada/confirmada; welcome-seen actualizado"
 fi
 exit 0

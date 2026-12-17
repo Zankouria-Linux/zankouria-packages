@@ -52,7 +52,7 @@ class PackageTest(unittest.TestCase):
     def test_pkgbuild_deps_sources_and_install_layout(self):
         text = PKGBUILD.read_text(encoding="utf-8")
         self.assertIn("pkgname=zankouria-cli", text)
-        self.assertIn("depends=('python' 'python-yaml' 'zankouria-profiles')", text)
+        self.assertIn("depends=('python' 'python-yaml' 'zankouria-profiles' 'kdialog')", text)
         self.assertIn("source=('zankouria-cli-0.1.0.tar.gz')", text)
         match = re.search(r"sha256sums=\('([0-9a-f]{64})'\)", text)
         self.assertIsNotNone(match)
@@ -73,7 +73,13 @@ class PackageTest(unittest.TestCase):
     def test_tarball_contents_modes_and_reproducible(self):
         with tarfile.open(TARBALL, "r:gz") as archive:
             members = {m.name: m for m in archive.getmembers() if m.isfile()}
+            script = archive.extractfile(
+                "zankouria-cli-0.1.0/zankouria-welcome-autostart"
+            ).read().decode("utf-8")
         self.assertTrue(EXPECTED_MEMBERS <= set(members))
+        self.assertIn('kdialog --msgbox --title "Zankouria Welcome"', script)
+        self.assertIn("welcome-seen NO se marca", script)
+        self.assertIn("autostart.log", script)
         self.assertEqual(members["zankouria-cli-0.1.0/zankouria"].mode & 0o777, 0o755)
         self.assertEqual(
             members["zankouria-cli-0.1.0/zankouria-welcome-autostart"].mode & 0o777, 0o755
@@ -131,6 +137,7 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(result.stdout, SRCINFO.read_text(encoding="utf-8"))
         self.assertIn("depends = zankouria-profiles", result.stdout)
         self.assertIn("depends = python-yaml", result.stdout)
+        self.assertIn("depends = kdialog", result.stdout)
 
     def test_help_lists_canonical_commands_and_alias(self):
         out = io.StringIO()
@@ -209,6 +216,12 @@ class PackageTest(unittest.TestCase):
             "`--include-optional PKG`",
             "`--accept-mixed`",
             "`--accept-proprietary`",
+            "kdialog",
+            "--msgbox",
+            "X-KDE-autostart-after=panel",
+            "autostart.log",
+            "**no** se marca `welcome-seen`",
+            "ZANKOURIA_WELCOME_DELAY",
             "`profile apply`",
             "No existe reversión automática",
             "PacmanTransactionBackend",

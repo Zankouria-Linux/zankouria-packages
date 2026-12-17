@@ -1,8 +1,10 @@
 # zankouria-cli
 
-CLI de Zankouria Linux en Python. Depende de `python`, `python-yaml` (PyYAML)
-y `zankouria-profiles` (catálogo verificado, manifiestos y validador/resolutor
-central instalados en `/usr/share/zankouria/profiles/`).
+CLI de Zankouria Linux en Python. Depende de `python`, `python-yaml` (PyYAML),
+`zankouria-profiles` (catálogo verificado, manifiestos y validador/resolutor
+central instalados en `/usr/share/zankouria/profiles/`) y `kdialog`
+(`extra` oficial Arch 26.12.0-1, LGPL-2.0-or-later; ventana real cerrable del
+primer inicio KDE).
 
 La CLI **no duplica reglas** de perfiles: carga el validador central instalado
 (`/usr/share/zankouria/profiles/validate_profiles.py`) y delega en él schema,
@@ -68,17 +70,33 @@ Opciones comunes de perfiles/Welcome:
   `/var/lib/zankouria/profiles/state.json`; no confía solo en el registro.
   Muestra faltantes y qué corregir (`zankouria profile install <id>`). Si
   pacman no responde falla cerrado con `PACKAGE_QUERY_UNAVAILABLE` (exit 1).
-  - `installed`: paquetes esperados presentes (registro presente o, sin
-    registro, todos los `required` del manifiesto — Base implícita incluida).
-  - `partially_installed`: algunos esperados presentes y otros ausentes
-    (desinstalación manual, transacción parcial/fallida/interrumpida).
-  - `pending`: intención pendiente (`profile-selection.json` o registro
-    `pending`) sin paquetes esperados instalados aún; nunca instala nada solo.
-  - `not_installed`: sin registro/selección pendiente y ningún `required`
-    presente.
-  - `inconsistent`: registro corrupto/incoherente, consentimiento no consta o
+  - **Intención vs coincidencia ambiental:** un perfil no-Base (`default_enabled:
+    false`; especializado o add-on GPU) **sin registro en `state.json` ni
+    selección pendiente** se reporta `not_installed` aunque algunos de sus
+    paquetes coincidan con Base u otros perfiles (p. ej. `python`/`git`
+    compartidos): no se marca `partially_installed` por solapamiento. Si un
+    perfil no-Base tiene **todos** sus `required` + `recommended` presentes sin
+    registro, se reporta `inconsistent` con detalle "paquetes presentes sin
+    registro" para no atribuir instalación sin intención registrada.
+  - `installed`: registro `installed`/verificado con todos los paquetes
+    esperados presentes; o **Base** (`kind: base`, `default_enabled: true`) sin
+    registro con todos sus `required` reales presentes. Solo Base se calcula
+    por paquetes reales sin registro.
+  - `partially_installed`: registro de selección existente (installed/pending/
+    partial/failed) con algunos esperados presentes y otros ausentes
+    (desinstalación manual como `shfmt`, transacción parcial/fallida/
+    interrumpida). Base sin registro también puede ser parcial si faltan
+    paquetes reales.
+  - `pending`: selección pendiente de instalador (`profile-selection.json`
+    `status: pending`) sin registro, o registro `pending` sin paquetes
+    esperados instalados aún; nunca instala nada solo.
+  - `not_installed`: sin registro/selección pendiente; Base sin paquetes
+    required presentes o perfil no-Base no seleccionado (aunque existan
+    paquetes coincidentes ambientales).
+  - `inconsistent`: registro corrupto/incoherente, consentimiento no consta,
     registro `installed` con contradicción real (p. ej. ningún paquete
-    esperado presente).
+    esperado presente) o no-Base con todos sus `required`+`recommended`
+    físicamente presentes pero sin registro de selección.
 - Selección pendiente de instaladores: `/etc/zankouria/profile-selection.json`
   (JSON cerrado `kind: zankouria.profile-selection`, `status: empty|pending`).
   Un JSON inválido, duplicado o con ID desconocido falla cerrado con
@@ -186,17 +204,35 @@ selección pendiente, documentación, diagnóstico y comandos de consulta no
 destructivos. Si falta el catálogo muestra error comprensible indicando
 `zankouria-profiles` y sigue siendo utilizable/cerrable.
 
-El paquete instala `/etc/xdg/autostart/zankouria-welcome.desktop`
-(`OnlyShowIn=KDE;`) y `/usr/lib/zankouria/zankouria-welcome-autostart`. Se
-ejecuta en la sesión gráfica del usuario normal (nunca root ni desde SDDM),
-muestra la bienvenida en una ventana cerrable (`kdialog`/`zenity`/`konsole`/
-`notify-send` como fallback) y guarda el marcador de usuario
-`~/.local/state/zankouria/welcome-seen` para no reaparecer en cada login.
-Cerrar la ventana con el botón Cerrar/Aceptar o Escape. Para reiniciarla
-manualmente: `rm -f ~/.local/state/zankouria/welcome-seen` y volver a iniciar
-sesión, o ejecutar `/usr/lib/zankouria/zankouria-welcome-autostart --force` /
-`zankouria welcome` directamente. No sobrescribe configuraciones de usuario ni
-descarga/instala nada.
+El paquete depende de `kdialog` e instala
+`/etc/xdg/autostart/zankouria-welcome.desktop` (`OnlyShowIn=KDE;`,
+`X-KDE-autostart-after=panel`) y
+`/usr/lib/zankouria/zankouria-welcome-autostart`. Se ejecuta en la sesión
+gráfica del usuario normal (nunca root ni desde SDDM/greeter) y muestra la
+bienvenida en una ventana real cerrable priorizando
+`kdialog --msgbox --title "Zankouria Welcome" <texto>` (botón Aceptar/Cerrar);
+`zenity --info` y `konsole` son fallbacks de ventana, y `notify-send` es solo
+aviso transitorio.
+
+- **Sentinel honesto:** `~/.local/state/zankouria/welcome-seen` solo se
+  escribe tras confirmar/cerrar la ventana real (`rc=0` de `kdialog`/`zenity`/
+  `konsole`). Si falla la GUI, no hay herramienta gráfica o solo se usó
+  `notify-send`, **no** se marca `welcome-seen` y se registra el motivo en
+  `~/.local/state/zankouria/autostart.log`; se reintentará en el siguiente
+  login. El cierre con botón Aceptar/Cerrar (o `--force`) actualiza el
+  marcador.
+- **Orden/visibilidad frente a Plasma Welcome:** el `.desktop` usa
+  `X-KDE-autostart-after=panel` y el script espera 2 s por defecto
+  (`ZANKOURIA_WELCOME_DELAY=0` lo desactiva) tras el arranque del panel para
+  que `kdialog` sea la ventana modal más reciente y quede encima de
+  `plasma-welcome` (KDED). No se modifica el paquete `plasma-welcome` ni
+  configuraciones de usuario ajenas; si `plasma-welcome` aparece, Zankouria
+  Welcome se muestra después y el botón Aceptar/Cerrar la cierra.
+- Reinicio manual: `rm -f ~/.local/state/zankouria/welcome-seen` y volver a
+  iniciar sesión, o ejecutar
+  `/usr/lib/zankouria/zankouria-welcome-autostart --force` /
+  `zankouria welcome`. No sobrescribe configuraciones de usuario ni
+  descarga/instala nada.
 
 ## Repositorios/firmas (M-03)
 

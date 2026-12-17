@@ -9,4 +9,5 @@ Terminal=false
 NoDisplay=false
 StartupNotify=true
 OnlyShowIn=KDE;
+X-KDE-autostart-after=panel
 X-GNOME-Autostart-enabled=false
