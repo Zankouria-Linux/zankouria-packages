@@ -1,0 +1,32 @@
+schema_version: 1
+profile: local-llm
+consulted_at_utc: "2026-12-17"
+sources:
+  - id: arch-official-packages-api
+    url: https://archlinux.org/packages/search/json/
+    method: Consultas por nombre y busqueda (llama, ollama, ggml, vllm, vulkan, cuda, rocm)
+    evidence: agent-07-evidence/arch-packages-inventory.json (consultado 2026-12-17T14:53:17Z)
+  - id: arch-package-files-api
+    url: https://archlinux.org/packages/extra/x86_64/llama-cpp/files/json/
+    method: Listado de archivos empaquetados de llama-cpp, ggml, ollama y ollama-vulkan
+    evidence: agent-07-evidence/arch-package-files.json
+  - id: arch-packaging-gitlab-service-units
+    url: https://gitlab.archlinux.org/archlinux/packaging/packages/ollama/-/raw/main/ollama.service
+    method: Lectura de unidades systemd y PKGBUILD de empaquetado Arch
+    evidence: agent-07-evidence/ollama.service, llama-server-system.service, llama-server-user.service
+  - id: aur-rpc-v5
+    url: https://aur.archlinux.org/rpc/v5/
+    method: Consultas info y search por nombre (vllm, open-webui, lmstudio, koboldcpp, sillytavern, localai)
+    evidence: agent-07-evidence/aur-info-inventory.json, aur-search-*.json
+  - id: upstream-licenses-and-docs
+    urls:
+      - https://raw.githubusercontent.com/ggml-org/llama.cpp/v1.1.1/LICENSE
+      - https://raw.githubusercontent.com/ggml-org/llama.cpp/v1.1.1/tools/server/README.md
+      - https://raw.githubusercontent.com/ollama/ollama/v0.40.23/LICENSE
+      - https://docs.ollama.com/faq
+      - https://raw.githubusercontent.com/open-webui/open-webui/v0.14.0/LICENSE
+    evidence: agent-07-evidence/llama-cpp-license.txt, ollama-license.txt, open-webui-license.txt, llama-server-readme.md, ollama-faq.html
+notes:
+  - Arch Linux es rolling release; versiones y fechas corresponden exclusivamente a la consulta del 2026-12-17.
+  - Las licencias de paquetes y las licencias de pesos de modelos son independientes.
+  - No se descargaron ni incluyeron pesos de modelos, binarios ni imagenes.

@@ -1,0 +1,162 @@
+# Subgrupos operativos del perfil local-llm (especificacion complementaria).
+# El contrato comun de perfiles v1.0 (`profiles/schema/profile.schema.json`) no
+# define subgrupos en profile.yaml; solo los paquetes de los subgrupos CPU activos
+# se declaran alli. Este archivo separa capacidades, cuantizacion, gestion de
+# modelos, API local, Web UI y complementos GPU opcionales sin instalarlos
+# automaticamente. Cualquier complemento GPU requiere seleccion explicita y los
+# drivers nunca se instalan automaticamente.
+schema_version: "1.0"
+profile_id: local-llm
+checked_at: "2026-12-17"
+activation_policy: "explicit-only"
+service_auto_enable: false
+model_auto_download: false
+driver_auto_install: false
+subgroups:
+  - id: cpu-llama-cpp
+    capability: cpu-inference
+    status: active-in-profile
+    in_active_profile: true
+    packages_active: [llama-cpp, ggml]
+    packages_complement: []
+    provided_capabilities: [local-api, quantization, evaluation, model-management]
+    hardware_conditions:
+      - "CPU x86_64; sin GPU obligatoria; RAM segun modelo (minimo del perfil 4 GB sin pesos)"
+    notes: "llama-cpp es required en profile.yaml; ggml entra como dependencia. Incluye llama-server, llama-cli, llama-quantize, llama-imatrix, llama-gguf*, llama-bench y llama-perplexity."
+
+  - id: cpu-ollama
+    capability: cpu-inference
+    status: active-in-profile
+    in_active_profile: true
+    packages_active: [ollama]
+    packages_complement: []
+    provided_capabilities: [local-api, model-management]
+    hardware_conditions:
+      - "CPU x86_64; API local por defecto en 127.0.0.1:11434"
+    notes: "ollama es recommended en profile.yaml. ollama.service existe en el paquete pero el perfil no la habilita; los subpaquetes GPU ollama-cuda/rocm/vulkan no estan activos."
+
+  - id: quantization-eval-tools
+    capability: quantization-and-evaluation
+    status: active-capability
+    in_active_profile: true
+    packages_active: []
+    provided_by: [llama-cpp]
+    packages_complement: []
+    tools:
+      - llama-quantize
+      - llama-imatrix
+      - llama-gguf
+      - llama-gguf-hash
+      - llama-gguf-split
+      - llama-bench
+      - llama-perplexity
+    hardware_conditions:
+      - "CPU x86_64; el archivo GGUF del usuario no se incluye ni se descarga en el perfil"
+    notes: "No hay paquete Arch separado para cuantizacion/evaluacion; vienen en llama-cpp. Requiere espacio libre para el GGUF de salida."
+
+  - id: model-management
+    capability: model-management
+    status: active-capability
+    in_active_profile: true
+    packages_active: []
+    provided_by: [ollama, llama-cpp]
+    packages_complement: []
+    controls:
+      download_automatic: false
+      metadata_before_download: "profiles/local-llm/docs/models.md"
+      checksum_algorithm: sha256
+    hardware_conditions: []
+    notes: "Ollama aporta list/show/pull/rm (pull es descarga manual explicita); llama-cpp aporta llama-gguf*. llm-manager fue evaluado y excluido por desactualizado y redundante."
+
+  - id: local-api
+    capability: local-api
+    status: active-capability
+    in_active_profile: true
+    packages_active: []
+    provided_by: [llama-cpp, ollama]
+    packages_complement: []
+    defaults:
+      bind: "127.0.0.1"
+      llama_cpp_port: 8080
+      ollama_port: 11434
+      expose_all_interfaces: false
+      service_auto_enable: false
+    hardware_conditions: []
+    notes: "Solo loopback por defecto; pasar --host 127.0.0.1 a llama-server y OLLAMA_HOST=127.0.0.1:11434 a ollama serve. Acceso remoto solo con tunel/proxy TLS y autenticacion."
+
+  - id: gpu-nvidia-cuda
+    capability: gpu-nvidia
+    status: documented-not-active-pending-catalog
+    in_active_profile: false
+    activation: explicit-gpu-addon-required
+    external_addon: nvidia-gpu-compute
+    driver_auto_install: false
+    packages_active: []
+    packages_complement_pending_catalog: [ggml-cuda, ollama-cuda]
+    packages_prerequisites_manual: [cuda, nccl, nvidia-utils]
+    license_class_effective: Mixed
+    hardware_conditions:
+      - "GPU NVIDIA soportada por CUDA 13.5 y driver de la rama 620; nvidia-open-dkms para Turing+ segun add-on"
+      - "Driver NVIDIA y aceptacion EULA son acciones manuales; no se instala ningun driver automaticamente"
+    notes: "Backends MIT propios pero dependencia directa cuda propietaria (~6,4 GB). ggml-cuda y ollama-cuda existen en extra pero no estan en el catalogo verificado central al 2026-12-17; no se declaran en profile.yaml hasta su incorporacion y seleccion explicita del add-on."
+
+  - id: gpu-amd-rocm
+    capability: gpu-amd
+    status: documented-not-active-pending-catalog
+    in_active_profile: false
+    activation: explicit-gpu-addon-required
+    external_addon: amd-gpu-compute
+    driver_auto_install: false
+    packages_active: []
+    packages_complement_pending_catalog: [ggml-hip, ollama-rocm]
+    packages_prerequisites_manual: [hip-runtime-amd, hipblas, rocblas, rocm-hip-runtime]
+    license_class_effective: Mixed
+    hardware_conditions:
+      - "Solo GPU AMD soportadas por la version ROCm empaquetada (verificar gfx con rocminfo)"
+      - "Driver amdgpu/firmware aparte; no se instala automaticamente"
+    notes: "ggml-hip/ollama-rocm son MIT propios con stack ROCm mixto; rocm-hip-runtime declara LicenseRef-None y no esta en catalogo central. ggml-hip y ollama-rocm tampoco estan en el catalogo central al 2026-12-17; pendientes de incorporacion antes de activar."
+
+  - id: gpu-vulkan
+    capability: gpu-vulkan
+    status: documented-not-active-pending-catalog
+    in_active_profile: false
+    activation: explicit-backend-and-icd-required
+    external_addon: null
+    driver_auto_install: false
+    packages_active: []
+    packages_complement_pending_catalog: [ggml-vulkan, ollama-vulkan]
+    packages_prerequisites_manual: [vulkan-icd-loader, vulkan-radeon, vulkan-intel, vulkan-nouveau, nvidia-utils]
+    license_class_effective: FOSS-con-ICD-propietario-opcional
+    hardware_conditions:
+      - "GPU AMD/Intel/NVIDIA con un ICD Vulkan instalado manualmente; sin ICD el backend falla"
+      - "vulkan-radeon/vulkan-intel/vulkan-nouveau son Mesa FOSS; nvidia-utils es el ICD propietario NVIDIA"
+    notes: "Alternativa generica con rendimiento variable; no instala drivers. ggml-vulkan/ollama-vulkan existen en extra y son MIT+FOSS, pero faltan en catalogo central al 2026-12-17; no activos en profile.yaml."
+
+  - id: gpu-intel-sycl
+    capability: gpu-intel
+    status: documented-not-active-pending-catalog
+    in_active_profile: false
+    activation: explicit-gpu-addon-required
+    external_addon: intel-gpu-compute
+    driver_auto_install: false
+    packages_active: []
+    packages_complement_pending_catalog: [ggml-sycl]
+    packages_prerequisites_manual: [intel-oneapi-toolkit, level-zero-loader]
+    license_class_effective: Mixed
+    hardware_conditions:
+      - "Solo GPU Intel compatibles con oneAPI/Level Zero; no asumir iGPU ni todas las generaciones"
+      - "intel-oneapi-toolkit es EULA propietario (~9,7 GB instalado); instalacion manual y consentimiento"
+    notes: "ggml-sycl (MIT) provee/conflicts ggml y arrastra oneAPI propietario; ausente del catalogo central al 2026-12-17. Muy pesado; solo opt-in explicito y no recomendado por defecto."
+
+  - id: web-ui
+    capability: web-ui
+    status: not-included
+    in_active_profile: false
+    activation: evaluated-not-included
+    packages_active: []
+    packages_complement_pending_catalog: []
+    evaluated_not_included: [open-webui]
+    driver_auto_install: false
+    hardware_conditions:
+      - "Interfaz web local solo si el usuario la instala por su cuenta; no hay paquete oficial Arch en core/extra"
+    notes: "Open WebUI solo existe en AUR (0.14.0-1) con licencia mixta BSD-3-Clause/custom/MIT y restriccion de marca >50 usuarios; no se incluye ni se instala. Si se evalua manualmente, fijar bind 127.0.0.1 y autenticacion."
