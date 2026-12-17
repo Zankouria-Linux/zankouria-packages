@@ -38,8 +38,10 @@ snapshot determinista (mismas rutas relativas, sin `__pycache__`, modo 0644 y
   `a2d77278c1134e1e22d8edfb1edd6e7a4c49655f` (manifests, schema, catálogo, docs).
 - `validate_profiles.py` empaquetado: versión final de Agente 8, rama
   `next/profile-resolver-cli-welcome`, commit
-  `c88c7f287ebc29a8e4c0781123f75244773f5c1a`; sha256
-  `6090bb56c38ee6947c2733b649552100c6ea78f06af95b762c36338093120ea0`.
+  `2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d`; sha256
+  `9f8003f50cebc1bcb1bc9744fcbea2bdd0af4aa31cf2a29c6b258762622a61f4`.
+  Incluye el estado honesto post-QEMU (Base instalada; especializados no
+  seleccionados `not_installed` sin falsos positivos).
 - `snapshot-manifest.json` registra la lista exacta de archivos, permisos,
   sha256 por archivo, sha256 del tarball y sha256 del validator final; el test
   lo contrasta contra el tarball, PKGBUILD y contenido instalado.

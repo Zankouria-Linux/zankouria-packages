@@ -125,7 +125,7 @@ junto con `NOTICE` en `/usr/share/licenses/zankouria-profiles/`. Declara
 
 El validator empaquetado es el final de PR #8
 (`next/profile-resolver-cli-welcome`, commit
-`c88c7f287ebc29a8e4c0781123f75244773f5c1a`); PR #7 debe integrarse con #8 para
+`2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d`); PR #7 debe integrarse con #8 para
 que la CLI y el catálogo instalado compartan exactamente las mismas reglas. El
 test propio falla si el árbol `profiles/` local deriva del snapshot y exige
 igualdad byte a byte cuando `profiles/validate_profiles.py` local ya coincide

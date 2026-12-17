@@ -3,11 +3,11 @@
   "package": "zankouria-profiles",
   "pkgver": "0.1.0",
   "tarball": "zankouria-profiles-0.1.0.tar.gz",
-  "tarball_sha256": "36d6607fa68970cc1e3c0848c33707d34d61042218cc98816de5376868abfa82",
+  "tarball_sha256": "e6e9b33cff9665325a5bb4db8cb005245382f604e908d022f61ccea22e451e41",
   "validator": {
     "path": "validate_profiles.py",
     "mode": "0755",
-    "sha256": "6090bb56c38ee6947c2733b649552100c6ea78f06af95b762c36338093120ea0"
+    "sha256": "9f8003f50cebc1bcb1bc9744fcbea2bdd0af4aa31cf2a29c6b258762622a61f4"
   },
   "files": [
     {
@@ -238,7 +238,7 @@
     {
       "path": "validate_profiles.py",
       "mode": "0755",
-      "sha256": "6090bb56c38ee6947c2733b649552100c6ea78f06af95b762c36338093120ea0"
+      "sha256": "9f8003f50cebc1bcb1bc9744fcbea2bdd0af4aa31cf2a29c6b258762622a61f4"
     }
   ]
 }

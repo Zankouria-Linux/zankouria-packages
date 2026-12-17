@@ -9,7 +9,7 @@ sin depender del repo/Git, ruta de sistema, ausencia de secretos y sincronía
 byte a byte con el árbol local cuando el validator local ya es el de Agente 8.
 
 Dependencia de integración: el tarball empaqueta `profiles/validate_profiles.py`
-del commit c88c7f287ebc29a8e4c0781123f75244773f5c1a (PR #8 CLI/validator) sobre
+del commit 2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d (PR #8/#21 CLI/validator) sobre
 el resto del árbol de main. En un checkout aislado de este PR #7 el
 `profiles/validate_profiles.py` local aún es el anterior; por eso el test de
 sincronía total se activa (y exige igualdad byte a byte) cuando el validator
@@ -44,10 +44,10 @@ TARBALL_TOP = "zankouria-profiles-0.1.0"
 INSTALL_ROOT = Path("usr/share/zankouria/profiles")
 LICENSE_FILE = Path("usr/share/licenses/zankouria-profiles/NOTICE")
 
-# Hash final de profiles/validate_profiles.py del commit de Agente 8
-# c88c7f287ebc29a8e4c0781123f75244773f5c1a (PR #8 CLI/validator).
+# Hash final de profiles/validate_profiles.py del head de Agente 8
+# 2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d (estado honesto QEMU + Welcome).
 EXPECTED_AGENT8_VALIDATOR_SHA256 = (
-    "6090bb56c38ee6947c2733b649552100c6ea78f06af95b762c36338093120ea0"
+    "9f8003f50cebc1bcb1bc9744fcbea2bdd0af4aa31cf2a29c6b258762622a61f4"
 )
 EXPECTED_PROFILES = {
     "base",
@@ -414,7 +414,7 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
         local_sha = sha256_file(PROFILES / "validate_profiles.py")
         if local_sha != packaged_sha:
             self.skipTest(
-                "integración pendiente PR #8 (commit c88c7f287ebc29a8e4c0781123f75244773f5c1a): "
+                "integración pendiente PR #8/#21 (commit 2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d): "
                 f"profiles/validate_profiles.py local {local_sha} != empaquetado {packaged_sha}; "
                 "este test exige igualdad byte a byte desde que el validator local sea el final"
             )
@@ -540,6 +540,17 @@ plan = vp.build_plan(
     installed_packages=base_names,
 )
 resolve = vp.resolve_profiles(catalog, profiles, ["gaming"])
+base_required = sorted(
+    item["name"] for item in profiles["base"]["packages"] if item["role"] == "required"
+)
+clean_status = {
+    item["id"]: item["status"]
+    for item in vp.installed_status(profiles, catalog, base_required, {})
+}
+shared_status = {
+    item["id"]: item["status"]
+    for item in vp.installed_status(profiles, catalog, {"base", "zankouria-base", "git"}, {})
+}
 print(json.dumps({
     "validator_file": str(Path(vp.__file__).resolve()),
     "catalog_count": len(catalog),
@@ -559,6 +570,12 @@ print(json.dumps({
     "resolve_optional_selected": resolve["optional_selected"],
     "resolve_role_keys": sorted(resolve["packages"].keys()),
     "resolve_excluded_count": len(resolve["excluded"]),
+    "state_clean_base": clean_status.get("base"),
+    "state_clean_non_base": {
+        pid: status for pid, status in sorted(clean_status.items()) if pid != "base"
+    },
+    "state_shared_development": shared_status.get("development"),
+    "state_shared_base": shared_status.get("base"),
 }, sort_keys=True))
 """
         isolated = self.tmp / "cwd-isolated-api"
@@ -606,6 +623,20 @@ print(json.dumps({
         self.assertEqual(result["resolve_optional_selected"], [])
         self.assertEqual(result["resolve_role_keys"], ["optional", "recommended", "required"])
         self.assertGreater(result["resolve_excluded_count"], 0)
+        # Estado honesto: Base instalada en base limpia, especializados not_installed
+        # sin falsos positivos por paquetes compartidos con Base/otros perfiles.
+        self.assertEqual(result["state_clean_base"], "installed")
+        expected_non_base = sorted(EXPECTED_PROFILES - {"base"})
+        self.assertEqual(
+            sorted(result["state_clean_non_base"]),
+            expected_non_base,
+        )
+        self.assertEqual(
+            result["state_clean_non_base"],
+            {pid: "not_installed" for pid in expected_non_base},
+        )
+        self.assertEqual(result["state_shared_development"], "not_installed")
+        self.assertEqual(result["state_shared_base"], "partially_installed")
 
     def test_no_runtime_git_paths_and_only_expected_install_paths(self):
         manifest_paths = [entry["path"] for entry in self.manifest["files"]]
