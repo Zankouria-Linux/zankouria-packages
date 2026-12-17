@@ -1,0 +1,30 @@
+{
+  "metadata_version": 1,
+  "id": "example-placeholder-not-a-model",
+  "display_name": "Ejemplo de metadatos (no es un modelo real)",
+  "format": "gguf",
+  "quantization": "Q4_K_M",
+  "architecture": "ejemplo",
+  "source": {
+    "publisher": "ejemplo.invalid",
+    "model_card_url": "https://example.invalid/model-card",
+    "revision": "placeholder"
+  },
+  "size_bytes": 1,
+  "license": {
+    "name": "Licencia de ejemplo - sustituir por la del modelo real",
+    "url": "https://example.invalid/license",
+    "redistribution_allowed": false,
+    "acceptance_required": true
+  },
+  "checksum": {
+    "algorithm": "sha256",
+    "value": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "provenance": {
+    "retrieved_from": "https://example.invalid/model-card",
+    "retrieved_at": "2026-12-17T00:00:00Z",
+    "verification_status": "declared-by-upstream-not-verified-locally",
+    "notes": "Plantilla sin pesos ni URL de descarga real; no usar como modelo."
+  }
+}

@@ -1,0 +1,484 @@
+# Inventario verificado del perfil local-llm (2026-12-17).
+# El catalogo central `profiles/catalog/verified-packages.yaml` (Agente 1) es la
+# unica fuente que valida `profile.yaml`; este archivo documenta el inventario
+# ampliado del perfil, incluidos backends GPU y prerequisitos que aun no estan
+# en el catalogo central. No incluye pesos de modelos ni binarios.
+schema_version: "1.0"
+profile_id: local-llm
+checked_at: "2026-12-17"
+sources:
+  - name: "Arch Linux official package API (search/json)"
+    url: "https://archlinux.org/packages/search/json/"
+    accessed: "2026-12-17"
+  - name: "AUR RPC v5 (solo evaluacion, no incluido)"
+    url: "https://aur.archlinux.org/rpc/v5/"
+    accessed: "2026-12-17"
+packages:
+  - name: llama-cpp
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "1.1.1-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/llama-cpp/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: required
+    in_active_profile: true
+    group: cpu-llama-cpp
+    dependencies: ["ggml", "openssl"]
+    installed_size_bytes: 24208745
+    hardware_conditions:
+      - "CPU x86_64; GPU opcional solo con backend y driver externos"
+    notes: "Incluye llama-server, llama-cli, llama-quantize, llama-imatrix, llama-bench, llama-perplexity y llama-gguf*; unidad systemd incluida pero no habilitada por el perfil. Arch flag_date=2026-12-16T15:23:49.240Z."
+  - name: ggml
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "1.2.0-3"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/ggml/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: required
+    in_active_profile: true
+    group: cpu-llama-cpp
+    dependencies: ["glibc", "libgcc", "libgomp", "libstdc++"]
+    installed_size_bytes: 19577756
+    hardware_conditions:
+      - "Biblioteca CPU incluida como dependencia de llama-cpp; backends ggml-* aparte"
+    notes: "Dependencia de llama-cpp; provee variantes CPU y optdepends ggml-cuda/ggml-hip/ggml-vulkan/ggml-openvino. Arch flag_date=2026-12-16T13:22:09.121Z."
+  - name: ollama
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "0.40.23-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/ollama/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: recommended
+    in_active_profile: true
+    group: cpu-ollama
+    dependencies: ["glibc", "libgcc", "libstdc++"]
+    installed_size_bytes: 85353862
+    hardware_conditions:
+      - "CPU x86_64; GPU solo con subpaquete ollama-* exterior no incluido en perfil activo"
+    notes: "Gestion de modelos y API loopback 127.0.0.1:11434 por defecto upstream; ollama.service incluida pero no habilitada por el perfil. Sin dependencias GPU en el paquete base."
+  - name: llm-manager
+    source: extra
+    repo: extra
+    arch: any
+    version_checked: "1.2.1-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/any/llm-manager/"
+    license_raw: ["BSD-3-Clause"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: optional
+    in_active_profile: false
+    group: model-management
+    dependencies: ["ollama", "python"]
+    installed_size_bytes: 11174
+    hardware_conditions: []
+    notes: "Evaluado y excluido: ultima actualizacion Arch 2024-10-19; Ollama ya incluye gestion de modelos y este paquete anade dependencia Python innecesaria."
+  - name: ggml-cuda
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "1.2.0-3"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/ggml-cuda/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: Mixed
+    role: optional
+    in_active_profile: false
+    group: gpu-nvidia-cuda
+    dependencies: ["cuda", "ggml", "nccl"]
+    installed_size_bytes: 233871166
+    hardware_conditions:
+      - "GPU NVIDIA soportada por CUDA 13.5 y driver NVIDIA compatible; instalar driver aparte"
+    notes: "Backend CUDA para llama.cpp. MIT propio pero dependencia directa cuda con LicenseRef-NVIDIA-CUDA; instalado + cuda (~6,4 GB) + nccl. Ausente del catalogo central al 2026-12-17: pendiente de incorporacion para uso en perfil/add-on."
+  - name: ollama-cuda
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "0.40.23-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/ollama-cuda/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: Mixed
+    role: optional
+    in_active_profile: false
+    group: gpu-nvidia-cuda
+    dependencies: ["cuda", "ollama"]
+    installed_size_bytes: 689911240
+    hardware_conditions:
+      - "GPU NVIDIA soportada por CUDA 13.5 y driver NVIDIA compatible; instalar driver aparte"
+    notes: "Backend CUDA para Ollama; MIT propio con dependencia cuda propietaria. Ausente del catalogo central al 2026-12-17: pendiente de incorporacion."
+  - name: ggml-hip
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "1.2.0-3"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/ggml-hip/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: Mixed
+    role: optional
+    in_active_profile: false
+    group: gpu-amd-rocm
+    dependencies: ["ggml", "hip-runtime-amd", "hipblas", "rocblas", "rocm-hip-runtime"]
+    installed_size_bytes: 1683881030
+    hardware_conditions:
+      - "GPU AMD soportada por la version ROCm empaquetada (verificar gfx con rocminfo); driver amdgpu/firmware aparte"
+    notes: "Backend ROCm/HIP para llama.cpp; MIT propio con dependencias ROCm de licencias mixtas y rocm-hip-runtime con LicenseRef-None. Ausente del catalogo central al 2026-12-17."
+  - name: ollama-rocm
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "0.40.23-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/ollama-rocm/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: Mixed
+    role: optional
+    in_active_profile: false
+    group: gpu-amd-rocm
+    dependencies: ["hipblas", "ollama"]
+    installed_size_bytes: 1091726728
+    hardware_conditions:
+      - "GPU AMD soportada por ROCm; verificar gfx con rocminfo y driver amdgpu/firmware aparte"
+    notes: "Backend ROCm para Ollama; MIT propio con stack ROCm mixto. Ausente del catalogo central al 2026-12-17."
+  - name: ggml-vulkan
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "1.2.0-3"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/ggml-vulkan/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: optional
+    in_active_profile: false
+    group: gpu-vulkan
+    dependencies: ["ggml", "vulkan-icd-loader"]
+    installed_size_bytes: 44312054
+    hardware_conditions:
+      - "GPU con ICD Vulkan funcional instalado manualmente (Mesa o driver NVIDIA); no instala drivers"
+    notes: "Backend Vulkan para llama.cpp. Depende de vulkan-icd-loader (FOSS); driver/ICD externo. Ausente del catalogo central al 2026-12-17."
+  - name: ollama-vulkan
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "0.40.23-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/ollama-vulkan/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: optional
+    in_active_profile: false
+    group: gpu-vulkan
+    dependencies: ["ollama", "vulkan-icd-loader"]
+    installed_size_bytes: 12796008
+    hardware_conditions:
+      - "GPU con ICD Vulkan funcional instalado manualmente (Mesa o driver NVIDIA); no instala drivers"
+    notes: "Backend Vulkan para Ollama; requiere ICD Vulkan externo. Ausente del catalogo central al 2026-12-17."
+  - name: ggml-sycl
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "1.2.0-3"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/ggml-sycl/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: Mixed
+    role: optional
+    in_active_profile: false
+    group: gpu-intel-sycl
+    dependencies: ["intel-oneapi-toolkit", "level-zero-loader", "onetbb"]
+    installed_size_bytes: 115773047
+    hardware_conditions:
+      - "GPU Intel compatible con oneAPI/Level Zero; oneAPI EULA y ~9,7 GB de dependencia; no asumir iGPU"
+    notes: "Backend SYCL para llama.cpp; MIT propio con dependencia intel-oneapi-toolkit (EULA Intel). Conflicts/provides ggml. Ausente del catalogo central al 2026-12-17."
+  - name: cuda
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "13.5.1-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/cuda/"
+    license_raw: ["LicenseRef-NVIDIA-CUDA"]
+    license_class: Proprietary
+    license_class_effective: Proprietary
+    role: optional
+    in_active_profile: false
+    group: gpu-nvidia-cuda
+    dependencies: ["cccl", "opencl-nvidia", "python"]
+    installed_size_bytes: 6393251832
+    hardware_conditions:
+      - "GPU NVIDIA compatible con CUDA 13.5; driver NVIDIA aparte"
+    notes: "Toolkit CUDA propietario requerido por ggml-cuda/ollama-cuda; no se instala automaticamente. EULA NVIDIA."
+  - name: nvidia-utils
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "620.85.02-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/nvidia-utils/"
+    license_raw: ["LicenseRef-NVIDIA-Driver-License-Agreement"]
+    license_class: Proprietary
+    license_class_effective: Proprietary
+    role: optional
+    in_active_profile: false
+    group: gpu-vulkan
+    dependencies: ["egl-gbm", "egl-wayland", "egl-wayland2", "egl-x11", "libglvnd"]
+    installed_size_bytes: 1061977219
+    hardware_conditions:
+      - "GPU NVIDIA compatible con la rama 620; instalacion manual"
+    notes: "Driver/userspace propietario NVIDIA; tambien provee ICD Vulkan para NVIDIA. Arch flag_date=2026-12-05T01:06:16.470Z. No instalar por el perfil."
+  - name: nccl
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "2.32.7-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/nccl/"
+    license_raw: ["BSD-3-Clause"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: optional
+    in_active_profile: false
+    group: gpu-nvidia-cuda
+    dependencies: ["glibc", "libgcc", "libstdc++"]
+    installed_size_bytes: 277176055
+    hardware_conditions:
+      - "Multi-GPU NVIDIA con runtime CUDA"
+    notes: "Dependencia de ggml-cuda (BSD-3-Clause); no se instala por el perfil."
+  - name: hip-runtime-amd
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "10.2-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/hip-runtime-amd/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: optional
+    in_active_profile: false
+    group: gpu-amd-rocm
+    dependencies: ["glibc", "libgcc", "libstdc++"]
+    installed_size_bytes: 14713457
+    hardware_conditions:
+      - "GPU AMD soportada por ROCm; driver amdgpu/firmware aparte"
+    notes: "Runtime HIP de AMD; parte del stack ROCm externo al perfil."
+  - name: hipblas
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "10.2-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/hipblas/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: optional
+    in_active_profile: false
+    group: gpu-amd-rocm
+    dependencies: ["hip-runtime-amd", "rocblas"]
+    installed_size_bytes: 3245535
+    hardware_conditions:
+      - "GPU AMD soportada por ROCm"
+    notes: "Biblioteca BLAS sobre HIP; parte del stack ROCm externo."
+  - name: rocblas
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "10.2-3"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/rocblas/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: optional
+    in_active_profile: false
+    group: gpu-amd-rocm
+    dependencies: []
+    installed_size_bytes: 1273234963
+    hardware_conditions:
+      - "GPU AMD soportada por ROCm; biblioteca grande (~1,2 GB)"
+    notes: "Biblioteca BLAS ROCm; parte del stack externo al perfil."
+  - name: rocm-hip-runtime
+    source: extra
+    repo: extra
+    arch: any
+    version_checked: "10.2-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/any/rocm-hip-runtime/"
+    license_raw: ["LicenseRef-None"]
+    license_class: Mixed
+    license_class_effective: Mixed
+    role: optional
+    in_active_profile: false
+    group: gpu-amd-rocm
+    dependencies: ["hip-runtime-amd", "rocm-cmake", "rocm-core", "rocm-language-runtime", "rocm-llvm", "rocminfo"]
+    installed_size_bytes: 0
+    hardware_conditions:
+      - "GPU AMD soportada por ROCm; verificacion legal pendiente"
+    notes: "Meta ROCm con LicenseRef-None en Arch; excluido del catalogo central; clasificado Mixed con revision legal pendiente, no FOSS puro. No instalar automaticamente."
+  - name: intel-oneapi-toolkit
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "2026.0.1.27+c9c3d3e3_ddb4_490e_bb41_6e9041ba32a7-3"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/intel-oneapi-toolkit/"
+    license_raw: ["LicenseRef-Intel-EULA-Developer-Tools AND LicenseRef-Intel-Simplified"]
+    license_class: Proprietary
+    license_class_effective: Proprietary
+    role: optional
+    in_active_profile: false
+    group: gpu-intel-sycl
+    dependencies: ["level-zero-loader"]
+    installed_size_bytes: 9719004310
+    hardware_conditions:
+      - "GPU Intel compatible con oneAPI/Level Zero; ~9,7 GB y EULA Intel"
+    notes: "Toolkit oneAPI propietario requerido por ggml-sycl; no se instala automaticamente."
+  - name: level-zero-loader
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "1.34.0-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/level-zero-loader/"
+    license_raw: ["MIT"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: optional
+    in_active_profile: false
+    group: gpu-intel-sycl
+    dependencies: ["glibc", "libgcc", "libstdc++"]
+    installed_size_bytes: 3595775
+    hardware_conditions:
+      - "GPU Intel con Level Zero y driver i915/xe"
+    notes: "Loader Level Zero (MIT); parte del stack SYCL externo."
+  - name: vulkan-icd-loader
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "1.4.370.0-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/vulkan-icd-loader/"
+    license_raw: ["Apache-2.0"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: optional
+    in_active_profile: false
+    group: gpu-vulkan
+    dependencies: ["glibc"]
+    installed_size_bytes: 604174
+    hardware_conditions:
+      - "Requiere un ICD Vulkan instalado (vulkan-radeon/vulkan-intel/vulkan-nouveau/nvidia-utils)"
+    notes: "Loader Vulkan; dependencia de ggml-vulkan/ollama-vulkan; no provee driver."
+  - name: vulkan-radeon
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "26.3.2-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/vulkan-radeon/"
+    license_raw: ["MIT AND BSD-3-Clause AND SGI-B-2.0"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: optional
+    in_active_profile: false
+    group: gpu-vulkan
+    dependencies: ["vulkan-icd-loader"]
+    installed_size_bytes: 18480468
+    hardware_conditions:
+      - "GPU AMD con soporte Mesa/RADV; instalacion manual"
+    notes: "Driver Vulkan FOSS Mesa para AMD; no se instala automaticamente."
+  - name: vulkan-intel
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "26.3.2-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/vulkan-intel/"
+    license_raw: ["MIT AND BSD-3-Clause AND SGI-B-2.0"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: optional
+    in_active_profile: false
+    group: gpu-vulkan
+    dependencies: ["vulkan-icd-loader"]
+    installed_size_bytes: 45848496
+    hardware_conditions:
+      - "GPU Intel con soporte Mesa/ANV; instalacion manual"
+    notes: "Driver Vulkan FOSS Mesa para Intel; no se instala automaticamente."
+  - name: vulkan-nouveau
+    source: extra
+    repo: extra
+    arch: x86_64
+    version_checked: "26.3.2-1"
+    checked_at: "2026-12-17"
+    url: "https://archlinux.org/packages/extra/x86_64/vulkan-nouveau/"
+    license_raw: ["MIT AND BSD-3-Clause AND SGI-B-2.0"]
+    license_class: FOSS
+    license_class_effective: FOSS
+    role: optional
+    in_active_profile: false
+    group: gpu-vulkan
+    dependencies: ["vulkan-icd-loader"]
+    installed_size_bytes: 16025859
+    hardware_conditions:
+      - "GPU NVIDIA con soporte Nouveau; rendimiento/soporte limitado frente al driver propietario"
+    notes: "Driver Vulkan FOSS Mesa Nouveau; alternativa con limitaciones; no se instala automaticamente."
+aur_evaluated_not_included:
+  - name: open-webui
+    version_checked: "0.14.0-1"
+    license_raw: ["BSD-3-Clause", "custom:Open-WebUI", "MIT"]
+    license_class: Mixed
+    in_active_profile: false
+    notes: "Solo AUR; licencia custom con restriccion de marca >50 usuarios; no incluido."
+  - name: python-vllm-cuda
+    version_checked: "0.34.0-1"
+    license_raw: ["Apache-2.0"]
+    license_class: FOSS
+    in_active_profile: false
+    notes: "Solo AUR; stack Python/GPU pesado; no incluido."
+  - name: python-vllm-rocm
+    version_checked: "0.34.0-1"
+    license_raw: ["Apache-2.0"]
+    license_class: FOSS
+    in_active_profile: false
+    notes: "Solo AUR; stack ROCm/Python pesado; no incluido."
+  - name: lmstudio-bin
+    version_checked: "0.4.31-1"
+    license_raw: ["EULA"]
+    license_class: Proprietary
+    in_active_profile: false
+    notes: "Solo AUR; LM Studio propietario; no incluido."
+  - name: koboldcpp
+    version_checked: "1.126.2-1"
+    license_raw: ["AGPL-3.0-only"]
+    license_class: FOSS
+    in_active_profile: false
+    notes: "Solo AUR; alternativa GGUF con licencia AGPL; no incluido."
+  - name: sillytavern
+    version_checked: "1.19.1-1"
+    license_raw: ["AGPL-3.0-only"]
+    license_class: FOSS
+    in_active_profile: false
+    notes: "Solo AUR; frontend, no motor de inferencia; no incluido."

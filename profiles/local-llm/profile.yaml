@@ -1,0 +1,53 @@
+schema_version: "1.0"
+id: local-llm
+name: "Local LLM"
+description: "Perfil opcional de inferencia LLM local en CPU con runtimes FOSS empaquetados por Arch (llama.cpp y Ollama); no incluye pesos, drivers GPU, servicios habilitados ni Web UI."
+kind: local-llm
+default_enabled: false
+depends_on: ["base"]
+conflicts_with: []
+packages:
+  - name: llama-cpp
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["ggml", "openssl"]
+    hardware_conditions:
+      - "CPU x86_64; aceleracion GPU solo con backend y driver instalados explicitamente aparte"
+    justification: "Runtime C/C++ MIT con llama-server, CLI, cuantizacion (llama-quantize/llama-imatrix) y evaluacion (llama-bench/llama-perplexity); sin pesos ni drivers y sin habilitar unidades systemd."
+  - name: ollama
+    source: extra
+    license_class: FOSS
+    role: recommended
+    dependencies: []
+    hardware_conditions:
+      - "CPU x86_64; GPU y driver son complementos opcionales externos al perfil"
+    justification: "Runtime MIT alternativo con API local loopback y gestion explicita de modelos (list/show/pull/rm); la descarga de modelos es manual y no forma parte del perfil."
+hardware_requirements:
+  architectures: ["x86_64"]
+  min_ram_gb: 4
+  min_disk_gb: 4
+  requires_gpu: false
+  gpu_vendors: []
+  notes:
+    - "Perfil CPU/base: los aceleradores GPU se documentan como subgrupos opcionales y se seleccionan explicitamente junto con add-ons gpu-compute; nunca por deteccion automatica."
+    - "min_ram_gb y min_disk_gb no incluyen pesos de modelos, cache KV, drivers GPU ni caches de usuario; sumar el tamano real del modelo y margen."
+    - "Sin drivers, firmware, binarios propietarios, modelos ni pesos; el inventario y la matriz de compatibilidad estan en profiles/local-llm/docs/."
+warnings:
+  - "Perfil opcional y desactivado por defecto; su instalacion no habilita servicios de inferencia ni arranca llama-server.service/ollama.service."
+  - "No incluye pesos de modelos ni descargas silenciosas; revisar tamano, origen, formato, licencia y SHA-256 antes de descargar."
+  - "No instala drivers GPU ni stacks CUDA/ROCm/oneAPI; los complementos GPU y la Web UI AUR se documentan separados y requieren seleccion manual explicita."
+  - "La API local de llama.cpp/Ollama debe escuchar solo en 127.0.0.1; no exponerla a todas las interfaces ni ampliar origenes CORS sin controles."
+  - "No se probo en GPU real ni con modelos reales; solo se verificaron metadatos oficiales de Arch al 2026-12-17."
+documentation:
+  - "profiles/local-llm/docs/README.md"
+  - "profiles/local-llm/docs/compatibility.md"
+  - "profiles/local-llm/docs/licenses.md"
+  - "profiles/local-llm/docs/security.md"
+  - "profiles/local-llm/docs/execution.md"
+  - "profiles/local-llm/docs/models.md"
+  - "profiles/local-llm/docs/aur-evaluated.md"
+  - "profiles/local-llm/subgroups.yaml"
+  - "profiles/local-llm/catalog.yaml"
+  - "profiles/local-llm/sources.yaml"
+  - "profiles/local-llm/models/model-metadata.schema.json"

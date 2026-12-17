@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zankouria.invalid/profiles/local-llm/model-metadata.schema.json",
+  "title": "Metadatos previos de un modelo local (sin pesos)",
+  "description": "Registro documental para revisar origen, formato, tamano, licencia y SHA-256 antes de descargar un modelo. No incluye pesos ni ejecuta descargas.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "metadata_version",
+    "id",
+    "display_name",
+    "format",
+    "source",
+    "size_bytes",
+    "license",
+    "checksum",
+    "provenance"
+  ],
+  "properties": {
+    "metadata_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{1,127}$"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "format": {
+      "type": "string",
+      "enum": ["gguf", "safetensors", "other"]
+    },
+    "quantization": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "architecture": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["publisher", "model_card_url"],
+      "properties": {
+        "publisher": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "model_card_url": {
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "artifact_url": {
+          "type": "string",
+          "pattern": "^https://"
+        }
+      }
+    },
+    "size_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "url", "redistribution_allowed"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "spdx": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "redistribution_allowed": {
+          "type": "boolean"
+        },
+        "acceptance_required": {
+          "type": "boolean"
+        }
+      }
+    },
+    "checksum": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "value"],
+      "properties": {
+        "algorithm": {
+          "const": "sha256"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["retrieved_from", "retrieved_at", "verification_status"],
+      "properties": {
+        "retrieved_from": {
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "retrieved_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "verification_status": {
+          "type": "string",
+          "enum": [
+            "declared-by-upstream-not-verified-locally",
+            "locally-verified-before-download",
+            "locally-verified-after-download"
+          ]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    }
+  }
+}
