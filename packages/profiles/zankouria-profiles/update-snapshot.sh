@@ -6,6 +6,10 @@
 # regenerar .SRCINFO con: makepkg --printsrcinfo > .SRCINFO
 set -euo pipefail
 
+export LC_ALL=C
+export TZ=UTC
+umask 022
+
 validator_override=""
 if [[ $# -gt 0 ]]; then
     if [[ $# -ne 2 || "$1" != "--validator" ]]; then
@@ -34,6 +38,8 @@ if [[ -n "$validator_override" ]]; then
     cp "$validator_override" "$stage/zankouria-profiles-$pkgver/validate_profiles.py"
 fi
 find "$stage" -name __pycache__ -type d -prune -exec rm -rf {} +
+# Normaliza permisos de directorios y archivos independientemente del checkout/umask.
+find "$stage/zankouria-profiles-$pkgver" -type d -exec chmod 755 {} +
 find "$stage/zankouria-profiles-$pkgver" -type f -exec chmod 644 {} +
 chmod 755 "$stage/zankouria-profiles-$pkgver/validate_profiles.py"
 

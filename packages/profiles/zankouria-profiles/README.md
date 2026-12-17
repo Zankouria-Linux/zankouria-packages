@@ -43,6 +43,11 @@ snapshot determinista (mismas rutas relativas, sin `__pycache__`, modo 0644 y
 - `snapshot-manifest.json` registra la lista exacta de archivos, permisos,
   sha256 por archivo, sha256 del tarball y sha256 del validator final; el test
   lo contrasta contra el tarball, PKGBUILD y contenido instalado.
+- El empaquetado es determinista entre checkouts/CI: normaliza permisos de
+  directorios (`0755`) y archivos (`0644`, validator `0755`), usa
+  `LC_ALL=C`/`TZ=UTC`, `umask 022`, GNU tar (`--sort=name`, mtime fijo,
+  owner/group 0) y `gzip -n -9`; el test lo verifica incluso con dirs `0775` y
+  archivos `0664` de umask CI.
 - **El PR #7 (`zankouria-profiles`) depende de que se integre antes/junto el
   PR #8 (CLI/validator)**: el sistema instalado debe usar las mismas reglas que
   la CLI. En un checkout aislado de #7 el `profiles/validate_profiles.py` local

@@ -241,30 +241,37 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
     def tearDownClass(cls):
         cls._tmp.cleanup()
 
-    def _deterministic_tarball(self, name, validator_bytes=None):
+    def _deterministic_tarball(self, name, validator_bytes=None, source=None):
         stage = self.tmp / f"stage-{name}"
         target = stage / TARBALL_TOP
         shutil.copytree(
-            PROFILES,
+            source or PROFILES,
             target,
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
         )
         if validator_bytes is not None:
             (target / "validate_profiles.py").write_bytes(validator_bytes)
-        for path in target.rglob("*"):
-            if path.is_file():
+        # Normaliza permisos de directorios y archivos: el checkout CI puede
+        # tener dirs 0775/archivos 0664 por umask y no deben alterar el tarball.
+        for path in [target, *target.rglob("*")]:
+            if path.is_dir():
+                os.chmod(path, 0o755)
+            elif path.is_file():
                 os.chmod(
                     path,
                     0o755 if path.name == "validate_profiles.py" else 0o644,
                 )
         expected = self.tmp / f"expected-{name}.tar.gz"
         cmd = (
-            "set -euo pipefail; "
+            "set -euo pipefail; umask 022; "
             f"tar --sort=name --mtime='@1767225600' --owner=0 --group=0 "
             f"--numeric-owner --format=gnu -C '{stage}' -cf - '{TARBALL_TOP}' "
             f"| gzip -n -9 > '{expected}'"
         )
-        proc = subprocess.run(["bash", "-c", cmd], text=True, capture_output=True)
+        env = dict(os.environ, LC_ALL="C", TZ="UTC")
+        proc = subprocess.run(
+            ["bash", "-c", cmd], text=True, capture_output=True, env=env
+        )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return expected
 
@@ -300,6 +307,29 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout, SRCINFO.read_text(encoding="utf-8"))
+
+    def test_tarball_deterministic_regardless_of_source_directory_modes(self):
+        # Regresión CI hosted: dirs 0775/archivos 0664 no deben cambiar el hash.
+        source = self.tmp / "source-modes-ci"
+        shutil.copytree(
+            PROFILES,
+            source,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+        for path in [source, *source.rglob("*")]:
+            if path.is_dir():
+                os.chmod(path, 0o775)
+            elif path.is_file():
+                os.chmod(path, 0o664)
+        _, _, validator_bytes = read_tar_snapshot()
+        expected = self._deterministic_tarball(
+            "modes-ci", validator_bytes=validator_bytes, source=source
+        )
+        self.assertEqual(
+            sha256_file(expected),
+            self.manifest["tarball_sha256"],
+            "los modos del checkout no deben afectar la reproducibilidad del tarball",
+        )
 
     def test_tarball_manifest_snapshot_and_deterministic_content(self):
         manifest = self.manifest
