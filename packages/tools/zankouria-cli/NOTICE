@@ -1,3 +1,6 @@
 Zankouria Linux CLI
 Copyright (C) 2026 Zankouria Linux contributors
 SPDX-License-Identifier: GPL-3.0-or-later
+
+Dependencia de runtime declarada: python-yaml (PyYAML, licencia MIT) para leer
+los manifiestos YAML de perfiles con yaml.safe_load.

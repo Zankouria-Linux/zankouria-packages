@@ -92,14 +92,16 @@ class TestSystem(unittest.TestCase):
             with mock.patch.object(system, "memory_values", return_value=(8, 4)):
                 with mock.patch.object(system, "desktop_session", return_value=("KDE", "wayland")):
                     with mock.patch.object(system, "pacman_version", return_value="Pacman"):
-                        with mock.patch.object(system, "gpu_devices", return_value=[]):
-                            with mock.patch.object(system, "cpu_model", return_value="CPU"):
-                                with mock.patch.object(system.shutil, "disk_usage") as usage:
-                                    usage.return_value = mock.Mock(total=100, free=50)
-                                    info = system.collect()
+                        with mock.patch.object(system, "plasma_version", return_value="plasmashell 6.5"):
+                            with mock.patch.object(system, "gpu_devices", return_value=[]):
+                                with mock.patch.object(system, "cpu_model", return_value="CPU"):
+                                    with mock.patch.object(system.shutil, "disk_usage") as usage:
+                                        usage.return_value = mock.Mock(total=100, free=50)
+                                        info = system.collect()
         self.assertEqual(info.distro, "Zankouria Linux")
         self.assertEqual(info.storage_total, 100)
         self.assertEqual(info.gpus, [])
+        self.assertEqual(info.plasma, "plasmashell 6.5")
 
 
 class TestRepo(unittest.TestCase):
@@ -167,7 +169,23 @@ class TestDoctor(unittest.TestCase):
         with mock.patch.object(doctor.system, "collect", return_value=info):
             with mock.patch.object(doctor, "repo_summary", return_value=repo):
                 with mock.patch.object(doctor, "_firmware_present", return_value=False):
-                    results = doctor.checks()
+                    with mock.patch.object(
+                        doctor.system,
+                        "package_state",
+                        return_value={"installed": 100, "upgradable": 0, "sync_dbs": 2, "detail": ""},
+                    ):
+                        with mock.patch.object(
+                            doctor.system,
+                            "zankouria_config",
+                            return_value={
+                                "path": "/etc/zankouria",
+                                "present": True,
+                                "version": "0.1.0",
+                                "channel": "alpha",
+                                "release": "Zankouria Linux 0.1 (Alpha)",
+                            },
+                        ):
+                            results = doctor.checks()
         by_name = {item.name: item for item in results}
         self.assertEqual(by_name["Distribución"].status, doctor.OK)
         self.assertEqual(by_name["Sesión"].status, doctor.OK)
@@ -180,7 +198,23 @@ class TestDoctor(unittest.TestCase):
         with mock.patch.object(doctor.system, "collect", return_value=info):
             with mock.patch.object(doctor, "repo_summary", return_value=repo):
                 with mock.patch.object(doctor, "_firmware_present", return_value=True):
-                    results = doctor.checks()
+                    with mock.patch.object(
+                        doctor.system,
+                        "package_state",
+                        return_value={"installed": 100, "upgradable": 0, "sync_dbs": 2, "detail": ""},
+                    ):
+                        with mock.patch.object(
+                            doctor.system,
+                            "zankouria_config",
+                            return_value={
+                                "path": "/etc/zankouria",
+                                "present": True,
+                                "version": "0.1.0",
+                                "channel": "alpha",
+                                "release": "Zankouria Linux 0.1 (Alpha)",
+                            },
+                        ):
+                            results = doctor.checks()
         by_name = {item.name: item for item in results}
         self.assertEqual(by_name["Distribución"].status, doctor.WARN)
         self.assertEqual(by_name["Memoria"].status, doctor.WARN)

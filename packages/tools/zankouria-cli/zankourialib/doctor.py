@@ -29,8 +29,8 @@ def _firmware_present(path: str = "/usr/lib/firmware") -> bool:
         return False
 
 
-def checks() -> list[Check]:
-    info = system.collect()
+def checks(info=None, repo=None) -> list[Check]:
+    info = info if info is not None else system.collect()
     results: list[Check] = []
 
     results.append(
@@ -57,7 +57,16 @@ def checks() -> list[Check]:
     results.append(Check("Escritorio", OK if info.desktop != "ninguno" else WARN, info.desktop))
     results.append(Check("Sesión", OK if info.session == "wayland" else INFO, info.session))
 
-    repo = repo_summary()
+    repo = repo if repo is not None else repo_summary()
+    names = repo.get("names") or []
+    base_repos_ok = "core" in names and "extra" in names
+    results.append(
+        Check(
+            "Repositorios base",
+            OK if base_repos_ok else WARN,
+            ", ".join(names) if base_repos_ok else f"faltan core/extra (configurados: {', '.join(names) or 'ninguno'})",
+        )
+    )
     results.append(
         Check(
             "Repositorio Zankouria",
@@ -79,7 +88,17 @@ def checks() -> list[Check]:
 
     if info.gpus:
         for gpu in info.gpus:
+            driver = gpu.get("driver", "")
             results.append(Check("GPU", INFO, f"{gpu['vendor']} {gpu['device_id']}"))
+            results.append(
+                Check(
+                    "Driver GPU",
+                    OK if driver else WARN,
+                    f"{gpu['vendor']} {gpu['device_id']}: {driver}"
+                    if driver
+                    else f"{gpu['vendor']} {gpu['device_id']}: sin driver vinculado en sysfs",
+                )
+            )
             if gpu["vendor"] == "NVIDIA":
                 results.append(
                     Check(
@@ -90,6 +109,54 @@ def checks() -> list[Check]:
                 )
     else:
         results.append(Check("GPU", INFO, "no detectada por /sys/class/drm"))
+
+    plasma = info.plasma or "no disponible"
+    kdesktop = any(token in info.desktop.lower() for token in ("kde", "plasma"))
+    if kdesktop:
+        results.append(
+            Check(
+                "Plasma",
+                OK if plasma != "no disponible" else WARN,
+                plasma if plasma != "no disponible" else "sesión KDE sin plasmashell disponible",
+            )
+        )
+    else:
+        results.append(Check("Plasma", INFO, f"sesión no KDE/Plasma; {plasma}"))
+
+    packages = system.package_state()
+    if packages.get("installed") is None:
+        results.append(
+            Check("Paquetes", WARN, str(packages.get("detail") or "pacman no disponible"))
+        )
+    elif packages.get("upgradable") is None:
+        results.append(
+            Check(
+                "Paquetes",
+                WARN,
+                f"{packages['installed']} instalados; {packages.get('detail') or 'actualizaciones no disponibles'}",
+            )
+        )
+    else:
+        results.append(
+            Check(
+                "Paquetes",
+                OK,
+                f"{packages['installed']} instalados, {packages['upgradable']} actualizables",
+            )
+        )
+
+    config = system.zankouria_config()
+    if config.get("present") and config.get("version"):
+        detail = f"versión {config['version']} canal {config.get('channel') or 'desconocido'}"
+        results.append(Check("Configuración Zankouria", OK, detail))
+    else:
+        results.append(
+            Check(
+                "Configuración Zankouria",
+                WARN,
+                f"ausente o incompleta en {config.get('path', '/etc/zankouria')}",
+            )
+        )
 
     results.append(
         Check("Frameworks AI", INFO, "no incluidos en Zankouria 0.1; sin verificación de backend")
