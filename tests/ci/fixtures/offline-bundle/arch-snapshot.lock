@@ -1,0 +1,22 @@
+{
+  "arch_snapshot_id": "arch-x86_64-2026-12-10-beee807f7670bf1e1965f7bb5f7b8feecb8f5106cf74a4a1efd8f115fa058d3a",
+  "architecture": "x86_64",
+  "checksums_sha256": {
+    "algorithm": "sha256",
+    "value": "eb26c4070c64c7edb92ad5792954761487203c4aeb0c63db48622c8240210b55"
+  },
+  "kind": "zankouria.arch-snapshot.lock",
+  "manifest_role": "release-manifest",
+  "manifest_sha256": {
+    "algorithm": "sha256",
+    "value": "4553daaef764d30b54cccd36c213b682abb8248c3c526028a902636927ffc287"
+  },
+  "offline_bundle": {
+    "available": false,
+    "bundle_sha256": null,
+    "includes_package_files": false
+  },
+  "schema_version": "1.0",
+  "snapshot_base_url": "https://archive.archlinux.org/repos/2026/12/10/",
+  "trust_domain": "zankouria-test"
+}

@@ -9,6 +9,18 @@ Capas explicitas (nunca se afirma una capa no ejecutada):
    DatabaseRequired; Architecture=x86_64; rutas aisladas; sin TrustAll/Never/Optional
    de paquete, Include/RootDir/XferCommand/CacheServer ni Server no local); no prueba
    procedencia, autenticidad ni firmas.
+Contrato offline v1.0 (`validate-offline-bundle`): bundle raiz con
+OFFLINE-BUNDLE.json (esquema cerrado), arch-snapshot.lock (esquema D estricto,
+offline_bundle.bundle_sha256 = SHA-256 de OFFLINE-BUNDLE.json), snapshot/
+(membresia exacta checksums.sha256 + checksums.sha256; ARCH-SNAPSHOT.json,
+DBs core/extra, keyring fijado, paquetes y .sig; nunca pacman.conf) y config/
+(pacman.conf, mirrorlist.conf, keyring.conf y verification.json opcional si
+verification_report.used=true), cada archivo de config fijado por SHA-256 en
+OFFLINE-BUNDLE.json. Rechaza extras, faltantes, symlinks, duplicados,
+contradicciones, dominio invalido y rutas no canonicas; la etapa hashes no
+acredita procedencia/firmas ni release. El layout legado con pacman.conf dentro
+del snapshot sigue admitido por validate-snapshot para fixtures existentes.
+
 3. provenance_signatures: solo la verifica un verificador externo real
    verify-arch-snapshot fijado por SHA-256, con rc=0 y reporte conforme al contrato
    experimental v1 cerrado: schema_version=1 entero, result=pass, scope=experimental,
@@ -35,6 +47,7 @@ import json
 import os
 import posixpath
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -91,6 +104,51 @@ LOCK_KEYS = {
     "offline_bundle",
     "anchor_descriptor_path",
 }
+
+BUNDLE_KEYS = {
+    "schema_version",
+    "kind",
+    "arch_snapshot_id",
+    "trust_domain",
+    "lock",
+    "snapshot",
+    "config",
+    "provenance",
+    "verification_report",
+}
+BUNDLE_SNAPSHOT_KEYS = {"directory", "manifest", "checksums", "repositories"}
+BUNDLE_REPO_KEYS = {"name", "db_path", "db_sha256"}
+BUNDLE_CONFIG_KEYS = {"directory", "files"}
+BUNDLE_CONFIG_FILE_KEYS = {"path", "role", "sha256"}
+BUNDLE_PROVENANCE_KEYS = {
+    "source_kind",
+    "captured_at_utc",
+    "snapshot_base_url",
+    "generated_at_utc",
+    "generator",
+}
+BUNDLE_VERIFICATION_REPORT_KEYS = {"used", "path", "sha256"}
+BUNDLE_CONFIG_PATHS = {
+    "pacman-conf": "config/pacman.conf",
+    "mirrorlist": "config/mirrorlist.conf",
+    "keyring-config": "config/keyring.conf",
+    "verification-report": "config/verification.json",
+}
+BUNDLE_REQUIRED_CONFIG_ROLES = ("pacman-conf", "mirrorlist", "keyring-config")
+BUNDLE_ALLOWED_REPOS = {"core", "extra", "zankouria"}
+KEYRING_CONFIG_KEYS = {
+    "schema_version",
+    "kind",
+    "package",
+    "version",
+    "extracted_directory",
+    "gpgdir",
+    "policy",
+    "files",
+}
+KEYRING_FILE_KEYS = {"name", "sha256", "size_bytes"}
+KEYRING_FILES = {"archlinux.gpg", "archlinux-trusted", "archlinux-revoked"}
+ANCHOR_DESCRIPTOR_PATH = "release/trust/zankouria-production-root.json"
 
 CONFIG_KEYS = {
     "trigger",
@@ -510,8 +568,9 @@ def validate_pacman_conf(path, snapshot_dir, checksum_entries=None):
     if "\x00" in text:
         stop("SNAPSHOT_PACMAN_CONF", "pacman.conf contiene NUL")
     sections = parse_pacman_conf(text)
-    validate_pacman_options(sections)
+    options = validate_pacman_options(sections)
     validate_pacman_repos(sections, snapshot_dir, checksum_entries)
+    return {"sections": sections, "options": options}
 
 
 def parse_checksum_entries(checksums):
@@ -540,7 +599,7 @@ def require_pacman_validation(pacman_conf, snapshot_dir, checksum_entries=None):
     if not callable(validator):
         stop("PACMAN_VALIDATOR_UNAVAILABLE", "validador validate_pacman_conf ausente; fail-closed")
     try:
-        validator(pacman_conf, snapshot_dir, checksum_entries)
+        return validator(pacman_conf, snapshot_dir, checksum_entries)
     except Stop:
         raise
     except Exception as exc:
@@ -623,6 +682,813 @@ def validate_snapshot_hashes(snapshot_dir, lock_info):
         "manifest_sha256": lock_info["manifest_sha256"],
         "checksums_sha256": lock_info["checksums_sha256"],
     }
+
+
+# --- Contrato offline bundle v1.0 (snapshot + bundle de configuracion) ---
+
+def require_closed_keys(value, required, optional_keys, missing_code, unknown_code, label):
+    if not isinstance(value, dict):
+        stop(missing_code, f"{label} debe ser objeto JSON")
+    missing = sorted(set(required) - set(value))
+    if missing:
+        stop(missing_code, f"{label} incompleto: falta {missing[0]}")
+    extra = sorted(set(value) - set(required) - set(optional_keys))
+    if extra:
+        stop(unknown_code, f"{label} contiene campo no admitido: {extra[0]}")
+
+
+def require_hex64(value, code, label):
+    if not isinstance(value, str) or not HEX64_RE.fullmatch(value):
+        stop(code, f"{label} debe ser SHA-256 hexadecimal minuscula de 64 caracteres")
+    return value
+
+
+def require_nonempty_str(value, code, label, allow_spaces=False):
+    if not isinstance(value, str) or not value.strip() or "\x00" in value:
+        stop(code, f"{label} debe ser cadena no vacia")
+    if any(ord(ch) < 32 for ch in value):
+        stop(code, f"{label} contiene caracteres de control")
+    if not allow_spaces and any(ch.isspace() for ch in value):
+        stop(code, f"{label} no admite espacios")
+    return value
+
+
+def validate_bundle_rel_path(value, label, code="BUNDLE_LAYOUT"):
+    if not isinstance(value, str) or not value or value.startswith("/") or "\\" in value:
+        stop(code, f"{label} debe ser ruta relativa POSIX no vacia: {value!r}")
+    if "\n" in value or "\r" in value or "\x00" in value:
+        stop(code, f"{label} contiene caracteres de control")
+    parts = value.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        stop(code, f"{label} no es ruta relativa normalizada/segura: {value!r}")
+    if posixpath.normpath(value) != value:
+        stop(code, f"{label} no esta normalizada: {value!r}")
+    return value
+
+
+def bundle_path(root, rel, label, code="BUNDLE_LAYOUT"):
+    validate_bundle_rel_path(rel, label, code)
+    return Path(root) / rel
+
+
+def walk_bundle_tree(root):
+    files = set()
+    root_path = Path(root)
+    for dirpath, dirnames, filenames in os.walk(root_path, followlinks=False):
+        current = Path(dirpath)
+        for name in list(dirnames) + list(filenames):
+            candidate = current / name
+            try:
+                mode = candidate.lstat().st_mode
+            except OSError as exc:
+                stop("BUNDLE_MISSING", f"no se pudo inspeccionar el bundle: {exc}")
+            if stat.S_ISLNK(mode):
+                stop("BUNDLE_SYMLINK", f"bundle contiene symlink rechazado: {candidate.relative_to(root_path).as_posix()}")
+        for filename in filenames:
+            candidate = current / filename
+            try:
+                mode = candidate.lstat().st_mode
+            except OSError as exc:
+                stop("BUNDLE_MISSING", f"no se pudo inspeccionar el bundle: {exc}")
+            rel = candidate.relative_to(root_path).as_posix()
+            if not stat.S_ISREG(mode):
+                stop("BUNDLE_LAYOUT", f"bundle contiene entrada no regular: {rel}")
+            files.add(rel)
+    return files
+
+
+def validate_bundle_lock(lock_path, expected_id):
+    if os.path.islink(lock_path):
+        stop("LOCK_SYMLINK", "arch-snapshot.lock no puede ser symlink")
+    path = Path(lock_path)
+    if not path.is_file():
+        stop("LOCK_MISSING", "arch-snapshot.lock no existe o no es archivo regular")
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        stop("LOCK_JSON", f"no se pudo leer arch-snapshot.lock como UTF-8: {exc}")
+    reject_placeholders(raw, "LOCK_PLACEHOLDER", "arch-snapshot.lock")
+    lock = strict_json(raw, "LOCK_JSON", "arch-snapshot.lock")
+    if not isinstance(lock, dict):
+        stop("LOCK_JSON", "arch-snapshot.lock debe ser un objeto JSON")
+    forbidden = find_forbidden_fingerprint_keys(lock)
+    if forbidden:
+        stop("LOCK_FORBIDDEN_FIELD", f"arch-snapshot.lock contiene campo de huella/ancla prohibido: {forbidden[0]}")
+    required = {
+        "schema_version",
+        "kind",
+        "architecture",
+        "arch_snapshot_id",
+        "manifest_sha256",
+        "checksums_sha256",
+        "manifest_role",
+        "trust_domain",
+        "offline_bundle",
+    }
+    optional = {"snapshot_base_url", "anchor_descriptor_path"}
+    require_closed_keys(lock, required, optional, "LOCK_MISSING_FIELD", "LOCK_UNKNOWN_FIELD", "arch-snapshot.lock")
+    if lock["schema_version"] != "1.0":
+        stop("LOCK_SCHEMA_VERSION", "lock.schema_version debe ser '1.0'")
+    if lock["kind"] != "zankouria.arch-snapshot.lock":
+        stop("LOCK_KIND", f"kind inesperado en lock: {lock['kind']!r}")
+    if lock["architecture"] != "x86_64":
+        stop("LOCK_ARCH", f"architecture debe ser x86_64: {lock['architecture']!r}")
+    validate_snapshot_id(expected_id)
+    if lock["arch_snapshot_id"] != expected_id:
+        stop("LOCK_ID_MISMATCH", "arch_snapshot_id del lock no coincide con el input esperado")
+    hashes = {}
+    for field in ("manifest_sha256", "checksums_sha256"):
+        value = lock[field]
+        require_closed_keys(value, {"algorithm", "value"}, set(), "LOCK_HASH_FORMAT", "LOCK_HASH_FORMAT", f"lock.{field}")
+        if value["algorithm"] != "sha256":
+            stop("LOCK_HASH_FORMAT", f"{field}.algorithm debe ser sha256")
+        hashes[field] = require_hex64(value["value"], "LOCK_HASH_FORMAT", f"lock.{field}.value")
+    if lock["manifest_role"] != "release-manifest":
+        stop("LOCK_ROLE", f"manifest_role debe ser release-manifest: {lock['manifest_role']!r}")
+    domain = lock["trust_domain"]
+    if not isinstance(domain, str) or not DOMAIN_RE.fullmatch(domain) or domain not in LOCK_TRUST_DOMAINS:
+        stop("LOCK_DOMAIN_INVALID", f"trust_domain del lock invalido: {domain!r} (solo zankouria-test|zankouria-production)")
+    offline = lock["offline_bundle"]
+    require_closed_keys(
+        offline,
+        {"available", "includes_package_files", "bundle_sha256"},
+        set(),
+        "LOCK_MISSING_FIELD",
+        "LOCK_UNKNOWN_FIELD",
+        "lock.offline_bundle",
+    )
+    if not isinstance(offline["available"], bool) or not isinstance(offline["includes_package_files"], bool):
+        stop("LOCK_HASH_FORMAT", "lock.offline_bundle.available/includes_package_files deben ser booleanos")
+    if offline["available"] is False:
+        if offline["includes_package_files"] is not False:
+            stop("LOCK_HASH_FORMAT", "offline_bundle.includes_package_files=true exige available=true")
+        if offline["bundle_sha256"] is not None:
+            stop("LOCK_HASH_FORMAT", "offline_bundle.available=false exige bundle_sha256=null")
+    else:
+        require_hex64(offline["bundle_sha256"], "LOCK_HASH_FORMAT", "lock.offline_bundle.bundle_sha256")
+    if "anchor_descriptor_path" in lock and lock["anchor_descriptor_path"] != ANCHOR_DESCRIPTOR_PATH:
+        stop("LOCK_ANCHOR_REF", f"anchor_descriptor_path debe ser {ANCHOR_DESCRIPTOR_PATH}")
+    base_url = lock.get("snapshot_base_url")
+    if base_url is not None:
+        if not isinstance(base_url, str) or not base_url.strip() or any(ch.isspace() or ord(ch) < 32 for ch in base_url) or PACMAN_PLACEHOLDER_RE.search(base_url):
+            stop("LOCK_BASE_URL", "snapshot_base_url del lock debe ser cadena no vacia sin placeholders")
+    return {
+        "arch_snapshot_id": expected_id,
+        "manifest_sha256": hashes["manifest_sha256"],
+        "checksums_sha256": hashes["checksums_sha256"],
+        "trust_domain": domain,
+        "lock_sha256": sha256_file(path),
+        "includes_package_files": offline["includes_package_files"],
+        "snapshot_base_url": base_url,
+    }
+
+
+def validate_bundle_manifest(manifest_path, root, expected_id):
+    if os.path.islink(manifest_path):
+        stop("BUNDLE_SYMLINK", "OFFLINE-BUNDLE.json no puede ser symlink")
+    path = Path(manifest_path)
+    if not path.is_file():
+        stop("BUNDLE_MISSING", "OFFLINE-BUNDLE.json no existe o no es archivo regular")
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        stop("BUNDLE_JSON", f"no se pudo leer OFFLINE-BUNDLE.json como UTF-8: {exc}")
+    reject_placeholders(raw, "BUNDLE_PLACEHOLDER", "OFFLINE-BUNDLE.json")
+    bundle = strict_json(raw, "BUNDLE_JSON", "OFFLINE-BUNDLE.json")
+    if not isinstance(bundle, dict):
+        stop("BUNDLE_JSON", "OFFLINE-BUNDLE.json debe ser un objeto JSON")
+    forbidden = find_forbidden_fingerprint_keys(bundle)
+    if forbidden:
+        stop("BUNDLE_UNKNOWN_FIELD", f"OFFLINE-BUNDLE.json contiene campo de huella prohibido: {forbidden[0]}")
+    require_closed_keys(bundle, BUNDLE_KEYS, set(), "BUNDLE_MISSING_FIELD", "BUNDLE_UNKNOWN_FIELD", "OFFLINE-BUNDLE.json")
+    if bundle["schema_version"] != "1.0":
+        stop("BUNDLE_SCHEMA_VERSION", "bundle.schema_version debe ser '1.0'")
+    if bundle["kind"] != "zankouria.offline-snapshot-bundle":
+        stop("BUNDLE_KIND", f"bundle.kind inesperado: {bundle['kind']!r}")
+    validate_snapshot_id(bundle["arch_snapshot_id"])
+    if bundle["arch_snapshot_id"] != expected_id:
+        stop("BUNDLE_ID_MISMATCH", "arch_snapshot_id del bundle no coincide con el esperado")
+    domain = bundle["trust_domain"]
+    if not isinstance(domain, str) or not DOMAIN_RE.fullmatch(domain) or domain not in LOCK_TRUST_DOMAINS:
+        stop("BUNDLE_DOMAIN_INVALID", f"trust_domain del bundle invalido: {domain!r}")
+    lock_obj = bundle["lock"]
+    require_closed_keys(lock_obj, {"path", "sha256"}, set(), "BUNDLE_MISSING_FIELD", "BUNDLE_UNKNOWN_FIELD", "bundle.lock")
+    validate_bundle_rel_path(lock_obj["path"], "bundle.lock.path")
+    if lock_obj["path"] != "arch-snapshot.lock":
+        stop("BUNDLE_LAYOUT", "bundle.lock.path debe ser arch-snapshot.lock")
+    require_hex64(lock_obj["sha256"], "BUNDLE_CHECKSUM_MISMATCH", "bundle.lock.sha256")
+    snapshot = bundle["snapshot"]
+    require_closed_keys(snapshot, BUNDLE_SNAPSHOT_KEYS, set(), "BUNDLE_MISSING_FIELD", "BUNDLE_UNKNOWN_FIELD", "bundle.snapshot")
+    if snapshot["directory"] != "snapshot":
+        stop("BUNDLE_LAYOUT", "bundle.snapshot.directory debe ser 'snapshot'")
+    for field, expected_path in (
+        ("manifest", "snapshot/ARCH-SNAPSHOT.json"),
+        ("checksums", "snapshot/checksums.sha256"),
+    ):
+        obj = snapshot[field]
+        require_closed_keys(obj, {"path", "sha256"}, set(), "BUNDLE_MISSING_FIELD", "BUNDLE_UNKNOWN_FIELD", f"bundle.snapshot.{field}")
+        validate_bundle_rel_path(obj["path"], f"bundle.snapshot.{field}.path")
+        if obj["path"] != expected_path:
+            stop("BUNDLE_LAYOUT", f"bundle.snapshot.{field}.path debe ser {expected_path}")
+        require_hex64(obj["sha256"], "BUNDLE_CHECKSUM_MISMATCH", f"bundle.snapshot.{field}.sha256")
+    repositories = snapshot["repositories"]
+    if not isinstance(repositories, list) or not repositories:
+        stop("BUNDLE_INCOMPLETE", "bundle.snapshot.repositories debe ser lista no vacia")
+    repos_by_name = {}
+    for index, repo in enumerate(repositories):
+        label = f"bundle.snapshot.repositories[{index}]"
+        require_closed_keys(repo, BUNDLE_REPO_KEYS, set(), "BUNDLE_MISSING_FIELD", "BUNDLE_UNKNOWN_FIELD", label)
+        name = require_nonempty_str(repo["name"], "BUNDLE_LAYOUT", f"{label}.name")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", name) or name not in BUNDLE_ALLOWED_REPOS:
+            stop("BUNDLE_LAYOUT", f"{label}.name no permitido: {name!r}")
+        if name in repos_by_name:
+            stop("BUNDLE_DUPLICATE", f"repositorio duplicado en bundle: {name}")
+        expected_db = f"snapshot/repos/{name}/os/x86_64/{name}.db"
+        validate_bundle_rel_path(repo["db_path"], f"{label}.db_path")
+        if repo["db_path"] != expected_db:
+            stop("BUNDLE_LAYOUT", f"{label}.db_path debe ser {expected_db}")
+        require_hex64(repo["db_sha256"], "BUNDLE_CHECKSUM_MISMATCH", f"{label}.db_sha256")
+        repos_by_name[name] = {"db_path": repo["db_path"], "db_sha256": repo["db_sha256"]}
+    if not {"core", "extra"}.issubset(repos_by_name):
+        stop("BUNDLE_INCOMPLETE", "bundle.snapshot.repositories debe incluir core y extra")
+    config = bundle["config"]
+    require_closed_keys(config, BUNDLE_CONFIG_KEYS, set(), "BUNDLE_MISSING_FIELD", "BUNDLE_UNKNOWN_FIELD", "bundle.config")
+    if config["directory"] != "config":
+        stop("BUNDLE_LAYOUT", "bundle.config.directory debe ser 'config'")
+    files = config["files"]
+    if not isinstance(files, list) or not files:
+        stop("BUNDLE_INCOMPLETE", "bundle.config.files debe ser lista no vacia")
+    config_by_role = {}
+    seen_paths = set()
+    for index, entry in enumerate(files):
+        label = f"bundle.config.files[{index}]"
+        require_closed_keys(entry, BUNDLE_CONFIG_FILE_KEYS, set(), "BUNDLE_MISSING_FIELD", "BUNDLE_UNKNOWN_FIELD", label)
+        role = require_nonempty_str(entry["role"], "BUNDLE_LAYOUT", f"{label}.role")
+        if role not in BUNDLE_CONFIG_PATHS:
+            stop("BUNDLE_LAYOUT", f"{label}.role no permitido: {role!r}")
+        if role in config_by_role:
+            stop("BUNDLE_DUPLICATE", f"rol de config duplicado: {role}")
+        validate_bundle_rel_path(entry["path"], f"{label}.path", "CONFIG_MISSING")
+        if entry["path"] != BUNDLE_CONFIG_PATHS[role]:
+            stop("BUNDLE_LAYOUT", f"{label}.path para {role} debe ser {BUNDLE_CONFIG_PATHS[role]}")
+        if entry["path"] in seen_paths:
+            stop("BUNDLE_DUPLICATE", f"ruta de config duplicada: {entry['path']}")
+        require_hex64(entry["sha256"], "CONFIG_CHECKSUM_MISMATCH", f"{label}.sha256")
+        seen_paths.add(entry["path"])
+        config_by_role[role] = {"path": entry["path"], "sha256": entry["sha256"]}
+    for role in BUNDLE_REQUIRED_CONFIG_ROLES:
+        if role not in config_by_role:
+            stop("BUNDLE_INCOMPLETE", f"falta archivo de configuracion obligatorio: {role}")
+    report = bundle["verification_report"]
+    require_closed_keys(report, BUNDLE_VERIFICATION_REPORT_KEYS, set(), "BUNDLE_MISSING_FIELD", "BUNDLE_UNKNOWN_FIELD", "bundle.verification_report")
+    if not isinstance(report["used"], bool):
+        stop("BUNDLE_CONTRADICTION", "verification_report.used debe ser booleano")
+    report_role = config_by_role.get("verification-report")
+    if report["used"]:
+        if report["path"] != BUNDLE_CONFIG_PATHS["verification-report"]:
+            stop("BUNDLE_LAYOUT", "verification_report.path debe ser config/verification.json cuando used=true")
+        require_hex64(report["sha256"], "CONFIG_CHECKSUM_MISMATCH", "verification_report.sha256")
+        if report_role is None or report_role["path"] != report["path"] or report_role["sha256"] != report["sha256"]:
+            stop("BUNDLE_CONTRADICTION", "verification_report usado no coincide con config.files[verification-report]")
+    else:
+        if report["path"] is not None or report["sha256"] is not None:
+            stop("BUNDLE_CONTRADICTION", "verification_report.used=false exige path=null y sha256=null")
+        if report_role is not None:
+            stop("BUNDLE_CONTRADICTION", "verification_report.used=false no admite rol verification-report")
+    provenance = bundle["provenance"]
+    require_closed_keys(provenance, BUNDLE_PROVENANCE_KEYS, set(), "BUNDLE_MISSING_FIELD", "BUNDLE_UNKNOWN_FIELD", "bundle.provenance")
+    require_nonempty_str(provenance["source_kind"], "BUNDLE_CONTRADICTION", "provenance.source_kind")
+    require_nonempty_str(provenance["generator"], "BUNDLE_CONTRADICTION", "provenance.generator", allow_spaces=True)
+    try:
+        parse_report_generated_at(provenance["captured_at_utc"])
+    except Stop as exc:
+        stop("BUNDLE_CONTRADICTION", f"provenance.captured_at_utc invalido: {exc.message}")
+    try:
+        parse_report_generated_at(provenance["generated_at_utc"])
+    except Stop as exc:
+        stop("BUNDLE_CONTRADICTION", f"provenance.generated_at_utc invalido: {exc.message}")
+    base_url = provenance["snapshot_base_url"]
+    if not isinstance(base_url, str) or not base_url.strip() or any(ch.isspace() or ord(ch) < 32 for ch in base_url) or PACMAN_PLACEHOLDER_RE.search(base_url):
+        stop("BUNDLE_CONTRADICTION", "provenance.snapshot_base_url debe ser cadena no vacia sin placeholders")
+    return bundle
+
+
+def validate_bundle_snapshot(bundle, root, lock_info):
+    root_path = Path(root)
+    snap = root_path / "snapshot"
+    if os.path.islink(snap) or not snap.is_dir():
+        stop("SNAPSHOT_MISSING", "snapshot/ del bundle no existe o no es directorio regular")
+    manifest_path = snap / "ARCH-SNAPSHOT.json"
+    checksums_path = snap / "checksums.sha256"
+    for required in (manifest_path, checksums_path):
+        if os.path.islink(required) or not required.is_file():
+            stop("SNAPSHOT_INCOMPLETE", f"snapshot incompleto: falta {required.name} regular")
+    actual_manifest_sha = sha256_file(manifest_path)
+    actual_checksums_sha = sha256_file(checksums_path)
+    if actual_manifest_sha != lock_info["manifest_sha256"]:
+        stop("LOCK_MANIFEST_HASH_MISMATCH", "manifest_sha256 del lock no coincide con ARCH-SNAPSHOT.json del snapshot")
+    if actual_manifest_sha != bundle["snapshot"]["manifest"]["sha256"]:
+        stop("BUNDLE_CONTRADICTION", "snapshot.manifest.sha256 del bundle no coincide con ARCH-SNAPSHOT.json")
+    if actual_checksums_sha != lock_info["checksums_sha256"]:
+        stop("LOCK_CHECKSUMS_HASH_MISMATCH", "checksums_sha256 del lock no coincide con checksums.sha256 del snapshot")
+    if actual_checksums_sha != bundle["snapshot"]["checksums"]["sha256"]:
+        stop("BUNDLE_CONTRADICTION", "snapshot.checksums.sha256 del bundle no coincide con checksums.sha256")
+    try:
+        manifest_raw = manifest_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        stop("SNAPSHOT_MANIFEST", f"no se pudo leer ARCH-SNAPSHOT.json: {exc}")
+    manifest_obj = strict_json(manifest_raw, "SNAPSHOT_MANIFEST", "ARCH-SNAPSHOT.json")
+    if not isinstance(manifest_obj, dict):
+        stop("SNAPSHOT_MANIFEST", "ARCH-SNAPSHOT.json debe ser objeto JSON")
+    if manifest_obj.get("kind") != "zankouria.arch-snapshot":
+        stop("SNAPSHOT_MANIFEST", "kind inesperado en ARCH-SNAPSHOT.json")
+    if manifest_obj.get("schema_version") != "1.0":
+        stop("SNAPSHOT_MANIFEST", "schema_version inesperado en ARCH-SNAPSHOT.json")
+    if manifest_obj.get("architecture") != "x86_64":
+        stop("SNAPSHOT_MANIFEST", "architecture debe ser x86_64 en ARCH-SNAPSHOT.json")
+    if manifest_obj.get("arch_snapshot_id") != lock_info["arch_snapshot_id"]:
+        stop("SNAPSHOT_ID_MISMATCH", "arch_snapshot_id de ARCH-SNAPSHOT.json no coincide con el lock")
+    captured = manifest_obj.get("captured_at_utc")
+    try:
+        parse_report_generated_at(captured)
+    except Stop:
+        stop("SNAPSHOT_MANIFEST", "captured_at_utc ausente o invalido en ARCH-SNAPSHOT.json")
+    if captured != bundle["provenance"]["captured_at_utc"]:
+        stop("BUNDLE_CONTRADICTION", "provenance.captured_at_utc no coincide con ARCH-SNAPSHOT.json")
+    source = manifest_obj.get("source")
+    if isinstance(source, dict) and "kind" in source and source["kind"] != bundle["provenance"]["source_kind"]:
+        stop("BUNDLE_CONTRADICTION", "provenance.source_kind no coincide con ARCH-SNAPSHOT.json")
+    if manifest_obj.get("trust_domain") is not None and manifest_obj.get("trust_domain") != lock_info["trust_domain"]:
+        stop("BUNDLE_CONTRADICTION", "trust_domain de ARCH-SNAPSHOT.json no coincide con el lock")
+
+    raw_repos = manifest_obj.get("repositories")
+    if not isinstance(raw_repos, list) or not raw_repos:
+        stop("SNAPSHOT_MANIFEST", "ARCH-SNAPSHOT.json sin repositories")
+    manifest_repos = {}
+    for index, entry in enumerate(raw_repos):
+        if not isinstance(entry, dict):
+            stop("SNAPSHOT_MANIFEST", f"repositories[{index}] debe ser objeto")
+        name = entry.get("name")
+        if not isinstance(name, str) or name not in BUNDLE_ALLOWED_REPOS:
+            stop("SNAPSHOT_MANIFEST", f"repositorio no permitido en manifiesto: {name!r}")
+        if name in manifest_repos:
+            stop("BUNDLE_DUPLICATE", f"repositorio duplicado en ARCH-SNAPSHOT.json: {name}")
+        db_filename = entry.get("db_filename")
+        if db_filename != f"{name}.db":
+            stop("SNAPSHOT_MANIFEST", f"db_filename inesperado en {name}: {db_filename!r}")
+        db_sha = require_hex64(entry.get("db_sha256"), "SNAPSHOT_MANIFEST", f"repositories[{name}].db_sha256")
+        manifest_repos[name] = db_sha
+    if not {"core", "extra"}.issubset(manifest_repos):
+        stop("SNAPSHOT_MANIFEST", "ARCH-SNAPSHOT.json debe declarar core y extra")
+    bundle_repos = {item["name"]: item["db_sha256"] for item in bundle["snapshot"]["repositories"]}
+    if set(manifest_repos) != set(bundle_repos):
+        stop("BUNDLE_CONTRADICTION", "repositorios de ARCH-SNAPSHOT.json no coinciden con los del bundle")
+    for name, digest in manifest_repos.items():
+        if bundle_repos[name] != digest:
+            stop("BUNDLE_CONTRADICTION", f"db_sha256 de {name} no coincide entre manifiesto y bundle")
+
+    keyring = manifest_obj.get("keyring")
+    if not isinstance(keyring, dict):
+        stop("SNAPSHOT_MANIFEST", "ARCH-SNAPSHOT.json sin objeto keyring")
+    if keyring.get("package") != "archlinux-keyring":
+        stop("SNAPSHOT_MANIFEST", "keyring.package debe ser archlinux-keyring")
+    keyring_version = require_nonempty_str(keyring.get("version"), "SNAPSHOT_MANIFEST", "keyring.version")
+    keyring_dir = validate_bundle_rel_path(keyring.get("extracted_directory"), "keyring.extracted_directory", "SNAPSHOT_MANIFEST")
+    raw_keyring_files = keyring.get("extracted_files")
+    if not isinstance(raw_keyring_files, list) or len(raw_keyring_files) != 3:
+        stop("SNAPSHOT_MANIFEST", "keyring.extracted_files debe listar exactamente 3 archivos")
+    keyring_files = {}
+    for item in raw_keyring_files:
+        if not isinstance(item, dict):
+            stop("SNAPSHOT_MANIFEST", "keyring.extracted_files[] debe ser objeto")
+        name = item.get("path")
+        if name not in KEYRING_FILES or name in keyring_files:
+            stop("SNAPSHOT_MANIFEST", f"archivo de keyring inesperado/duplicado: {name!r}")
+        digest = require_hex64(item.get("sha256"), "SNAPSHOT_MANIFEST", f"keyring {name} sha256")
+        size = item.get("size_bytes")
+        if type(size) is not int or size <= 0:
+            stop("SNAPSHOT_MANIFEST", f"keyring {name} size_bytes invalido")
+        keyring_files[name] = {"sha256": digest, "size_bytes": size, "rel": f"{keyring_dir}/{name}"}
+    if set(keyring_files) != KEYRING_FILES:
+        stop("SNAPSHOT_MANIFEST", "keyring.extracted_files incompleto")
+
+    packages = manifest_obj.get("packages")
+    if not isinstance(packages, list):
+        stop("SNAPSHOT_MANIFEST", "ARCH-SNAPSHOT.json sin lista packages")
+    if lock_info["includes_package_files"] and not packages:
+        stop("SNAPSHOT_INCOMPLETE", "lock declara includes_package_files=true pero manifest.packages esta vacio")
+    if not packages:
+        stop("SNAPSHOT_INCOMPLETE", "bundle offline requiere al menos un paquete declarado en manifest.packages")
+    package_paths = []
+    seen_pkg_paths = set()
+    for index, pkg in enumerate(packages):
+        if not isinstance(pkg, dict):
+            stop("SNAPSHOT_MANIFEST", f"packages[{index}] debe ser objeto")
+        repo = pkg.get("repo")
+        if repo not in manifest_repos:
+            stop("SNAPSHOT_MANIFEST", f"packages[{index}].repo no declarado: {repo!r}")
+        require_nonempty_str(pkg.get("name"), "SNAPSHOT_MANIFEST", f"packages[{index}].name")
+        require_nonempty_str(pkg.get("version"), "SNAPSHOT_MANIFEST", f"packages[{index}].version")
+        arch = pkg.get("arch")
+        if arch not in ("x86_64", "any"):
+            stop("SNAPSHOT_MANIFEST", f"packages[{index}].arch invalido: {arch!r}")
+        filename = pkg.get("filename")
+        if not isinstance(filename, str) or not filename or "/" in filename or "\\" in filename or filename in {".", ".."} or not filename.endswith(".pkg.tar.zst"):
+            stop("SNAPSHOT_MANIFEST", f"packages[{index}].filename invalido: {filename!r}")
+        pkg_sha = require_hex64(pkg.get("sha256"), "SNAPSHOT_MANIFEST", f"packages[{index}].sha256")
+        signature = pkg.get("signature")
+        if not isinstance(signature, dict):
+            stop("SNAPSHOT_MANIFEST", f"packages[{index}].signature requerido para .sig")
+        if signature.get("filename") != filename + ".sig":
+            stop("SNAPSHOT_MANIFEST", f"packages[{index}].signature.filename debe ser {filename}.sig")
+        sig_sha = require_hex64(signature.get("sha256"), "SNAPSHOT_MANIFEST", f"packages[{index}].signature.sha256")
+        base_rel = f"repos/{repo}/os/x86_64/{filename}"
+        if base_rel in seen_pkg_paths:
+            stop("BUNDLE_DUPLICATE", f"paquete duplicado: {base_rel}")
+        seen_pkg_paths.add(base_rel)
+        package_paths.append((base_rel, pkg_sha))
+        package_paths.append((base_rel + ".sig", sig_sha))
+
+    listed = parse_checksum_entries(checksums_path)
+    if not listed:
+        stop("CHECKSUMS_FORMAT", "checksums.sha256 esta vacio")
+    expected = {"ARCH-SNAPSHOT.json"}
+    for name in manifest_repos:
+        expected.add(f"repos/{name}/os/x86_64/{name}.db")
+    for info in keyring_files.values():
+        expected.add(info["rel"])
+    for rel, _ in package_paths:
+        expected.add(rel)
+    missing_expected = sorted(expected - set(listed))
+    if missing_expected:
+        stop("SNAPSHOT_INCOMPLETE", f"checksums.sha256 no declara archivo esperado del manifiesto: {missing_expected[0]}")
+    extra_listed = sorted(set(listed) - expected)
+    if extra_listed:
+        stop("SNAPSHOT_EXTRA_FILE", f"checksums.sha256 declara archivo no derivado del manifiesto: {extra_listed[0]}")
+    if "pacman.conf" in listed:
+        stop("BUNDLE_CONTRADICTION", "pacman.conf pertenece a config/ y no puede listarse en checksums.sha256 del snapshot")
+    for name, entry in manifest_repos.items():
+        rel = f"repos/{name}/os/x86_64/{name}.db"
+        if listed[rel] != entry:
+            stop("CHECKSUM_MISMATCH", f"checksum de DB no coincide con manifiesto: {rel}")
+    for name, info in keyring_files.items():
+        if listed[info["rel"]] != info["sha256"]:
+            stop("CHECKSUM_MISMATCH", f"checksum de keyring no coincide con manifiesto: {info['rel']}")
+    for rel, digest in package_paths:
+        if listed[rel] != digest:
+            stop("CHECKSUM_MISMATCH", f"checksum de paquete/.sig no coincide con manifiesto: {rel}")
+
+    actual = set()
+    for dirpath, dirnames, filenames in os.walk(snap, followlinks=False):
+        for name in list(dirnames) + list(filenames):
+            candidate = Path(dirpath) / name
+            if candidate.is_symlink():
+                stop("SNAPSHOT_SYMLINK", f"snapshot contiene symlink rechazado: {candidate.relative_to(snap).as_posix()}")
+        for filename in filenames:
+            candidate = Path(dirpath) / filename
+            rel = candidate.relative_to(snap).as_posix()
+            try:
+                mode = candidate.lstat().st_mode
+            except OSError as exc:
+                stop("SNAPSHOT_INCOMPLETE", f"no se pudo inspeccionar {rel}: {exc}")
+            if not stat.S_ISREG(mode):
+                stop("SNAPSHOT_INCOMPLETE", f"entrada no regular en snapshot: {rel}")
+            actual.add(rel)
+    if "pacman.conf" in actual:
+        stop("BUNDLE_CONTRADICTION", "pacman.conf pertenece a config/ y no puede estar dentro de snapshot/")
+    allowed = set(listed) | {"checksums.sha256"}
+    missing = sorted(set(listed) - actual)
+    if missing:
+        stop("SNAPSHOT_INCOMPLETE", f"snapshot incompleto: faltan archivos listados en checksums.sha256: {missing[0]}")
+    extra = sorted(actual - allowed)
+    if extra:
+        stop("SNAPSHOT_EXTRA_FILE", f"snapshot contiene archivo extra no listado en checksums.sha256: {extra[0]}")
+    for rel, expected_digest in sorted(listed.items()):
+        target = snap / rel
+        if target.is_symlink() or not target.is_file():
+            stop("SNAPSHOT_SYMLINK", f"archivo listado no es regular: {rel}")
+        if sha256_file(target) != expected_digest:
+            stop("CHECKSUM_MISMATCH", f"checksum SHA-256 no coincide: {rel}")
+    return {
+        "snapshot_dir": snap,
+        "manifest": manifest_obj,
+        "checksums": listed,
+        "actual_files": actual,
+        "repos": manifest_repos,
+        "keyring": {
+            "version": keyring_version,
+            "extracted_directory": keyring_dir,
+            "files": keyring_files,
+        },
+        "package_count": len(packages),
+    }
+
+
+def validate_mirrorlist_conf(path, repo_names, snapshot_dir, checksum_entries):
+    if os.path.islink(path) or not Path(path).is_file():
+        stop("CONFIG_MISSING", "falta config/mirrorlist.conf regular")
+    try:
+        raw = Path(path).read_bytes()
+    except OSError as exc:
+        stop("CONFIG_MIRRORLIST", f"no se pudo leer mirrorlist.conf: {exc}")
+    if raw.startswith(b"\xef\xbb\xbf"):
+        stop("CONFIG_MIRRORLIST", "mirrorlist.conf: BOM UTF-8 no permitido")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        stop("CONFIG_MIRRORLIST", f"mirrorlist.conf no es UTF-8 valido: {exc}")
+    if "\x00" in text:
+        stop("CONFIG_MIRRORLIST", "mirrorlist.conf contiene NUL")
+    active = []
+    seen = set()
+    line_re = re.compile(r"^Server\s*=\s*file:///arch-snapshot/repos/([a-z0-9][a-z0-9._-]*)/os/x86_64$")
+    for lineno, raw_line in enumerate(text.splitlines(), 1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if pacman_has_placeholder(line):
+            stop("CONFIG_MIRRORLIST", f"mirrorlist.conf: placeholder en linea {lineno}")
+        match = line_re.fullmatch(line)
+        if not match:
+            stop("CONFIG_MIRRORLIST", f"mirrorlist.conf: linea no permitida en {lineno}: {line[:120]}")
+        repo = match.group(1)
+        if repo in seen:
+            stop("CONFIG_MIRRORLIST", f"mirrorlist.conf: servidor duplicado para [{repo}]")
+        if repo not in repo_names:
+            stop("CONFIG_MIRRORLIST", f"mirrorlist.conf: repo [{repo}] no declarado en pacman.conf")
+        db_rel = f"repos/{repo}/os/x86_64/{repo}.db"
+        db_path = Path(snapshot_dir) / db_rel
+        if db_rel not in checksum_entries or os.path.islink(db_path) or not db_path.is_file():
+            stop("CONFIG_MIRRORLIST", f"mirrorlist.conf: DB de [{repo}] ausente en snapshot/checksums")
+        seen.add(repo)
+        active.append(repo)
+    if not active:
+        stop("CONFIG_MIRRORLIST", "mirrorlist.conf debe declarar al menos un Server local del snapshot")
+    if set(seen) != set(repo_names):
+        stop("CONFIG_MIRRORLIST", "mirrorlist.conf no cubre exactamente los repos de pacman.conf")
+    return {"repos": sorted(seen)}
+
+
+def validate_keyring_config(path, snapshot_info, snapshot_dir, checksum_entries, pacman_gpgdir):
+    if os.path.islink(path) or not Path(path).is_file():
+        stop("CONFIG_MISSING", "falta config/keyring.conf regular")
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        stop("CONFIG_JSON", f"no se pudo leer keyring.conf como UTF-8: {exc}")
+    reject_placeholders(raw, "CONFIG_JSON", "keyring.conf")
+    cfg = strict_json(raw, "CONFIG_JSON", "keyring.conf")
+    if not isinstance(cfg, dict):
+        stop("CONFIG_JSON", "keyring.conf debe ser objeto JSON")
+    require_closed_keys(cfg, KEYRING_CONFIG_KEYS, set(), "CONFIG_MISSING_FIELD", "CONFIG_UNKNOWN_FIELD", "keyring.conf")
+    if cfg["schema_version"] != "1.0":
+        stop("CONFIG_KEYRING", "keyring.conf schema_version debe ser '1.0'")
+    if cfg["kind"] != "zankouria.offline-keyring-config":
+        stop("CONFIG_KEYRING", "keyring.conf kind inesperado")
+    if cfg["package"] != "archlinux-keyring":
+        stop("CONFIG_KEYRING", "keyring.conf package debe ser archlinux-keyring")
+    policy = cfg["policy"]
+    if policy != "pinned-snapshot-keyring":
+        stop("CONFIG_KEYRING", f"keyring.conf policy no permitida: {policy!r}")
+    manifest_keyring = snapshot_info["keyring"]
+    if cfg["version"] != manifest_keyring["version"]:
+        stop("CONFIG_KEYRING", "keyring.conf version no coincide con ARCH-SNAPSHOT.json")
+    if cfg["extracted_directory"] != manifest_keyring["extracted_directory"]:
+        stop("CONFIG_KEYRING", "keyring.conf extracted_directory no coincide con ARCH-SNAPSHOT.json")
+    gpgdir = cfg["gpgdir"]
+    if not isinstance(gpgdir, str):
+        stop("CONFIG_KEYRING", "keyring.conf gpgdir debe ser ruta absoluta")
+    try:
+        validate_pacman_path("keyring.gpgdir", gpgdir)
+    except Stop as exc:
+        stop("CONFIG_KEYRING", f"keyring.conf gpgdir invalido: {exc.message}")
+    if gpgdir != pacman_gpgdir:
+        stop("CONFIG_KEYRING", "keyring.conf gpgdir no coincide con GPGDir de pacman.conf")
+    files = cfg["files"]
+    if not isinstance(files, list) or len(files) != 3:
+        stop("CONFIG_KEYRING", "keyring.conf files debe listar exactamente 3 archivos")
+    configured = {}
+    for item in files:
+        require_closed_keys(item, KEYRING_FILE_KEYS, set(), "CONFIG_MISSING_FIELD", "CONFIG_UNKNOWN_FIELD", "keyring.conf.files[]")
+        name = item["name"]
+        if name not in KEYRING_FILES or name in configured:
+            stop("CONFIG_KEYRING", f"keyring.conf archivo inesperado/duplicado: {name!r}")
+        digest = require_hex64(item["sha256"], "CONFIG_KEYRING", f"keyring.conf {name}.sha256")
+        size = item["size_bytes"]
+        if type(size) is not int or size <= 0:
+            stop("CONFIG_KEYRING", f"keyring.conf {name}.size_bytes invalido")
+        configured[name] = {"sha256": digest, "size_bytes": size}
+    if set(configured) != KEYRING_FILES:
+        stop("CONFIG_KEYRING", "keyring.conf files incompleto")
+    for name, expected in manifest_keyring["files"].items():
+        got = configured[name]
+        if got["sha256"] != expected["sha256"] or got["size_bytes"] != expected["size_bytes"]:
+            stop("CONFIG_KEYRING", f"keyring.conf {name} no coincide con ARCH-SNAPSHOT.json")
+        rel = expected["rel"]
+        if checksum_entries.get(rel) != expected["sha256"]:
+            stop("CONFIG_KEYRING", f"keyring {rel} no esta fijado en checksums.sha256 con el hash esperado")
+        full = Path(snapshot_dir) / rel
+        if os.path.islink(full) or not full.is_file():
+            stop("CONFIG_KEYRING", f"falta archivo de keyring regular en snapshot: {rel}")
+        if full.stat().st_size != expected["size_bytes"]:
+            stop("CONFIG_KEYRING", f"tamano de keyring no coincide: {rel}")
+    return {"gpgdir": gpgdir, "files": len(configured)}
+
+
+def validate_previous_verification_report(report, expected_snapshot_id, expected_lock_sha256):
+    require_exact_keys(report, REPORT_KEYS, "VERIFIER_REPORT_SCHEMA", "reporte de verificacion previa")
+    if type(report["schema_version"]) is not int or report["schema_version"] != 1:
+        stop("VERIFIER_REPORT_SCHEMA_VERSION", "schema_version del reporte previo debe ser el entero 1")
+    if report["result"] != "pass":
+        stop("VERIFIER_REPORT_RESULT_FAIL", "reporte previo con result distinto de pass no acreditable")
+    if report["scope"] != REPORT_SCOPE:
+        stop("VERIFIER_REPORT_SCOPE", "scope del reporte previo debe ser experimental")
+    if report["trust_domain"] != REPORT_TRUST_DOMAIN:
+        stop("VERIFIER_REPORT_DOMAIN", "trust_domain del reporte previo debe ser upstream-arch")
+    if report["snapshot_id"] != expected_snapshot_id:
+        stop("VERIFIER_REPORT_ID", "snapshot_id del reporte previo no coincide")
+    lock_sha = report["lock_sha256"]
+    if not isinstance(lock_sha, str) or not HEX64_RE.fullmatch(lock_sha) or lock_sha != expected_lock_sha256:
+        stop("VERIFIER_REPORT_LOCK_HASH", "lock_sha256 del reporte previo no coincide con el lock real")
+    parse_report_generated_at(report["generated_at"])
+    if report["release_ready"] is not False:
+        stop("VERIFIER_REPORT_RELEASE_READY", "release_ready del reporte previo debe ser false")
+    if report["blockers"] != REPORT_BLOCKERS:
+        stop("VERIFIER_REPORT_BLOCKERS", "blockers del reporte previo debe ser exactamente [ZK-030, ZK-007]")
+    verification = report["verification"]
+    require_exact_keys(verification, REPORT_VERIFICATION_KEYS, "VERIFIER_REPORT_SCHEMA", "verification")
+    if verification["performed"] is not True:
+        stop("VERIFIER_REPORT_PERFORMED", "verification.performed del reporte previo debe ser true")
+    verifier = verification["verifier"]
+    require_exact_keys(verifier, REPORT_VERIFIER_KEYS, "VERIFIER_REPORT_SCHEMA", "verification.verifier")
+    if verifier["name"] != REPORT_VERIFIER_NAME:
+        stop("VERIFIER_REPORT_VERIFIER", "verification.verifier.name inesperado en reporte previo")
+    require_nonempty_str(verifier["version"], "VERIFIER_REPORT_VERIFIER", "reporte previo verification.verifier.version", allow_spaces=True)
+    require_hex64(verifier["sha256"], "VERIFIER_REPORT_VERIFIER", "reporte previo verification.verifier.sha256")
+    checks = verification["checks"]
+    require_exact_keys(checks, REPORT_CHECKS_KEYS, "VERIFIER_REPORT_SCHEMA", "verification.checks")
+    for name in sorted(REPORT_CHECKS_KEYS):
+        if checks[name] is not True:
+            stop("VERIFIER_REPORT_CHECKS", f"verification.checks.{name} del reporte previo debe ser true")
+    return {"generated_at": report["generated_at"], "verifier_version": verifier["version"]}
+
+
+def validate_offline_bundle_hashes(bundle_dir, expected_snapshot_id, expected_trust_domain):
+    root = Path(bundle_dir)
+    if os.path.islink(bundle_dir):
+        stop("BUNDLE_SYMLINK", "bundle-dir no puede ser symlink")
+    if not root.is_dir():
+        stop("BUNDLE_MISSING", "bundle-dir no existe o no es directorio")
+    manifest_path = root / "OFFLINE-BUNDLE.json"
+    bundle = validate_bundle_manifest(manifest_path, root, expected_snapshot_id)
+    bundle_sha256 = sha256_file(manifest_path)
+    lock_path = bundle_path(root, bundle["lock"]["path"], "bundle.lock.path")
+    if os.path.islink(lock_path) or not lock_path.is_file():
+        stop("LOCK_MISSING", "arch-snapshot.lock no existe o no es archivo regular")
+    if sha256_file(lock_path) != bundle["lock"]["sha256"]:
+        stop("LOCK_BUNDLE_HASH_MISMATCH", "sha256 de bundle.lock no coincide con arch-snapshot.lock")
+    lock_info = validate_bundle_lock(lock_path, expected_snapshot_id)
+    if lock_info["trust_domain"] != expected_trust_domain:
+        stop("DOMAIN_MISMATCH", "trust_domain del lock no coincide con el esperado")
+    if bundle["trust_domain"] != lock_info["trust_domain"]:
+        stop("BUNDLE_DOMAIN_MISMATCH", "trust_domain del bundle no coincide con el lock")
+    if lock_info["snapshot_base_url"] is not None and bundle["provenance"]["snapshot_base_url"] != lock_info["snapshot_base_url"]:
+        stop("BUNDLE_CONTRADICTION", "provenance.snapshot_base_url no coincide con snapshot_base_url del lock")
+    snapshot_info = validate_bundle_snapshot(bundle, root, lock_info)
+    config_files = {}
+    for entry in bundle["config"]["files"]:
+        path = bundle_path(root, entry["path"], f"config path {entry['path']}", "CONFIG_MISSING")
+        if os.path.islink(path) or not path.is_file():
+            stop("CONFIG_MISSING", f"falta archivo de configuracion regular: {entry['path']}")
+        if sha256_file(path) != entry["sha256"]:
+            stop("CONFIG_CHECKSUM_MISMATCH", f"checksum de configuracion no coincide: {entry['path']}")
+        config_files[entry["role"]] = {"path": entry["path"], "sha256": entry["sha256"], "full": path}
+    actual_bundle_files = walk_bundle_tree(root)
+    expected_bundle_files = {"OFFLINE-BUNDLE.json", "arch-snapshot.lock"}
+    expected_bundle_files |= {f"snapshot/{rel}" for rel in snapshot_info["actual_files"]}
+    expected_bundle_files |= {entry["path"] for entry in bundle["config"]["files"]}
+    missing_files = sorted(expected_bundle_files - actual_bundle_files)
+    if missing_files:
+        stop("BUNDLE_INCOMPLETE", f"falta archivo declarado en el bundle: {missing_files[0]}")
+    extra_files = sorted(actual_bundle_files - expected_bundle_files)
+    if extra_files:
+        stop("BUNDLE_EXTRA_FILE", f"bundle contiene archivo extra no declarado: {extra_files[0]}")
+
+    pacman_path = config_files["pacman-conf"]["full"]
+    pacman_result = require_pacman_validation(pacman_path, snapshot_info["snapshot_dir"], snapshot_info["checksums"])
+    if not isinstance(pacman_result, dict) or "options" not in pacman_result:
+        stop("PACMAN_VALIDATOR_ERROR", "validador pacman no devolvio options/sections")
+    repo_names = [name for name in pacman_result["sections"] if name != "options"]
+    mirror = validate_mirrorlist_conf(
+        config_files["mirrorlist"]["full"],
+        repo_names,
+        snapshot_info["snapshot_dir"],
+        snapshot_info["checksums"],
+    )
+    keyring = validate_keyring_config(
+        config_files["keyring-config"]["full"],
+        snapshot_info,
+        snapshot_info["snapshot_dir"],
+        snapshot_info["checksums"],
+        pacman_result["options"]["gpgdir"],
+    )
+    previous = "not-provided"
+    if bundle["verification_report"]["used"]:
+        report_path = config_files["verification-report"]["full"]
+        try:
+            report_raw = report_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            stop("CONFIG_JSON", f"no se pudo leer verification.json: {exc}")
+        report_obj = strict_json(report_raw, "CONFIG_JSON", "verification.json")
+        validate_previous_verification_report(report_obj, lock_info["arch_snapshot_id"], lock_info["lock_sha256"])
+        previous = "validated-structural-not-reverified"
+    return {
+        "bundle": bundle,
+        "bundle_sha256": bundle_sha256,
+        "lock_info": lock_info,
+        "snapshot": snapshot_info,
+        "config_files": config_files,
+        "mirror": mirror,
+        "keyring": keyring,
+        "previous_verification": previous,
+    }
+
+
+def cmd_validate_offline_bundle(args):
+    print("contract=offline-snapshot-v1.0")
+    print("verification.performed=false")
+    try:
+        validate_snapshot_id(args.snapshot_id)
+        validate_domain_config(args.expected_trust_domain, args.allowed_trust_domains)
+        info = validate_offline_bundle_hashes(args.bundle_dir, args.snapshot_id, args.expected_trust_domain)
+        print(f"bundle.schema_version={info['bundle']['schema_version']}")
+        print(f"bundle.snapshot_id={info['lock_info']['arch_snapshot_id']}")
+        print(f"bundle.trust_domain={info['lock_info']['trust_domain']}")
+        print(f"bundle.lock_sha256={info['lock_info']['lock_sha256']}")
+        print(f"bundle.manifest_sha256={info['lock_info']['manifest_sha256']}")
+        print(f"bundle.checksums_sha256={info['lock_info']['checksums_sha256']}")
+        print(f"bundle.bundle_sha256={info['bundle_sha256']}")
+        print(f"bundle.snapshot_files={len(info['snapshot']['actual_files'])}")
+        print(f"bundle.config_files={len(info['config_files'])}")
+        print(f"bundle.packages={info['snapshot']['package_count']}")
+        print(f"bundle.pacman_conf_sha256={info['config_files']['pacman-conf']['sha256']}")
+        print(f"bundle.mirrorlist_sha256={info['config_files']['mirrorlist']['sha256']}")
+        print(f"bundle.keyring_config_sha256={info['config_files']['keyring-config']['sha256']}")
+        print(f"bundle.previous_verification={info['previous_verification']}")
+        print("layer.lock_syntax=pass")
+        print("layer.bundle_hashes=pass")
+        print("layer.pacman_conf=pass")
+    except Stop:
+        print("layer.bundle_hashes=FAIL")
+        raise
+    if args.stage == "hashes":
+        print("verification.performed=false")
+        print("layer.provenance_signatures=not-verified")
+        print("layer.trust_domain_authorization=not-authorized")
+        print("status=bundle-hashes-verified-unverified-not-authorized")
+        print("NOTA: membresia, hashes SHA-256, dominio y politica pacman/mirrorlist/keyring del bundle coinciden; NO se verifico procedencia ni firmas criptograficas; reporte previo (si existe) solo estructural; snapshot NO autorizado; release_ready=false.")
+        print("release_ready=false")
+        return
+    snapshot_dir = info["snapshot"]["snapshot_dir"]
+    lock_path = bundle_path(Path(args.bundle_dir), info["bundle"]["lock"]["path"], "bundle.lock.path")
+    try:
+        validate_keyring_material(args.keyring_pkgbuild)
+        validate_trust_anchor(args.trust_anchor)
+        verifier = run_real_verifier(
+            args.verifier,
+            args.verifier_sha256,
+            snapshot_dir,
+            args.snapshot_id,
+            lock_path,
+            args.expected_trust_domain,
+            info["lock_info"]["lock_sha256"],
+        )
+        print("verification.contract=experimental-v1")
+        print("verification.scope=experimental")
+        print("verification.trust_domain=upstream-arch")
+        print("verification.result=pass")
+        print("verification.release_ready=false")
+        print("verification.blockers=ZK-030,ZK-007")
+        print(f"verification.generated_at={verifier['generated_at']}")
+        print(f"verification.verifier.name={verifier['name']}")
+        print(f"verification.verifier.version={verifier['version']}")
+        print(f"verifier.sha256={verifier['sha256']}")
+        for check_name in sorted(verifier["checks"]):
+            print(f"verification.checks.{check_name}=true")
+        print("layer.provenance_signatures=verified-by-external-verifier")
+        print("verification.performed=true")
+    except Stop:
+        print("layer.provenance_signatures=not-verified/FAIL")
+        print("layer.trust_domain_authorization=not-authorized")
+        raise
+    if args.stage == "provenance":
+        print("layer.trust_domain_authorization=not-checked")
+        print("status=provenance-experimental-verified-domain-not-authorized")
+        print("NOTA: verificacion experimental upstream acreditada por verificador externo; release_ready=false; dominio no autorizado en esta etapa.")
+        return
+    print("layer.trust_domain_authorization=authorized")
+    print("status=experimental-verification-passed-not-release")
+    print("OK: bundle offline con verificacion experimental (trust_domain=upstream-arch) acreditada por verificador externo fijado por SHA-256 y dominio de lock permitido; hashes coincidentes; release_ready=false (blockers ZK-030/ZK-007); NO es release ni snapshot autorizado para produccion.")
 
 
 def parse_bash_array(text, name, code):
@@ -1145,6 +2011,18 @@ def build_parser():
     snapshot.add_argument("--trust-anchor")
     snapshot.add_argument("--keyring-pkgbuild")
     snapshot.set_defaults(func=cmd_validate_snapshot)
+
+    bundle = sub.add_parser("validate-offline-bundle")
+    bundle.add_argument("--bundle-dir", required=True)
+    bundle.add_argument("--snapshot-id", "--expected-snapshot-id", dest="snapshot_id", required=True)
+    bundle.add_argument("--trust-domain", "--expected-trust-domain", dest="expected_trust_domain", required=True)
+    bundle.add_argument("--allowed-trust-domains", required=True)
+    bundle.add_argument("--stage", choices=["hashes", "provenance", "authorized"], default="hashes")
+    bundle.add_argument("--verifier")
+    bundle.add_argument("--verifier-sha256")
+    bundle.add_argument("--trust-anchor")
+    bundle.add_argument("--keyring-pkgbuild")
+    bundle.set_defaults(func=cmd_validate_offline_bundle)
 
     config = sub.add_parser("validate-config")
     config.add_argument("--config", required=True)

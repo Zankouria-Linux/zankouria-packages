@@ -1,0 +1,70 @@
+{
+  "arch_snapshot_id": "arch-x86_64-2026-12-10-beee807f7670bf1e1965f7bb5f7b8feecb8f5106cf74a4a1efd8f115fa058d3a",
+  "config": {
+    "directory": "config",
+    "files": [
+      {
+        "path": "config/pacman.conf",
+        "role": "pacman-conf",
+        "sha256": "cecc6062980f0645295a726ed83aa8ec953f5fe3f8c8fc7675a78f4e9fd106bb"
+      },
+      {
+        "path": "config/mirrorlist.conf",
+        "role": "mirrorlist",
+        "sha256": "d3e4c241efc7dacd1c528835987eec49e7c72e595cd4b73b00e155e79bc8bbc0"
+      },
+      {
+        "path": "config/keyring.conf",
+        "role": "keyring-config",
+        "sha256": "2587e2455090b6fb40580d67343098f1530466fce770ca5c542b8f230d98c02d"
+      },
+      {
+        "path": "config/verification.json",
+        "role": "verification-report",
+        "sha256": "5dc0f2cceff44f8740e2a9fc41246a383f98a64d2779685729a1aa9721957b65"
+      }
+    ]
+  },
+  "kind": "zankouria.offline-snapshot-bundle",
+  "lock": {
+    "path": "arch-snapshot.lock",
+    "sha256": "f7ae6dbfacdbeaa581ad8bc68d3682a9533957352b512e52e319f2855321a0da"
+  },
+  "provenance": {
+    "captured_at_utc": "2026-12-15T21:55:26Z",
+    "generated_at_utc": "2026-12-17T09:00:00Z",
+    "generator": "zankouria-packages-tests/offline-bundle-fixture-v1",
+    "snapshot_base_url": "https://archive.archlinux.org/repos/2026/12/10/",
+    "source_kind": "arch-linux-archive"
+  },
+  "schema_version": "1.0",
+  "snapshot": {
+    "checksums": {
+      "path": "snapshot/checksums.sha256",
+      "sha256": "eb26c4070c64c7edb92ad5792954761487203c4aeb0c63db48622c8240210b55"
+    },
+    "directory": "snapshot",
+    "manifest": {
+      "path": "snapshot/ARCH-SNAPSHOT.json",
+      "sha256": "4553daaef764d30b54cccd36c213b682abb8248c3c526028a902636927ffc287"
+    },
+    "repositories": [
+      {
+        "db_path": "snapshot/repos/core/os/x86_64/core.db",
+        "db_sha256": "159478847ba8a876add1d3603ec3dc6fa6e69e833b96c9d3d4efea8ba87102f3",
+        "name": "core"
+      },
+      {
+        "db_path": "snapshot/repos/extra/os/x86_64/extra.db",
+        "db_sha256": "b7c4fa8f41b6e6d82a3675eec6e2674fc956433d2971a4dc3a43e2ece07a92d5",
+        "name": "extra"
+      }
+    ]
+  },
+  "trust_domain": "zankouria-test",
+  "verification_report": {
+    "path": "config/verification.json",
+    "sha256": "5dc0f2cceff44f8740e2a9fc41246a383f98a64d2779685729a1aa9721957b65",
+    "used": true
+  }
+}
