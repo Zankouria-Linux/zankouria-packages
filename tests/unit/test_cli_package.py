@@ -2,6 +2,7 @@
 """Empaquetado reproducible de zankouria-cli, ayuda/completions y docs."""
 
 import hashlib
+import importlib.util
 import io
 import os
 import re
@@ -37,58 +38,14 @@ EXPECTED_MEMBERS = {
 EXPECTED_MEMBERS.discard("zankourialib-pycache")
 
 
+GENERATOR = PKG / "build-tarball.py"
+_SPEC = importlib.util.spec_from_file_location("zankouria_cli_build_tarball", GENERATOR)
+_GEN = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_GEN)
+
+
 def build_tarball(out_path: Path) -> None:
-    with tempfile.TemporaryDirectory(prefix="zankouria-tar-test-") as tmp:
-        stage = Path(tmp)
-        dest = stage / "zankouria-cli-0.1.0"
-        dest.mkdir()
-        for name in (
-            "zankouria",
-            "NOTICE",
-            "zankourialib",
-            "completions",
-            "autostart",
-            "zankouria-welcome-autostart",
-        ):
-            src = PKG / name
-            if src.is_dir():
-                shutil.copytree(
-                    src,
-                    dest / name,
-                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-                )
-            else:
-                shutil.copy2(src, dest / name)
-        for path in dest.rglob("*"):
-            if path.is_file():
-                path.chmod(0o644)
-        (dest / "zankouria").chmod(0o755)
-        (dest / "zankouria-welcome-autostart").chmod(0o755)
-        tar_cmd = [
-            "tar",
-            "--sort=name",
-            "--mtime=@1767225600",
-            "--owner=0",
-            "--group=0",
-            "--numeric-owner",
-            "--format=gnu",
-            "-C",
-            str(stage),
-            "-cf",
-            "-",
-            "zankouria-cli-0.1.0",
-        ]
-        tar_proc = subprocess.run(tar_cmd, capture_output=True, check=True)
-        gzip_proc = subprocess.Popen(
-            ["gzip", "-n", "-9"],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-        stdout, stderr = gzip_proc.communicate(tar_proc.stdout)
-        if gzip_proc.returncode != 0:
-            raise AssertionError(stderr.decode())
-        out_path.write_bytes(stdout)
+    out_path.write_bytes(_GEN.build_tarball_bytes())
 
 
 class PackageTest(unittest.TestCase):
@@ -128,14 +85,36 @@ class PackageTest(unittest.TestCase):
         self.assertFalse(
             any("__pycache__" in name or name.endswith(".pyc") for name in members)
         )
+        # Cabecera gzip fija (mtime=0, OS=Unix, sin nombre): portable.
+        self.assertEqual(
+            TARBALL.read_bytes()[:10], b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03"
+        )
+        self.assertTrue(GENERATOR.is_file())
+        self.assertNotIn("zankouria-cli-0.1.0/build-tarball.py", members)
         with tempfile.TemporaryDirectory() as tmp:
             rebuilt = Path(tmp) / "rebuilt.tar.gz"
             build_tarball(rebuilt)
+            # Dos regeneraciones distintas y el tarball versionado deben ser
+            # idénticos byte a byte sin depender de tar/gzip/zlib del sistema.
+            second = Path(tmp) / "rebuilt2.tar.gz"
+            build_tarball(second)
             self.assertEqual(TARBALL.read_bytes(), rebuilt.read_bytes())
+            self.assertEqual(rebuilt.read_bytes(), second.read_bytes())
             self.assertEqual(
                 hashlib.sha256(TARBALL.read_bytes()).hexdigest(),
                 hashlib.sha256(rebuilt.read_bytes()).hexdigest(),
             )
+            # El gzip almacenado es válido y extraíble por tarfile estándar.
+            with tarfile.open(rebuilt, "r:gz") as archive:
+                extracted = archive.extractfile("zankouria-cli-0.1.0/zankouria")
+                self.assertIsNotNone(extracted)
+                self.assertEqual(
+                    extracted.read(), (PKG / "zankouria").read_bytes()
+                )
+                self.assertEqual(archive.getmember("zankouria-cli-0.1.0").uid, 0)
+                self.assertEqual(
+                    archive.getmember("zankouria-cli-0.1.0").mtime, 1767225600
+                )
 
     def test_srcinfo_matches_makepkg_when_available(self):
         if shutil.which("makepkg") is None:
@@ -249,6 +228,7 @@ class PackageTest(unittest.TestCase):
         self.assertIn("python-yaml", notice)
         root_readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("zankouria-welcome-autostart", root_readme)
+        self.assertIn("build-tarball.py", root_readme)
 
 
 if __name__ == "__main__":

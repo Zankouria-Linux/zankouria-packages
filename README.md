@@ -89,19 +89,13 @@ sigue admitido por `validate-snapshot` y `validate-pacman-conf`.
 `zankouria-cli` declara un único `zankouria-cli-0.1.0.tar.gz` versionado en su
 directorio. El tarball contiene `zankouria`, `zankourialib/`, `completions/`,
 `autostart/zankouria-welcome.desktop`, `zankouria-welcome-autostart` y
-`NOTICE`, y se regenera de forma determinista desde la raíz del repositorio:
+`NOTICE`, y se regenera de forma determinista y portable (sin depender de
+versiones de `tar`/`gzip`/`zlib`: ustar POSIX fijo + gzip con bloques deflate
+almacenados y cabecera/mtime/owner/permisos fijos) desde la raíz del
+repositorio:
 
 ```bash
-stage="$(mktemp -d)"
-mkdir -p "$stage/zankouria-cli-0.1.0"
-cp -a packages/tools/zankouria-cli/{zankouria,NOTICE,zankourialib,completions,autostart,zankouria-welcome-autostart} \
-  "$stage/zankouria-cli-0.1.0/"
-find "$stage/zankouria-cli-0.1.0" -name __pycache__ -type d -prune -exec rm -rf {} +
-chmod 755 "$stage/zankouria-cli-0.1.0/zankouria-welcome-autostart" "$stage/zankouria-cli-0.1.0/zankouria"
-tar --sort=name --mtime='@1767225600' --owner=0 --group=0 --numeric-owner \
-  --format=gnu -C "$stage" -cf - zankouria-cli-0.1.0 | gzip -n -9 \
-  > packages/tools/zankouria-cli/zankouria-cli-0.1.0.tar.gz
-rm -rf "$stage"
+python3 packages/tools/zankouria-cli/build-tarball.py
 sha256sum packages/tools/zankouria-cli/zankouria-cli-0.1.0.tar.gz
 ```
 

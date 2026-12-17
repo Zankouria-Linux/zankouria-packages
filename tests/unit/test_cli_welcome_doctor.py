@@ -260,40 +260,56 @@ class TestWelcome(unittest.TestCase):
             Check("Distribución", doctor.OK, "Zankouria Linux"),
             Check("Firmware", doctor.WARN, "ausente"),
         ]
+        network = [
+            {"name": "enp7s0", "state": "up", "address": "00:11:22:33:44:55"},
+            {"name": "wlan0", "state": "down", "address": "66:77:88:99:aa:bb"},
+        ]
         with mock.patch.object(system, "collect", return_value=info):
             with mock.patch.object(welcome, "repo_summary", return_value=repo):
                 with mock.patch.object(welcome.doctor, "checks", return_value=checks):
                     with mock.patch.object(
-                        profiles,
-                        "_installed_package_names",
-                        return_value=set(installed if installed is not None else {"base", "zankouria-base"}),
+                        system, "network_interfaces", return_value=network
                     ):
                         with mock.patch.object(
-                            welcome.system,
-                            "package_state",
-                            return_value={"installed": 100, "upgradable": 2, "detail": ""},
+                            profiles,
+                            "_installed_package_names",
+                            return_value=set(installed if installed is not None else {"base", "zankouria-base"}),
                         ):
                             with mock.patch.object(
                                 welcome.system,
-                                "zankouria_config",
-                                return_value={"channel": "alpha"},
+                                "package_state",
+                                return_value={"installed": 100, "upgradable": 2, "detail": ""},
                             ):
                                 with mock.patch.object(
-                                    welcome, "read_os_release", return_value={"ID": "zankouria"}
+                                    welcome.system,
+                                    "zankouria_config",
+                                    return_value={"channel": "alpha"},
                                 ):
-                                    with mock.patch.object(welcome, "_docs_local", return_value=[]):
-                                        return welcome.collect(
-                                            self.root,
-                                            state_dir=self.state_dir,
-                                            selection_file=self.selection,
-                                        )
+                                    with mock.patch.object(
+                                        welcome, "read_os_release", return_value={"ID": "zankouria"}
+                                    ):
+                                        with mock.patch.object(welcome, "_docs_local", return_value=[]):
+                                            return welcome.collect(
+                                                self.root,
+                                                state_dir=self.state_dir,
+                                                selection_file=self.selection,
+                                            )
 
     def test_collect_and_render_full(self):
         data = self._collect()
         self.assertEqual(data["distro"], "Zankouria Linux 0.1 (Alpha)")
         self.assertEqual(data["version"], "0.1.0")
         self.assertEqual(data["system"]["plasma"], "plasmashell 6.5")
-        self.assertIn("enp7s0", data["system"]["network_text"])
+        self.assertEqual(
+            data["system"]["network_text"], "enp7s0 (up), wlan0 (down)"
+        )
+        self.assertEqual(
+            data["network"],
+            [
+                {"name": "enp7s0", "state": "up", "address": "00:11:22:33:44:55"},
+                {"name": "wlan0", "state": "down", "address": "66:77:88:99:aa:bb"},
+            ],
+        )
         self.assertEqual(data["diagnostics"]["status"], "DEGRADED")
         by_id = {item["id"]: item for item in data["profiles_available"]}
         self.assertEqual(by_id["base"]["status"], "installed")
@@ -305,7 +321,7 @@ class TestWelcome(unittest.TestCase):
             "Zankouria Linux 0.1 (Alpha)",
             "versión 0.1.0",
             "Sistema y hardware",
-            "Red: ",
+            "Red: enp7s0 (up), wlan0 (down)",
             "GPU: NVIDIA 0x2684 (nvidia)",
             "Perfiles disponibles e instalados",
             "development (Development)",
@@ -333,26 +349,31 @@ class TestWelcome(unittest.TestCase):
                     welcome.doctor, "checks", return_value=[Check("Firmware", doctor.WARN, "x")]
                 ):
                     with mock.patch.object(
-                        welcome.system,
-                        "package_state",
-                        return_value={"installed": None, "upgradable": None, "detail": "pacman no disponible"},
+                        system,
+                        "network_interfaces",
+                        return_value=[{"name": "eth0", "state": "up", "address": "aa:bb"}],
                     ):
                         with mock.patch.object(
                             welcome.system,
-                            "zankouria_config",
-                            return_value={"channel": "alpha"},
+                            "package_state",
+                            return_value={"installed": None, "upgradable": None, "detail": "pacman no disponible"},
                         ):
                             with mock.patch.object(
-                                welcome, "read_os_release", return_value={"ID": "zankouria"}
+                                welcome.system,
+                                "zankouria_config",
+                                return_value={"channel": "alpha"},
                             ):
                                 with mock.patch.object(
-                                    profiles, "_installed_package_names", return_value=None
+                                    welcome, "read_os_release", return_value={"ID": "zankouria"}
                                 ):
-                                    data = welcome.collect(
-                                        "/nonexistent/profiles",
-                                        state_dir=self.state_dir,
-                                        selection_file=self.selection,
-                                    )
+                                    with mock.patch.object(
+                                        profiles, "_installed_package_names", return_value=None
+                                    ):
+                                        data = welcome.collect(
+                                            "/nonexistent/profiles",
+                                            state_dir=self.state_dir,
+                                            selection_file=self.selection,
+                                        )
         self.assertIn("PROFILES_DIR_MISSING", data["profiles_error"])
         self.assertIn("zankouria-profiles", data["profiles_error"])
         self.assertEqual(data["profiles_available"], [])
