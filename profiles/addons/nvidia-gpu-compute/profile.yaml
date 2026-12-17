@@ -1,0 +1,93 @@
+schema_version: "1.0"
+id: nvidia-gpu-compute
+name: "NVIDIA GPU Compute"
+description: "Complemento GPU opcional, experimental y no libre de cómputo CUDA para GPU NVIDIA; exige selección y consentimiento explícitos y nunca se instala automáticamente."
+kind: gpu-compute
+default_enabled: false
+depends_on: ["base"]
+conflicts_with: []
+packages:
+  - name: linux-headers
+    source: core
+    license_class: FOSS
+    role: required
+    dependencies: ["glibc", "libelf", "openssl"]
+    hardware_conditions: []
+    justification: "Cabeceras del kernel actual necesarias para compilar el módulo DKMS nvidia-open-dkms."
+  - name: nvidia-open-dkms
+    source: extra
+    license_class: Mixed
+    role: required
+    dependencies: ["dkms", "nvidia-utils"]
+    hardware_conditions: ["GPU NVIDIA Turing o posterior con soporte de módulo abierto y GSP"]
+    justification: "Módulo de kernel abierto NVIDIA (MIT/GPL) vía DKMS; su cierre es Mixed porque depende de nvidia-utils propietario. Se prefiere DKMS según ADR-0007."
+  - name: nvidia-utils
+    source: extra
+    license_class: Proprietary
+    role: required
+    dependencies: ["egl-gbm", "egl-wayland", "libglvnd"]
+    hardware_conditions: ["GPU NVIDIA compatible con la rama 620"]
+    justification: "Userspace y firmware GSP oficiales de NVIDIA; componente propietario requerido por el driver y CUDA."
+  - name: cuda
+    source: extra
+    license_class: Proprietary
+    role: required
+    dependencies: ["cccl", "opencl-nvidia", "python"]
+    hardware_conditions: ["GPU NVIDIA soportada por CUDA 13.5; verificar arquitectura SASS/PTX"]
+    justification: "CUDA Toolkit oficial empaquetado por Arch; capa de cómputo separada del driver y de los frameworks."
+  - name: cudnn
+    source: extra
+    license_class: Proprietary
+    role: recommended
+    dependencies: ["cuda"]
+    hardware_conditions: ["GPU NVIDIA compatible con CUDA 13"]
+    justification: "Biblioteca propietaria cuDNN para aceleración de deep learning; recomendada solo si se usa con frameworks compatibles."
+  - name: nccl
+    source: extra
+    license_class: FOSS
+    role: recommended
+    dependencies: ["glibc", "libstdc++"]
+    hardware_conditions: ["Multi-GPU NVIDIA con runtime CUDA"]
+    justification: "Comunicación colectiva multi-GPU (BSD-3-Clause); útil para entrenamiento distribuido."
+  - name: nvidia-settings
+    source: extra
+    license_class: Mixed
+    role: optional
+    dependencies: ["gtk3", "jansson", "nvidia-utils"]
+    hardware_conditions: ["GPU NVIDIA; utilidades gráficas bajo Xorg"]
+    justification: "Herramienta de configuración NVIDIA (GPL con cierre Mixed por nvidia-utils); opcional y no imprescindible para cómputo."
+  - name: nvidia-container-toolkit
+    source: extra
+    license_class: FOSS
+    role: optional
+    dependencies: ["libnvidia-container"]
+    hardware_conditions: ["GPU NVIDIA en contenedores OCI"]
+    justification: "Integración de GPU NVIDIA con contenedores (Apache-2.0); opcional y separada del driver."
+hardware_requirements:
+  architectures: ["x86_64"]
+  min_ram_gb: 8
+  min_disk_gb: 30
+  requires_gpu: true
+  gpu_vendors: ["nvidia"]
+  notes:
+    - "No instala drivers automáticamente: driver_auto_install=false y default_enabled=false; solo se aplica si el usuario selecciona este add-on y acepta el inventario no libre."
+    - "Módulo abierto nvidia-open-dkms: soporte para Turing y posteriores con GSP; Maxwell/Pascal/Volta requieren rama 580, que no está en repos oficiales de Arch (solo AUR, prohibido por PACKAGE_POLICY) y no se incluye."
+    - "ADR-0007 (doble kernel linux/linux-lts con headers) y flujo de consentimiento /var/lib/zankouria/consent/ (ADR-0010) no están implementados; este add-on no cubre esa madurez."
+    - "Los paquetes nvidia-utils/cuda/cudnn y el cierre de nvidia-open-dkms son Mixed/Proprietary; requiere consentimiento explícito y revisión legal pendiente (ZK-118/ADR-0014)."
+warnings:
+  - "ADVERTENCIA DE LICENCIAS: este add-on contiene paquetes Mixed y Proprietary (nvidia-open-dkms Mixed, nvidia-utils, cuda, cudnn, nvidia-settings Mixed). Requiere consentimiento explícito; no apto para perfil foss-only."
+  - "No se instala automáticamente por detectar GPU NVIDIA; el instalador debe mostrar el inventario no libre y registrar confirmación cuando exista el flujo de consentimiento."
+  - "Componente experimental sin prueba en hardware física del proyecto y con soporte limitado a GPU Turing+ con módulo abierto; nvidia-580xx no existe en repos oficiales Arch."
+  - "No incluye linux-lts/linux-lts-headers ni la transición/rollback NVIDIA; documentación y matriz de plataforma pendientes de completar."
+documentation:
+  - "profiles/README.md"
+  - "profiles/docs/ARCHITECTURE.md"
+  - "profiles/docs/CATALOG.md"
+  - "https://github.com/Zankouria-Linux/zankouria-linux/blob/main/docs/NVIDIA_SUPPORT.md"
+  - "https://github.com/Zankouria-Linux/zankouria-linux/blob/main/docs/NVIDIA_DRIVER_ARCHITECTURE.md"
+gpu_addon:
+  vendor: nvidia
+  compute_stack: cuda
+  driver_auto_install: false
+  requires_explicit_consent: true
+  driver_packages: ["nvidia-open-dkms", "nvidia-utils"]
