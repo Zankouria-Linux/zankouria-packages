@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Maintainer: Zankouria Linux contributors <build@zankouria.invalid>
+pkgname=zankouria-profiles
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Zankouria Linux profile manifests, verified package catalog, schemas and central validator"
+arch=('any')
+url="https://zankouria.example"
+license=('GPL-3.0-or-later')
+depends=('python' 'python-yaml')
+optdepends=()
+source=("zankouria-profiles-$pkgver.tar.gz" 'NOTICE')
+sha256sums=('2bcad1960deafef79fb6075516c11707f10e61fa50446d4ace7c48e474f58ed2' 'f986409f7fc7d501d97adcaf55d803a0ab94fe7926e8df31238f632a01e91e8c')
+
+package() {
+    local src="$srcdir/zankouria-profiles-$pkgver"
+    local dest="$pkgdir/usr/share/zankouria/profiles"
+    local file rel
+    install -d "$dest"
+    while IFS= read -r -d '' file; do
+        rel="${file#"$src"/}"
+        install -Dm644 "$file" "$dest/$rel"
+    done < <(find "$src" -type f -print0 | LC_ALL=C sort -z)
+    chmod 755 "$dest/validate_profiles.py"
+    install -Dm644 "$srcdir/NOTICE" "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
+}

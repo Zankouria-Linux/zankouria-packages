@@ -11,6 +11,7 @@ repositorio de build (`zankouria-linux`) y no se versionan aquí.
 | `packages/core/zankouria-base/` | Identidad del sistema y defaults |
 | `packages/keyring/zankouria-keyring/` | Clave pública de desarrollo |
 | `packages/tools/zankouria-cli/` | CLI `zankouria` (Python, stdlib) |
+| `packages/profiles/zankouria-profiles/` | Catálogo, manifiestos de perfiles, schema y validador central instalados en `/usr/share/zankouria/profiles/` |
 | `tests/unit/` | Pruebas unitarias de la CLI |
 
 ## Pruebas
@@ -111,6 +112,24 @@ Si cambia el tarball, actualiza `sha256sums` en el PKGBUILD y regenera
 `repositories/scripts/make-dev-key.sh`; no se versiona y no es un ancla de
 producción. El reemplazo de ZK-030 debe versionar la clave pública de
 producción y fijar su `sha256sums` real.
+
+## Perfiles (`zankouria-profiles`)
+
+`zankouria-profiles` empaqueta un snapshot determinista del árbol `profiles/`
+del repositorio en `packages/profiles/zankouria-profiles/zankouria-profiles-0.1.0.tar.gz`
+(`sha256sums` reales) y lo instala en `/usr/share/zankouria/profiles/` junto con
+`NOTICE` en `/usr/share/licenses/zankouria-profiles/`. Declara `depends=('python'
+'python-yaml')` para el validador central y no depende de `zankouria-cli`, Git,
+worktrees, `$startdir` ni red.
+
+Ante cualquier cambio en `profiles/`, regenerar el tarball y `.SRCINFO`:
+
+```bash
+packages/profiles/zankouria-profiles/update-snapshot.sh
+# actualizar sha256sums[0] en packages/profiles/zankouria-profiles/PKGBUILD
+( cd packages/profiles/zankouria-profiles && makepkg --printsrcinfo > .SRCINFO )
+python3 -m unittest tests/ci/test_zankouria_profiles_package.py -v
+```
 
 ## Licencias
 
