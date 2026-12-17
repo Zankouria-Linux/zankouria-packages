@@ -1,0 +1,8 @@
+4553daaef764d30b54cccd36c213b682abb8248c3c526028a902636927ffc287  ARCH-SNAPSHOT.json
+159478847ba8a876add1d3603ec3dc6fa6e69e833b96c9d3d4efea8ba87102f3  repos/core/os/x86_64/core.db
+b7c4fa8f41b6e6d82a3675eec6e2674fc956433d2971a4dc3a43e2ece07a92d5  repos/extra/os/x86_64/extra.db
+b1e74676141c99cb63d241a9217e64329de2f73a09e02875f00c97069f0ac916  keyring/archlinux-keyring-20261204-1/archlinux-revoked
+d0fd8da92ef45974a90255a0a16219a21f1b913270a2e82b1ae92f183f923a84  keyring/archlinux-keyring-20261204-1/archlinux-trusted
+399a589016464b7f4259a57d3c57faeac8646255a0d7787b8825b6513a4e9e7d  keyring/archlinux-keyring-20261204-1/archlinux.gpg
+6d825728eec7b4cb725ab41d0e1217a509220cc09dbfc8ff11b926277daeb618  repos/core/os/x86_64/zankouria-fixture-1.0-1-x86_64.pkg.tar.zst
+d46646b55462faf29cfa7c71c3209d33fd47181ece3acf7877185bad70bd2b82  repos/core/os/x86_64/zankouria-fixture-1.0-1-x86_64.pkg.tar.zst.sig

@@ -1,0 +1,28 @@
+{
+  "blockers": [
+    "ZK-030",
+    "ZK-007"
+  ],
+  "generated_at": "2026-12-16T21:14:48Z",
+  "lock_sha256": "f7ae6dbfacdbeaa581ad8bc68d3682a9533957352b512e52e319f2855321a0da",
+  "release_ready": false,
+  "result": "pass",
+  "schema_version": 1,
+  "scope": "experimental",
+  "snapshot_id": "arch-x86_64-2026-12-10-beee807f7670bf1e1965f7bb5f7b8feecb8f5106cf74a4a1efd8f115fa058d3a",
+  "trust_domain": "upstream-arch",
+  "verification": {
+    "checks": {
+      "database_integrity": true,
+      "file_hashes": true,
+      "lock_schema": true,
+      "package_signatures": true
+    },
+    "performed": true,
+    "verifier": {
+      "name": "verify-arch-snapshot",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "version": "0.2.0-prototype"
+    }
+  }
+}

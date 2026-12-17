@@ -20,11 +20,13 @@ make test
 make test-coverage
 make validate
 make validate-pacman
+make validate-offline-bundle
 ```
 
 `make validate` comprueba la sintaxis de los PKGBUILDs con
-`makepkg --printsrcinfo` y ejecuta `make validate-pacman` sobre los fixtures
-representativos de `tests/ci/fixtures/pacman/`; no construye paquetes.
+`makepkg --printsrcinfo`, ejecuta `make validate-pacman` sobre los fixtures
+representativos de `tests/ci/fixtures/pacman/` y valida el bundle offline de
+referencia con `make validate-offline-bundle`; no construye paquetes.
 
 ## Build reproducible
 
@@ -59,6 +61,28 @@ tiene `.sig`); `[zankouria]` opcional con `SigLevel = Required DatabaseRequired`
 del repo; se rechazan `TrustAll`, `Never`, `Optional` de paquete, overrides que
 debiliten la politica, repos inesperados, placeholders y rutas no permitidas.
 Esta validacion no acredita firmas ni procedencia ni autoriza release.
+
+### Contrato offline bundle v1.0 (`validate-offline-bundle`)
+
+Para el layout real de Linux, donde `pacman.conf` no pertenece al snapshot
+verificado, `clean_chroot_contract.py validate-offline-bundle` consume un
+bundle autocontenido con dos areas disjuntas: `snapshot/` (solo
+`ARCH-SNAPSHOT.json`, `checksums.sha256`, `repos/`, keyring fijado, paquetes y
+`.sig`; nunca `pacman.conf`) y `config/` (`pacman.conf`, `mirrorlist.conf`,
+`keyring.conf` y `verification.json` opcional). `OFFLINE-BUNDLE.json` declara
+esquema cerrado, identidad, dominio, procedencia, membresia y SHA-256 de
+`arch-snapshot.lock` y de cada archivo de configuracion;
+`arch-snapshot.lock` fija el manifiesto y los checksums del snapshot. El
+validador rechaza faltantes, extras, symlinks, duplicados, contradicciones,
+dominio incorrecto, hashes alterados y violaciones de la politica
+`pacman.conf` (upstream `[core]`/`[extra]` `Required DatabaseOptional` con DBs
+fijadas; `[zankouria]` `Required DatabaseRequired`; `Architecture=x86_64`;
+rutas keyring/mirrorlist aisladas; sin `TrustAll`/`Never`/`Optional` ni
+`Include`/servidores remotos). Por defecto opera en etapa `hashes`, que **no**
+acredita procedencia, firmas criptograficas ni release (`release_ready=false`);
+las etapas `provenance`/`authorized` reutilizan el verificador externo fijado
+por SHA-256. El layout legado con `pacman.conf` dentro del snapshot/fixtures
+sigue admitido por `validate-snapshot` y `validate-pacman-conf`.
 
 ## Fuentes autocontenidas
 
