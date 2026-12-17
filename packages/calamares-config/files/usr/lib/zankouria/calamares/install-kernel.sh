@@ -6,7 +6,9 @@
 # porque airootfs.sfs no incluye /boot/vmlinuz-linux (archiso deja el kernel en
 # /run/archiso/bootmnt/zankouria/boot/x86_64/vmlinuz-linux). No usa montajes
 # del host, no descarga y falla cerrado ante raiz invalida, symlinks, fuente
-# ausente o kernel sin cabecera valida (ELF o MZ+HdrS de bzImage).
+# ausente o kernel sin cabecera valida (ELF o MZ+HdrS de bzImage). Retira el
+# drop-in live /etc/mkinitcpio.conf.d/archiso.conf heredado por unpackfs antes
+# de initcpiocfg/initcpio/bootloader para que los initramfs no usen archiso.
 set -euo pipefail
 
 die() {
@@ -106,6 +108,22 @@ find_live_kernel() {
     echo "${valid[0]}"
 }
 
+remove_live_mkinitcpio_dropin() {
+    local root="$1"
+    local dir="$root/etc/mkinitcpio.conf.d"
+    local dropin="$dir/archiso.conf"
+    if [ ! -e "$dropin" ] && [ ! -L "$dropin" ]; then
+        return 0
+    fi
+    [ -d "$dir" ] && [ ! -L "$dir" ] || \
+        die "directorio de drop-ins mkinitcpio invalido: $dir"
+    [ -f "$dropin" ] && [ ! -L "$dropin" ] || \
+        die "drop-in archiso live invalido o symlink: $dropin"
+    rm -f -- "$dropin" || die "no se pudo retirar drop-in archiso live: $dropin"
+    rmdir -- "$dir" 2>/dev/null || true
+    echo "Drop-in live retirado del destino: $dropin"
+}
+
 install_kernel() {
     local root="$1"
     local bootmnt="${2:-/run/archiso/bootmnt}"
@@ -157,6 +175,7 @@ install_kernel() {
     [ -f "$dest" ] && [ ! -L "$dest" ] && [ -r "$dest" ] && [ -s "$dest" ] || \
         die "destino final invalido: $dest"
     kernel_magic_ok "$dest" || die "destino final sin cabecera valida: $dest"
+    remove_live_mkinitcpio_dropin "$root"
     echo "Kernel live instalado en destino: $dest ($(stat -c %s -- "$dest") bytes)"
 }
 

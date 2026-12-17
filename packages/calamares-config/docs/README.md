@@ -145,6 +145,12 @@ antes de `initcpiocfg`/`initcpio`:
   en el mismo directorio con `cp`, fija `0644`, verifica tamaño/cabecera y
   mueve atómicamente con `mv -f` a `$ROOT/boot/vmlinuz-linux`. No deja
   temporales en caso de fallo.
+- Retira del destino `/etc/mkinitcpio.conf.d/archiso.conf` (drop-in live
+  heredado del airootfs por `unpackfs`) antes de `initcpiocfg`/`initcpio` y de
+  `kernel-install` (systemd-boot): sin este paso `mkinitcpio` generaba un
+  initramfs con hooks `archiso` que no encontraba el medio live y el sistema
+  UEFI caía en emergencia. Rechaza drop-in no regular o symlink; `finalize`
+  también lo limpia/verifica como salvaguarda.
 - `mkinitcpio -p linux` (módulos `initcpiocfg`/`initcpio`) lee entonces
   `/boot/vmlinuz-linux` y genera `/boot/initramfs-linux.img`.
 

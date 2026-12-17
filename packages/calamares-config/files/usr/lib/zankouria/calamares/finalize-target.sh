@@ -170,6 +170,7 @@ remove_live_files() {
         etc/skel/Desktop/zankouria-install-calamares.desktop \
         etc/skel/Desktop/zankouria-archinstall.desktop \
         etc/sudoers.d/10-zankouria-live \
+        etc/mkinitcpio.conf.d/archiso.conf \
         etc/systemd/system/zankouria-dev-key.service \
         etc/systemd/system/multi-user.target.wants/zankouria-dev-key.service \
         usr/share/zankouria/keys/zankouria-dev.gpg; do
@@ -244,6 +245,10 @@ verify_target() {
     [ ! -e "$root/usr/bin/calamares" ] || die "binario calamares quedo en el destino"
     [ ! -e "$root/etc/calamares/settings.conf" ] || die "config Calamares quedo en el destino"
     [ ! -e "$root/usr/share/zankouria/keys/zankouria-dev.gpg" ] || die "clave dev quedo en el destino"
+    if [ -e "$root/etc/mkinitcpio.conf.d/archiso.conf" ] || \
+       [ -L "$root/etc/mkinitcpio.conf.d/archiso.conf" ]; then
+        die "drop-in archiso live quedo en el destino"
+    fi
 
     local -a required=(
         zankouria-base

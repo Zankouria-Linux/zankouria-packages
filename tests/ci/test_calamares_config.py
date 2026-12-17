@@ -590,6 +590,8 @@ class ScriptsTest(unittest.TestCase):
         self.assertNotIn("http://", kernel_text)
         self.assertNotIn("https://", kernel_text)
         self.assertNotIn("ZANKOURIA_", kernel_text.split("main()", 1)[1])
+        self.assertIn("etc/mkinitcpio.conf.d", kernel_text)
+        self.assertIn("archiso.conf", kernel_text)
         final = FINALIZE_SCRIPT.read_text(encoding="utf-8")
         self.assertIn("kdialog", final)
         self.assertIn("/usr/local/bin/zankouria-sanitize-installed-pacman", final)
@@ -602,6 +604,8 @@ class ScriptsTest(unittest.TestCase):
         self.assertIn("boot/initramfs-linux.img", final)
         self.assertNotIn("pacman -Rs", final)
         self.assertIn("etc/sudoers.d/10-zankouria-live", final)
+        self.assertIn("etc/mkinitcpio.conf.d/archiso.conf", final)
+        self.assertIn("drop-in archiso live", final)
 
     def _fixture(self, tmp: Path, cpuinfo: str | None = None, dmi: dict[str, str] | None = None) -> Path:
         root = tmp / "root"
@@ -766,6 +770,16 @@ class ScriptsTest(unittest.TestCase):
             )
             self.assertNotEqual(proc.returncode, 0)
 
+            dropin_dir = root / "etc" / "mkinitcpio.conf.d"
+            dropin_dir.mkdir(parents=True)
+            dropin = dropin_dir / "archiso.conf"
+            dropin.write_text("HOOKS=(base udev memdisk archiso)\n", encoding="utf-8")
+            proc = run_bash_function(
+                KERNEL_SCRIPT, "install_kernel", str(root), str(bootmnt)
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertFalse(dropin.exists())
+            self.assertFalse(dropin_dir.exists())
             proc = run_bash_function(
                 KERNEL_SCRIPT, "install_kernel", str(root), str(bootmnt)
             )
@@ -831,6 +845,20 @@ class ScriptsTest(unittest.TestCase):
             )
             self.assertNotEqual(proc.returncode, 0)
             self.assertFalse((bad_source_root / "boot" / "vmlinuz-linux").exists())
+
+            symlink_dropin_root = self._kernel_target_root(tmp_path / "symlink-dropin")
+            symlink_dropin_dir = symlink_dropin_root / "etc" / "mkinitcpio.conf.d"
+            symlink_dropin_dir.mkdir()
+            outside_dropin = tmp_path / "outside-dropin.conf"
+            outside_dropin.write_text("HOOKS=(archiso)\n", encoding="utf-8")
+            (symlink_dropin_dir / "archiso.conf").symlink_to(outside_dropin)
+            proc = run_bash_function(
+                KERNEL_SCRIPT,
+                "remove_live_mkinitcpio_dropin",
+                str(symlink_dropin_root),
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertTrue(outside_dropin.exists())
 
     def test_finalize_root_validation(self):
         proc = run_bash_function(FINALIZE_SCRIPT, "validate_target_root", "/")
