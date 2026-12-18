@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.0",
+  "description": "Fixture offline de composición instalada para license-audit. Los hashes del paquete local-example-tool son sintéticos de ejemplo (sha256 de payload vacío); no representan artefactos reales.",
+  "captured_at": "2026-12-17",
+  "source": "fixture",
+  "packages": [
+    {
+      "name": "base",
+      "version": "3-3",
+      "source": "core",
+      "depends": ["bash"],
+      "hashes": []
+    },
+    {
+      "name": "sudo",
+      "version": "1.9.17.p2-7",
+      "source": "core",
+      "depends": ["glibc", "pam"],
+      "hashes": []
+    },
+    {
+      "name": "python-pytorch",
+      "version": "2.9.0-2",
+      "source": "extra",
+      "depends": ["python", "intel-oneapi-mkl"],
+      "hashes": []
+    },
+    {
+      "name": "intel-oneapi-mkl",
+      "version": "2025.0.1-1",
+      "source": "extra",
+      "depends": [],
+      "hashes": []
+    },
+    {
+      "name": "python",
+      "version": "3.14.0-1",
+      "source": "core",
+      "depends": [],
+      "hashes": []
+    },
+    {
+      "name": "mesa",
+      "version": "1:25.3.4-1",
+      "source": "extra",
+      "depends": ["wayland"],
+      "hashes": []
+    },
+    {
+      "name": "steam",
+      "version": "1.0.0.83-2",
+      "source": "multilib",
+      "depends": [],
+      "hashes": []
+    },
+    {
+      "name": "local-example-tool",
+      "version": "0.1.0-1",
+      "source": "local",
+      "license_raw": ["MIT"],
+      "hashes": [
+        {
+          "algorithm": "sha256",
+          "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    }
+  ]
+}
