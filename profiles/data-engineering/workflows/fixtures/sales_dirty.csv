@@ -1,0 +1,6 @@
+order_id,order_date,customer_id,product,region,quantity,unit_price
+S001,2026-12-01,C001,Widget,North,2,9.99
+S001,2026-12-01,C002,Gadget,South,1,19.50
+S003,2026-12-01,C999,Sensor,East,3,29.00
+S004,2026-12-01,C001,Module,North,-4,7.25
+S005,2026-13-40,C004,Widget,South,5,

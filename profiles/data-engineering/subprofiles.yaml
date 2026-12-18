@@ -7,26 +7,43 @@ depends_on:
 - base
 conflicts_with: []
 notes:
-- El contrato central 1.0 de Agente 1 define profile.yaml plano con additionalProperties:false; no admite
-  grupos/subperfiles dentro del schema central. Este archivo es la propuesta modular del perfil (presets
-  documentados, no consumidos aún por el instalador central) y se valida con tests/ci/test_profile_data_engineering.py.
-- Todos los subperfiles tienen default_enabled:false; se seleccionan explícitamente. Los paquetes upstream
-  requieren venv aislado con uv y no están cubiertos por el instalador 0.1.
+- El contrato central 1.0 define profile.yaml plano con additionalProperties:false; no admite grupos/subperfiles
+  dentro del schema central. Este archivo es la propuesta modular del perfil (presets documentados, no consumidos
+  aun por el instalador central) y se valida con tests/ci/test_profile_data_engineering.py.
+- Todos los subperfiles tienen default_enabled:false y se seleccionan explicitamente. Las entradas de packages son
+  paquetes oficiales Arch (extra/core) presentes en catalog.yaml; los que aun no estan en el catalogo verificado
+  central quedan marcados pending_request y propuestos en PENDING_CATALOG.md.
+- Ningun subperfil contiene paquetes duplicados entre si. Spark, dbt, clientes Kafka y herramientas de calidad/linaje
+  upstream se documentan separados en upstream_components con role:optional; nunca son required ni activos si no
+  estan en el catalogo central.
 - No se incluyen drivers/aceleradores GPU ni servicios cloud de pago; el perfil es CPU-first y FOSS-first.
 subprofiles:
 - id: data-science
   name: Data Science
-  description: Notebooks JupyterLab y stack tabular/estadístico local en Python del sistema Arch; sin
-    drivers GPU ni servicios cloud.
+  description: 'Notebooks JupyterLab y stack tabular/estadistico local en Python del sistema Arch: NumPy, pandas,
+    SciPy, matplotlib, seaborn, scikit-learn y Excel; sin drivers GPU ni servicios cloud. Polars se propone en local-processing
+    para evitar duplicados.'
   default_enabled: false
   depends_on: []
   conflicts_with: []
   packages:
   - name: jupyterlab
     role: required
-    dependencies: []
+    dependencies:
+    - jupyter-notebook-shim
+    - jupyter-server
+    - python
+    - python-async-lru
+    - python-httpx2
+    - python-ipykernel
+    - python-jupyter-builder
+    - python-jupyter-core
+    - python-jupyterlab-server
+    - python-packaging
+    - python-tornado
+    - python-traitlets
     hardware_conditions: []
-    justification: Entorno de notebooks local JupyterLab; servidor en navegador, sin cuenta cloud.
+    justification: Entorno de notebooks local JupyterLab en navegador; sin cuenta ni servicio cloud.
   - name: python-numpy
     role: required
     dependencies:
@@ -34,81 +51,92 @@ subprofiles:
     - lapack
     - python
     hardware_conditions: []
-    justification: Cómputo numérico base para pandas/polars/scipy.
+    justification: Computo numerico base para pandas, SciPy, scikit-learn y Polars.
   - name: python-pandas
     role: required
     dependencies:
-    - python-numpy
     - python-dateutil
+    - python-numpy
     - python-pytz
     hardware_conditions: []
-    justification: Manipulación tabular clásica; interoperable con Parquet vía pyarrow.
-  - name: python-polars
-    role: required
-    dependencies:
-    - python
-    - python-numpy
-    - python-polars-runtime
-    hardware_conditions: []
-    justification: DataFrames columnar rápido sobre Arrow; alternativa/modernización a pandas.
-  - name: python-polars-runtime-64
-    role: required
-    dependencies:
-    - glibc
-    - libgcc
-    - python
-    - zstd
-    hardware_conditions:
-    - Seleccionar exactamente un proveedor de python-polars-runtime; runtime-compat solo para CPU antiguas.
-    justification: Proveedor virtual de python-polars recomendado para datasets grandes; elegir una sola
-      variante runtime-32/64/compat.
-  - name: python-matplotlib
-    role: recommended
-    dependencies:
-    - python-numpy
-    hardware_conditions: []
-    justification: Gráficos estáticos locales en notebooks; backends gráficos opcionales.
+    justification: Manipulacion tabular clasica; interoperable con Parquet/Arrow mediante python-pyarrow.
   - name: python-scipy
     role: recommended
     dependencies:
-    - python-numpy
     - blas
+    - glibc
     - lapack
-    hardware_conditions: []
-    justification: Estadística y álgebra numérica; ~124 MB instalados.
-  - name: python-scikit-learn
-    role: optional
-    dependencies:
+    - libgcc
+    - libgfortran
+    - libstdc++
+    - python
     - python-numpy
-    - python-scipy
-    - python-joblib
+    - python-platformdirs
+    - python-pooch
     hardware_conditions: []
-    justification: ML clásico tabular; puede solaparse con perfil AI/ML y deduplicarse por nombre.
+    justification: Estadistica y algebra numerica para analisis local.
+  - name: python-matplotlib
+    role: recommended
+    dependencies:
+    - freetype2
+    - glibc
+    - libgcc
+    - libstdc++
+    - python
+    - python-contourpy
+    - python-cycler
+    - python-dateutil
+    - python-fonttools
+    - python-kiwisolver
+    - python-numpy
+    - python-packaging
+    - python-pillow
+    - python-pyparsing
+    - qhull
+    hardware_conditions: []
+    justification: Graficos estaticos locales en notebooks; sin visualizacion cloud.
   - name: python-seaborn
     role: optional
     dependencies:
-    - python-pandas
     - python-matplotlib
+    - python-pandas
     hardware_conditions: []
-    justification: Visualización estadística sobre matplotlib.
-  - name: python-plotly
+    justification: Visualizacion estadistica sobre matplotlib para analisis exploratorio.
+  - name: python-scikit-learn
     role: optional
     dependencies:
-    - python
+    - python-joblib
+    - python-narwhals
+    - python-numpy
+    - python-scipy
+    - python-threadpoolctl
     hardware_conditions: []
-    justification: Gráficos interactivos locales; ~77 MB instalados.
-  - name: python-ipywidgets
-    role: optional
-    dependencies:
-    - python-ipykernel
-    hardware_conditions: []
-    justification: Widgets interactivos en JupyterLab.
+    justification: ML clasico tabular; deduplicable por nombre con perfil AI/ML.
   - name: python-openpyxl
     role: optional
     dependencies:
     - python
+    - python-et-xmlfile
     hardware_conditions: []
-    justification: Lectura/escritura Excel XLSX.
+    justification: Lectura/escritura Excel XLSX local en flujos de datos.
+  - name: python-plotly
+    role: optional
+    dependencies:
+    - python
+    - python-narwhals
+    hardware_conditions: []
+    justification: Graficos interactivos locales; paquete oficial Arch pendiente de catalogo central.
+  - name: python-ipywidgets
+    role: optional
+    dependencies:
+    - ipython
+    - python
+    - python-comm
+    - python-ipykernel
+    - python-matplotlib-inline
+    - python-traitlets
+    hardware_conditions: []
+    justification: Widgets interactivos en JupyterLab; paquete oficial Arch pendiente de catalogo central.
   hardware_requirements:
     architectures:
     - x86_64
@@ -117,18 +145,88 @@ subprofiles:
     requires_gpu: false
     gpu_vendors: []
     notes:
-    - JupyterLab y binarios numpy/pandas/polars/scipy/matplotlib son x86_64 (Arch no soporta aarch64 en
-      este perfil).
-    - Polars runtime-64 añade ~178 MB instalados; alternativas runtime-32/compat equivalentes en tamaño.
-  warnings: []
-  documentation:
+    - JupyterLab y binarios numpy/pandas/scipy/matplotlib son x86_64 o any; no se asume aarch64.
+    - python-plotly (~77 MB) y python-ipywidgets (~small) son opcionales; no instalan servicios cloud.
+  warnings:
+  - 'python-plotly y python-ipywidgets existen en Arch extra pero no estan en el catalogo verificado central: propuesta
+    en PENDING_CATALOG.md; no se instalan automaticamente.'
+  - No instalar wheels PyPI en el Python del sistema; usar venv/uv aislado para herramientas upstream o librerias
+    no empaquetadas.
+  documentation: &id001
   - profiles/data-engineering/README.md
   - profiles/data-engineering/COMPATIBILITY.md
   - profiles/data-engineering/LICENSES.md
-- id: data-engineering-core
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/workflows/README.md
+- id: data-engineering
   name: Data Engineering
-  description: Procesamiento local con DuckDB, Arrow/Parquet, SQLAlchemy/Alembic, SQLFluff y entorno Python
-    aislado para herramientas upstream (dbt).
+  description: 'Utilidades de ingenieria de datos local: entorno Python aislado con uv, SQLAlchemy/Alembic y conectividad
+    ADBC/Arrow; dbt y orquestadores upstream quedan como componentes opcionales documentados no activos.'
+  default_enabled: false
+  depends_on: []
+  conflicts_with: []
+  packages:
+  - name: uv
+    role: required
+    dependencies:
+    - bzip2
+    - glibc
+    - jemalloc
+    - libgcc
+    - zstd
+    hardware_conditions: []
+    justification: Crear venvs aislados para dbt, validacion de datos y clientes upstream sin tocar el Python del
+      sistema.
+  - name: python-sqlalchemy
+    role: recommended
+    dependencies:
+    - glibc
+    - python
+    - python-greenlet
+    - python-typing_extensions
+    hardware_conditions: []
+    justification: Toolkit SQL/ORM local; drivers PostgreSQL/MySQL son paquetes separados.
+  - name: python-alembic
+    role: optional
+    dependencies:
+    - python
+    - python-mako
+    - python-sqlalchemy
+    - python-typing_extensions
+    hardware_conditions: []
+    justification: Migraciones SQL locales sobre SQLAlchemy; paquete oficial Arch pendiente de catalogo central.
+  - name: python-arrow-adbc
+    role: optional
+    dependencies:
+    - glibc
+    - libgcc
+    - libstdc++
+    - python
+    - python-pandas
+    - python-pyarrow
+    - python-typing_extensions
+    hardware_conditions: []
+    justification: Conectividad ADBC/Arrow local opcional; sin drivers cloud.
+  hardware_requirements:
+    architectures:
+    - x86_64
+    min_ram_gb: 4
+    min_disk_gb: 8
+    requires_gpu: false
+    gpu_vendors: []
+    notes:
+    - uv (~51 MB) y SQLAlchemy/Alembic son ligeros; dbt upstream en venv aislado anade dependencias Python (~cientos
+      de MB).
+    - No requiere JVM ni servicios cloud; dbt Fusion/Cloud excluidos.
+  warnings:
+  - 'python-alembic existe en Arch extra pero no esta en el catalogo verificado central: propuesta en PENDING_CATALOG.md.'
+  - dbt-core, dbt-duckdb y dbt-postgres son upstream PyPI en venv aislado con uv; no estan empaquetados, no son
+    required ni activos en este subperfil y se documentan en upstream_components.
+  documentation: *id001
+- id: local-processing
+  name: Local Processing
+  description: 'Motores de procesamiento columnar local sin servidor: DuckDB CLI/binding Python, Arrow/PyArrow para
+    Parquet e IPC y Polars con un unico runtime virtual; CPU-first y sin servicios cloud.'
   default_enabled: false
   depends_on: []
   conflicts_with: []
@@ -142,7 +240,7 @@ subprofiles:
     - python
     - python-typing_extensions
     hardware_conditions: []
-    justification: Motor analítico embebido DuckDB para Parquet/CSV/Arrow local; sin servidor.
+    justification: Motor analitico embebido DuckDB para Parquet/CSV/Arrow local sin servidor.
   - name: duckdb
     role: required
     dependencies:
@@ -150,7 +248,7 @@ subprofiles:
     - libgcc
     - libstdc++
     hardware_conditions: []
-    justification: CLI DuckDB local para consultas y transformación de Parquet/CSV.
+    justification: CLI DuckDB local para consultas y transformacion de Parquet/CSV.
   - name: python-pyarrow
     role: required
     dependencies:
@@ -161,69 +259,55 @@ subprofiles:
     - python
     - python-numpy
     hardware_conditions: []
-    justification: Binding Python Apache Arrow/Parquet; depende de arrow nativo y Python del sistema.
-  - name: python-sqlalchemy
+    justification: Lectura/escritura Parquet, Feather y Arrow IPC desde Python; enlazado a arrow nativo oficial.
+  - name: arrow
     role: recommended
     dependencies:
-    - glibc
-    - python
-    - python-greenlet
-    hardware_conditions: []
-    justification: Toolkit SQL/ORM local; drivers psycopg/pymysql separados.
-  - name: python-alembic
-    role: optional
-    dependencies:
-    - python-sqlalchemy
-    - python-mako
-    hardware_conditions: []
-    justification: Migraciones SQL locales sobre SQLAlchemy.
-  - name: sqlfluff
-    role: optional
-    dependencies:
-    - python
-    hardware_conditions: []
-    justification: Linter/formatter SQL local multidi dialecto; ~37 MB instalados.
-  - name: uv
-    role: recommended
-    dependencies:
-    - glibc
-    - zstd
+    - abseil-cpp
+    - apache-orc
+    - aws-crt-cpp
+    - aws-sdk-cpp-core
+    - aws-sdk-cpp-iam
+    - aws-sdk-cpp-s3
+    - brotli
     - bzip2
+    - glibc
+    - google-glog
+    - grpc
+    - libgcc
+    - libstdc++
+    - libutf8proc
+    - lz4
+    - openssl
+    - protobuf
+    - re2
+    - simdjson
+    - snappy
+    - thrift
+    - uriparser
+    - zlib
+    - zstd
     hardware_conditions: []
-    justification: Crear venvs aislados para dbt/Great Expectations/Pandera y clientes PyPI sin tocar
-      Python del sistema.
-  - name: python-arrow-adbc
-    role: optional
+    justification: Biblioteca C++ Apache Arrow/Parquet subyacente; dependencia nativa de python-pyarrow (~46 MB
+      instalados).
+  - name: python-polars
+    role: required
     dependencies:
-    - python-pandas
-    - python-pyarrow
-    hardware_conditions: []
-    justification: Conectividad ADBC/Arrow local.
-  - name: dbt-core
-    role: optional
-    dependencies:
-    - uv
     - python
-    hardware_conditions:
-    - Python 3.10+ en venv aislado; no usar pip del sistema; sin servicios cloud de pago.
-    justification: Transformación de datos dbt OSS; instalar SOLO en venv aislado con uv (PyPI 1.12.8
-      Apache-2.0); AUR dbt-core 2.0.15 no admisible y dbt Cloud/Fusion comercial excluidos.
-  - name: dbt-duckdb
-    role: optional
+    - python-numpy
+    - python-polars-runtime
+    hardware_conditions: []
+    justification: DataFrames columnar rapido sobre Arrow en memoria; alternativa moderna a pandas.
+  - name: python-polars-runtime-64
+    role: required
     dependencies:
-    - dbt-core
-    - python-duckdb
-    hardware_conditions:
-    - Requiere venv aislado; compatible con dbt-core 1.12.x; sin servicios cloud.
-    justification: Adaptador dbt local DuckDB (PyPI 1.12.0 Apache-2.0) en el mismo venv aislado que dbt-core.
-  - name: dbt-postgres
-    role: optional
-    dependencies:
-    - dbt-core
-    - python-psycopg
-    hardware_conditions:
-    - Requiere venv aislado; solo PostgreSQL local/self-hosted.
-    justification: Adaptador dbt local PostgreSQL (PyPI 1.11.0 Apache-2.0) en venv aislado.
+    - glibc
+    - libgcc
+    - python
+    - zstd
+    hardware_conditions: []
+    justification: Proveedor virtual python-polars-runtime recomendado para datasets grandes; elegir exactamente
+      una variante 32/64/compat (~178 MB instalados).
   hardware_requirements:
     architectures:
     - x86_64
@@ -232,55 +316,20 @@ subprofiles:
     requires_gpu: false
     gpu_vendors: []
     notes:
-    - arrow nativo y python-pyarrow añaden ~67 MB instalados más dependencias nativas (aws-sdk-cpp, grpc,
-      protobuf); no requieren servicios cloud.
-    - dbt-core/dbt-duckdb/dbt-postgres son upstream PyPI en venv aislado; no cubiertos por instalador
-      0.1.
+    - DuckDB CLI/binding (~214 MB), Arrow/PyArrow (~67 MB) y Polars runtime (~178 MB) suman ~460 MB instalados mas
+      dependencias.
+    - 'Polars requiere exactamente un proveedor python-polars-runtime: runtime-64 recomendado, runtime-32 estandar,
+      runtime-compat para CPU antiguas.'
   warnings:
-  - 'dbt-core/dbt-duckdb/dbt-postgres son paquetes upstream PyPI (no Arch/Zankouria): instalar en venv
-    aislado con uv; no cubiertos automáticamente por instalador 0.1.'
-  - AUR dbt-core 2.0.15-1 (Rust/Fusion alpha, 1 voto) no es admisible en perfil activo; la distribución
-    comercial dbt Fusion/Cloud tiene licencia de producto aparte y queda excluida.
-  documentation:
-  - profiles/data-engineering/README.md
-  - profiles/data-engineering/COMPATIBILITY.md
-  - profiles/data-engineering/LICENSES.md
-- id: jvm-runtime
-  name: JVM 17 Runtime
-  description: Runtime Java 17 headless compartido por Distributed Processing y Streaming; evita duplicar
-    Java entre subperfiles y alinea con el pin AUR de Apache Spark.
-  default_enabled: false
-  depends_on: []
-  conflicts_with: []
-  packages:
-  - name: jre17-openjdk-headless
-    role: required
-    dependencies:
-    - java-runtime-common>=3
-    - glibc
-    - nss
-    hardware_conditions:
-    - Sin GUI; no instalar JDK completo salvo compilación; prever ~131 MB instalados.
-    justification: JRE OpenJDK 17 headless oficial Arch (~131 MB instalados); provee java-runtime-headless=17;
-      compatible con Spark 4.x upstream y con kafka 4.4.0.
-  hardware_requirements:
-    architectures:
-    - x86_64
-    min_ram_gb: 1
-    min_disk_gb: 1
-    requires_gpu: false
-    gpu_vendors: []
-    notes:
-    - JRE 17 headless ocupa ~131 MB instalados; Kafka/Spark necesitan además su propio espacio (Kafka
-      ~140 MB; Spark tarball ~535 MiB).
-  warnings: []
-  documentation:
-  - profiles/data-engineering/COMPATIBILITY.md
-  - profiles/data-engineering/LICENSES.md
+  - 'python-polars-runtime-64 existe en Arch extra pero no esta en el catalogo verificado central: propuesta en
+    PENDING_CATALOG.md; sin proveedor runtime el paquete virtual python-polars-runtime no se resuelve.'
+  - No mezclar python-polars de pacman con wheels polars de PyPI en el mismo interprete; los workflows upstream
+    usan venv aislado y polars-runtime-32 de PyPI observado en pruebas.
+  documentation: *id001
 - id: sql-analytics
   name: SQL and Analytics
-  description: 'Herramientas SQL locales libres: SQLite/SQLiteBrowser, clientes CLI/psycopg/PyMySQL, DBeaver
-    CE opcional con Java 21, y servidores locales opcionales pesados.'
+  description: 'Herramientas SQL locales libres: SQLite/SQLiteBrowser, drivers psycopg/PyMySQL, clientes CLI pgcli,
+    MariaDB clients y DBeaver CE opcional con Java 21; servidores locales opcionales pesados y sin cloud de pago.'
   default_enabled: false
   depends_on: []
   conflicts_with: []
@@ -296,17 +345,20 @@ subprofiles:
   - name: sqlitebrowser
     role: recommended
     dependencies:
+    - glibc
+    - hicolor-icon-theme
+    - libgcc
+    - libqcustomplot.so=2-64
+    - libqhexedit.so=4-64
+    - libstdc++
+    - qcustomplot
+    - qhexedit2
+    - qscintilla-qt5
     - qt5-base
+    - qt5-svg
     - sqlcipher
     hardware_conditions: []
-    justification: GUI libre para SQLite; requiere entorno gráfico Qt5.
-  - name: pgcli
-    role: optional
-    dependencies:
-    - python-psycopg
-    - python-prompt_toolkit
-    hardware_conditions: []
-    justification: Cliente PostgreSQL CLI con autocompletado; no instala servidor.
+    justification: GUI libre para SQLite; requiere entorno grafico Qt5; la CLI sqlite funciona sin GUI.
   - name: python-psycopg
     role: optional
     dependencies:
@@ -315,55 +367,126 @@ subprofiles:
     - python
     hardware_conditions: []
     justification: Driver PostgreSQL psycopg3 para Python del sistema; no instala servidor.
+  - name: pgcli
+    role: optional
+    dependencies:
+    - python
+    - python-cli_helpers
+    - python-click
+    - python-configobj
+    - python-pgspecial
+    - python-prompt_toolkit
+    - python-psycopg
+    - python-pygments
+    - python-setproctitle
+    - python-sqlparse
+    - python-tzlocal
+    hardware_conditions: []
+    justification: Cliente PostgreSQL CLI con autocompletado; paquete oficial Arch pendiente de catalogo central.
   - name: python-pymysql
     role: optional
     dependencies:
     - python
     hardware_conditions: []
-    justification: Cliente MySQL/MariaDB puro Python.
+    justification: Cliente MySQL/MariaDB puro Python; paquete oficial Arch pendiente de catalogo central.
   - name: postgresql
     role: optional
     dependencies:
-    - postgresql-libs
+    - bash
+    - glibc
+    - icu
+    - krb5
+    - libcrypto.so=4-64
+    - libgcc
+    - libgcc_s.so=1-64
+    - libgssapi_krb5.so=2-64
+    - libicui18n.so=78-64
+    - libicuuc.so=78-64
+    - libldap
+    - liblz4.so=1-64
+    - libnuma.so=1-64
+    - libpam.so=0-64
+    - libssl.so=4-64
+    - libstdc++
+    - libstdc++.so=6-64
+    - libsystemd.so=0-64
+    - liburing
+    - liburing.so=2-64
+    - libxml2
+    - libxml2.so=16-64
+    - libxslt
+    - libz.so=1-64
+    - libzstd.so=1-64
+    - llvm-libs
+    - lz4
+    - numactl
     - openssl
-    hardware_conditions:
-    - Servidor local pesado; requiere initdb y servicio; no usar servicios gestionados de pago.
-    justification: Servidor PostgreSQL local opcional (~75 MB instalados); pesado y no necesario para
-      clientes.
+    - pam
+    - postgresql-libs>=18.7
+    - systemd-libs
+    - util-linux-libs
+    - zlib
+    - zstd
+    hardware_conditions: []
+    justification: Servidor PostgreSQL local opcional (~75 MB instalados); requiere initdb y servicio; sin servicios
+      gestionados de pago.
   - name: mariadb
     role: optional
     dependencies:
-    - mariadb-libs
-    hardware_conditions:
-    - Servidor local muy pesado (~225 MB); alternativa SQLite/DuckDB para análisis local.
+    - bzip2
+    - coreutils
+    - jemalloc
+    - libbz2.so=1.0-64
+    - liblz4.so=1-64
+    - libsystemd.so=0-64
+    - libxml2
+    - libxml2.so=16-64
+    - libzstd.so=1-64
+    - lz4
+    - mariadb-clients=13.1.2
+    - systemd-libs
+    - zstd
+    hardware_conditions: []
     justification: Servidor MariaDB local opcional (~225 MB instalados); pesado y no necesario para clientes.
   - name: mariadb-clients
     role: optional
     dependencies:
-    - mariadb-libs
+    - libncursesw.so=6-64
+    - mariadb-libs=13.1.2
     - ncurses
     hardware_conditions: []
-    justification: CLI cliente MariaDB/MySQL (~38 MB instalados); provee mysql-clients.
+    justification: CLI cliente MariaDB/MySQL (~38 MB instalados); paquete oficial Arch pendiente de catalogo central.
   - name: dbeaver
     role: optional
     dependencies:
-    - java-runtime>=21
+    - gtk-update-icon-cache
     - gtk3
+    - java-runtime>=21
     - libsecret
-    hardware_conditions:
-    - Requiere Java 21+ (jre21-openjdk-headless) y GUI; ~300 MB con JRE; no incluye drivers propietarios
-      opcionales.
-    justification: Cliente universal DBeaver CE Apache-2.0 (~143 MB instalados + JRE 21); requiere entorno
-      gráfico; DBeaver Enterprise propietario excluido.
+    hardware_conditions: []
+    justification: Cliente universal DBeaver CE Apache-2.0 (~143 MB instalados + JRE 21); requiere GUI; paquete
+      oficial Arch pendiente de catalogo central.
   - name: jre21-openjdk-headless
     role: optional
     dependencies:
+    - ca-certificates-utils
+    - freetype2
     - glibc
+    - harfbuzz
+    - java-runtime-common>=3
+    - lcms2
+    - libfreetype.so=6-64
+    - libgcc
+    - libharfbuzz.so=0-64
+    - libjpeg-turbo
+    - libjpeg.so=8-64
+    - liblcms2.so=2-64
+    - libnet
+    - libstdc++
     - nss
-    hardware_conditions:
-    - ~154 MB instalados; si se usa Spark/Kafka con JRE17 se duplicaría runtime Java; seleccionar solo
-      si se necesita DBeaver.
-    justification: Runtime Java 21 headless necesario para DBeaver 26.x (~154 MB instalados).
+    hardware_conditions: []
+    justification: Runtime Java 21 headless necesario para DBeaver 26.x; paquete oficial Arch pendiente de catalogo
+      central.
   hardware_requirements:
     architectures:
     - x86_64
@@ -372,52 +495,59 @@ subprofiles:
     requires_gpu: false
     gpu_vendors: []
     notes:
-    - DBeaver CE + JRE21 añade ~297 MB instalados; PostgreSQL/MariaDB locales son opcionales y pesados.
-    - MySQL Workbench (GPL-2.0-or-later, ~77 MB + 62 dependencias) se cataloga pero no se incluye en este
-      subperfil por peso y especificidad.
-  warnings: []
-  documentation:
-  - profiles/data-engineering/README.md
-  - profiles/data-engineering/COMPATIBILITY.md
-  - profiles/data-engineering/LICENSES.md
+    - DBeaver CE + JRE21 anade ~297 MB instalados; PostgreSQL (~75 MB) y MariaDB (~225 MB) locales son opcionales
+      y pesados.
+    - MySQL Workbench (GPL-2.0-or-later, ~77 MB + 62 dependencias) se cataloga pero no se incluye en este subperfil
+      por peso y especificidad.
+    - No requiere GPU; no usar servicios cloud de pago ni drivers propietarios.
+  warnings:
+  - 'pgcli, python-pymysql, mariadb-clients, dbeaver y jre21-openjdk-headless existen en Arch extra pero no estan
+    en el catalogo verificado central: propuestas en PENDING_CATALOG.md.'
+  - Servidores PostgreSQL/MariaDB y DBeaver son opcionales pesados; no se instalan automaticamente. Confluent/Snowflake/BigQuery/DataGrip/TablePlus/Navicat
+    excluidos.
+  documentation: *id001
 - id: distributed-processing
   name: Distributed Processing
-  description: Dask local/distribuido ligero (oficial Arch) y Apache Spark upstream opcional con Java
-    17; AUR apache-spark no admisible; sin drivers GPU.
+  description: Dask local/distribuido ligero (oficial Arch) sin JVM ni GPU; Apache Spark upstream queda como componente
+    opcional documentado no activo (tarball ~535 MiB, JRE 17/21/25 y PySpark en venv/PYTHONPATH).
   default_enabled: false
-  depends_on:
-  - jvm-runtime
+  depends_on: []
   conflicts_with: []
   packages:
   - name: python-dask
     role: required
     dependencies:
     - python
+    - python-click
     - python-cloudpickle
     - python-fsspec
+    - python-packaging
+    - python-partd
     - python-toolz
+    - python-yaml
     hardware_conditions: []
-    justification: Paralelismo local y colecciones distribuidas ligeras; sin JVM.
+    justification: Paralelismo local y colecciones distribuidas ligeras sin JVM; alternativa FOSS a Spark.
   - name: python-distributed
     role: required
     dependencies:
+    - python
+    - python-click
+    - python-cloudpickle
     - python-dask
+    - python-jinja
+    - python-locket
+    - python-msgpack
+    - python-packaging
+    - python-psutil
+    - python-sortedcontainers
+    - python-tblib
+    - python-toolz
     - python-tornado
+    - python-urllib3
+    - python-yaml
     - python-zict
     hardware_conditions: []
-    justification: Scheduler Dask distribuido local/red; sin JVM.
-  - name: apache-spark
-    role: optional
-    dependencies:
-    - jre17-openjdk-headless
-    hardware_conditions:
-    - Tarball upstream 561204042 bytes (~535 MiB) + /opt/apache-spark; prever >=3 GB disco y >=8 GB RAM.
-    - Java 17/21/25 upstream; AUR apache-spark 4.3.0-1 fija java-runtime-headless<=17; usar jre17-openjdk-headless.
-    - Python 3.11+; PySpark desde /opt/apache-spark/python con PYTHONPATH o venv aislado; sin servicios
-      cloud.
-    justification: Apache Spark 4.3.0 upstream opcional para procesamiento distribuido local; tarball
-      ~535 MiB; requiere JRE 17 y venv/PYTHONPATH para PySpark; no incluido en perfil activo central hasta
-      verificar catálogo.
+    justification: Scheduler Dask distribuido local/red; sin JVM ni servicios gestionados.
   hardware_requirements:
     architectures:
     - x86_64
@@ -426,27 +556,22 @@ subprofiles:
     requires_gpu: false
     gpu_vendors: []
     notes:
-    - 'Dask: ~33 MB instalados; sin JVM ni GPU.'
-    - 'Spark opcional: ~535 MiB de tarball + instalación en /opt y JRE17 ~131 MB; requiere >=8 GB RAM
-      recomendados para uso local; no instalado automáticamente.'
-    - Ray, Hadoop y Flink solo están en PyPI/AUR propuesta; no se incluyen en subperfil activo.
+    - Dask/distributed suman ~33 MB instalados; sin JVM ni GPU.
+    - 'Spark upstream opcional no activo: tarball ~535 MiB + /opt + JRE 17/21/25; requiere >=8 GB RAM recomendados
+      y recursos adicionales.'
+    - Ray, Hadoop y Flink solo estan en PyPI/AUR propuesta; no se incluyen en subperfil activo.
   warnings:
-  - 'apache-spark es software upstream no empaquetado en Arch/Zankouria: instalación manual/venv no cubierta
-    por instalador 0.1; AUR apache-spark no es admisible en perfil activo; el paquete AUR "spark" NO es
-    Apache Spark.'
-  - Spark requiere JRE 17 (jre17-openjdk-headless) y ~535 MiB de tarball; no instalar JDK completo salvo
-    compilación; sin drivers GPU.
-  documentation:
-  - profiles/data-engineering/README.md
-  - profiles/data-engineering/COMPATIBILITY.md
-  - profiles/data-engineering/LICENSES.md
+  - 'apache-spark es software upstream no empaquetado en Arch/Zankouria: documentado en upstream_components como
+    opcional no activo, no required; instalacion manual/venv no cubierta por instalador 0.1.'
+  - AUR apache-spark no es admisible en perfil activo y AUR "spark" NO es Apache Spark (es cliente de mensajeria).
+    Spark requiere JRE 17/21/25 separado del entorno Python.
+  documentation: *id001
 - id: streaming
   name: Streaming
-  description: Kafka 4.4.0 local oficial Arch con JVM 17 compartida; clientes Python upstream opcionales
-    en venv aislado; sin servicios cloud de pago.
+  description: Kafka 4.4.0 local oficial Arch con JVM 17 headless recomendada; clientes Python kafka-python/confluent-kafka
+    quedan como upstream opcional en venv aislado; sin Confluent Cloud ni servicios de pago.
   default_enabled: false
-  depends_on:
-  - jvm-runtime
+  depends_on: []
   conflicts_with: []
   packages:
   - name: kafka
@@ -454,28 +579,29 @@ subprofiles:
     dependencies:
     - bash
     - java-runtime>=11
-    hardware_conditions:
-    - ~140 MB instalados más JRE17 ~131 MB; puertos locales; sin Confluent Cloud.
-    justification: Broker Apache Kafka 4.4.0 local (extra Arch, Apache-2.0, ~140 MB instalados); requiere
-      java-runtime>=11; usar JRE17 compartida.
-  - name: kafka-python
-    role: optional
+    hardware_conditions: []
+    justification: Broker Apache Kafka 4.4.0 local (extra Arch, Apache-2.0, ~140 MB instalados); requiere java-runtime>=11;
+      sin Confluent Cloud.
+  - name: jre17-openjdk-headless
+    role: recommended
     dependencies:
-    - uv
-    - python
-    hardware_conditions:
-    - Instalar en venv aislado; no cubierto por instalador 0.1.
-    justification: Cliente Kafka Python puro (PyPI 3.0.13 Apache-2.0) en venv aislado con uv; AUR python-kafka
-      OOD no admisible.
-  - name: confluent-kafka
-    role: optional
-    dependencies:
-    - uv
-    - python
-    hardware_conditions:
-    - Instalar en venv aislado; wheel nativa librdkafka; no cubierto por instalador 0.1.
-    justification: Cliente Kafka Python con librdkafka (PyPI 2.16.2 Apache-2.0) en venv aislado; no requiere
-      Confluent Cloud.
+    - ca-certificates-utils
+    - freetype2
+    - glibc
+    - harfbuzz
+    - java-runtime-common>=3
+    - lcms2
+    - libfreetype.so=6-64
+    - libgcc
+    - libharfbuzz.so=0-64
+    - libjpeg-turbo
+    - libjpeg.so=8-64
+    - liblcms2.so=2-64
+    - libnet
+    - nss
+    hardware_conditions: []
+    justification: JRE OpenJDK 17 headless (~131 MB instalados) recomendado para Kafka 4.4.0 y alineado con Spark
+      upstream; paquete oficial Arch pendiente de catalogo central.
   hardware_requirements:
     architectures:
     - x86_64
@@ -484,95 +610,282 @@ subprofiles:
     requires_gpu: false
     gpu_vendors: []
     notes:
-    - Kafka ~140 MB instalados + JRE17 ~131 MB; para desarrollo local KRaft sin ZooKeeper; no requiere
-      GPU.
+    - Kafka ~140 MB instalados mas JRE17 ~131 MB; para desarrollo local KRaft sin ZooKeeper; no requiere GPU.
+    - Los clientes Python upstream viven en venv aislado; no requieren Java.
   warnings:
-  - 'kafka-python y confluent-kafka son upstream PyPI: instalar en venv aislado con uv; no cubiertos automáticamente
-    por instalador 0.1.'
-  - Confluent Cloud y servicios Kafka gestionados de pago quedan excluidos; solo broker local FOSS.
-  documentation:
-  - profiles/data-engineering/README.md
-  - profiles/data-engineering/COMPATIBILITY.md
-  - profiles/data-engineering/LICENSES.md
-- id: data-observability
-  name: Data Observability
-  description: Calidad de datos y linaje con Great Expectations/Pandera/OpenLineage/MLflow en venv aislado
-    y métricas locales opcionales con Prometheus; sin Grafana/Loki pesados en subperfil activo.
+  - 'jre17-openjdk-headless existe en Arch extra pero no esta en el catalogo verificado central: propuesta en PENDING_CATALOG.md.'
+  - kafka-python y confluent-kafka son upstream PyPI opcionales en venv aislado, no required ni activos en este
+    subperfil; Confluent Cloud y servicios Kafka gestionados de pago excluidos.
+  documentation: *id001
+- id: data-quality
+  name: Data Quality
+  description: 'Calidad de datos local: lint/formato SQL con SQLFluff (oficial Arch pendiente de catalogo central),
+    checks reproducibles en workflows/data_quality_checks.py y upstream opcional documentado (Great Expectations/Pandera,
+    linaje/tracking OpenLineage/MLflow) en venv aislado; sin servicios cloud de pago.'
   default_enabled: false
   depends_on: []
   conflicts_with: []
   packages:
-  - name: prometheus
-    role: optional
+  - name: sqlfluff
+    role: required
     dependencies:
     - glibc
-    hardware_conditions:
-    - ~212 MB instalados; configurar scrape local; no necesario para calidad de datos.
-    justification: Servidor local de métricas (~212 MB instalados) para observabilidad; sin Java; sin
-      servicios gestionados de pago.
-  - name: prometheus-node-exporter
-    role: optional
-    dependencies:
-    - glibc
+    - libgcc
+    - python
+    - python-chardet
+    - python-click
+    - python-colorama
+    - python-diff-cover
+    - python-jinja
+    - python-pathspec
+    - python-platformdirs
+    - python-pluggy
+    - python-pytest
+    - python-regex
+    - python-tblib
+    - python-tqdm
+    - python-yaml
     hardware_conditions: []
-    justification: Exporter local de métricas del host para Prometheus (~19 MB instalados).
-  - name: great-expectations
-    role: optional
-    dependencies:
-    - uv
-    - python
-    hardware_conditions:
-    - Requiere Python >=3.10,<3.15 (Arch 3.14 cumple); instalar en venv aislado; no cubierto por instalador
-      0.1.
-    justification: Validación de datos local (PyPI 1.25.0 Apache-2.0) en venv aislado con uv; compatible
-      con Python 3.10-3.14; GX Cloud excluido.
-  - name: pandera
-    role: optional
-    dependencies:
-    - uv
-    - python
-    hardware_conditions:
-    - Instalar en venv aislado; no cubierto por instalador 0.1.
-    justification: Validación de esquemas pandas/polars (PyPI 0.37.0 MIT) en venv aislado; AUR VCS no
-      admisible.
-  - name: openlineage-python
-    role: optional
-    dependencies:
-    - uv
-    - python
-    hardware_conditions:
-    - Instalar en venv aislado; requiere backend compatible local/self-hosted; no cubierto por instalador
-      0.1.
-    justification: Emisión de linaje OpenLineage local (PyPI 1.56.0 Apache-2.0) en venv aislado; backend
-      Marquez no incluido.
-  - name: mlflow
-    role: optional
-    dependencies:
-    - uv
-    - python
-    hardware_conditions:
-    - Instalar en venv aislado; muchas dependencias Python; usar backend sqlite/filesystem local; no cubierto
-      por instalador 0.1.
-    justification: Tracking local de experimentos (PyPI 3.18.2 Apache-2.0) en venv aislado con backend
-      local; AUR OOD no admisible; Databricks managed excluido.
+    justification: Linter/formatter SQL local multidialecto (~37 MB instalados); paquete oficial Arch pendiente
+      de catalogo central.
   hardware_requirements:
     architectures:
     - x86_64
-    min_ram_gb: 4
-    min_disk_gb: 8
+    min_ram_gb: 2
+    min_disk_gb: 2
     requires_gpu: false
     gpu_vendors: []
     notes:
-    - Great Expectations, Pandera, OpenLineage y MLflow son upstream PyPI en venv aislado; Prometheus
-      opcional ~212 MB.
-    - Grafana (~723 MB), Loki (~224 MB), Grafana Alloy (~415 MB) y Apache Superset (PyPI) se catalogan
-      como opcionales pesados fuera de este subperfil; ydata-profiling es incompatible con Python 3.14.
+    - SQLFluff es Python puro (~37 MB instalados); sin JVM, GPU ni servicios externos.
+    - Great Expectations/Pandera/OpenLineage/MLflow son upstream opcional en venv aislado y no se instalan automaticamente.
   warnings:
-  - 'great-expectations, pandera, openlineage-python y mlflow son upstream PyPI: instalar en venv aislado
-    con uv; no cubiertos automáticamente por instalador 0.1.'
-  - Grafana Cloud, GX Cloud, Databricks MLflow y backends gestionados de pago quedan excluidos; solo componentes
-    OSS locales.
+  - 'sqlfluff existe en Arch extra pero no esta en el catalogo verificado central: propuesta en PENDING_CATALOG.md.'
+  - great-expectations, pandera, openlineage-python y mlflow son upstream PyPI opcionales en venv aislado con uv,
+    no required ni activos en este subperfil; GX Cloud, Databricks MLflow y backends gestionados de pago quedan
+    excluidos.
+  documentation: *id001
+upstream_components:
+- name: apache-spark
+  related_subprofiles:
+  - distributed-processing
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 4.3.0
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: tarball oficial 561204042 bytes (~535 MiB) + JRE 17/21/25; AUR no admisible; Ojo AUR
+    spark no es Apache Spark.'
   documentation:
-  - profiles/data-engineering/README.md
+  - profiles/data-engineering/PENDING_CATALOG.md
   - profiles/data-engineering/COMPATIBILITY.md
-  - profiles/data-engineering/LICENSES.md
+  - profiles/data-engineering/workflows/README.md
+- name: dbt-core
+  related_subprofiles:
+  - data-engineering
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 1.12.8 (PyPI) / 2.0.15-1 (AUR)
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: dbt OSS 1.12.8 PyPI en venv aislado con uv; dbt Cloud/Fusion comercial excluidos;
+    AUR dbt-core v2 alpha no admisible.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: dbt-duckdb
+  related_subprofiles:
+  - data-engineering
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 1.12.0
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: adaptador local DuckDB 1.12.0 PyPI en el mismo venv aislado que dbt-core.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: dbt-postgres
+  related_subprofiles:
+  - data-engineering
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 1.11.0
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: adaptador PostgreSQL 1.11.0 PyPI solo contra servidor local/self-hosted.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: dbt-trino
+  related_subprofiles:
+  - data-engineering
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 1.12.0
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: adaptador Trino 1.12.0 PyPI; requiere servidor Trino no incluido.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: kafka-python
+  related_subprofiles:
+  - streaming
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 3.0.13
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: cliente Python puro 3.0.13 PyPI en venv aislado; AUR python-kafka OOD no admisible.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: confluent-kafka
+  related_subprofiles:
+  - streaming
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 2.16.2
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: cliente PyPI 2.16.2 con librdkafka en venv aislado; no requiere Confluent Cloud.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: great-expectations
+  related_subprofiles:
+  - data-quality
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 1.25.0
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: validacion de datos 1.25.0 PyPI en venv aislado; GX Cloud excluido.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: pandera
+  related_subprofiles:
+  - data-quality
+  role: optional
+  source: upstream
+  license: MIT
+  version_checked: 0.37.0
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: validacion de esquemas pandas/polars 0.37.0 PyPI en venv aislado; AUR VCS no admisible.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: openlineage-python
+  related_subprofiles:
+  - data-quality
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 1.56.0
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: linaje 1.56.0 PyPI en venv aislado; backend local no incluido.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: mlflow
+  related_subprofiles:
+  - data-quality
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 3.18.2
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: tracking local 3.18.2 PyPI en venv aislado con backend sqlite/filesystem; Databricks
+    managed excluido.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: ray
+  related_subprofiles:
+  - distributed-processing
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 2.61.0
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: 2.61.0 PyPI; Anyscale/Ray Cloud excluidos; AUR python-ray 0 votos no admisible.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: pyiceberg
+  related_subprofiles:
+  - local-processing
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 0.12.0
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: formato de tabla 0.12.0 PyPI en venv aislado; catalogos cloud de pago excluidos.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: apache-airflow
+  related_subprofiles:
+  - data-engineering
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 3.4.1
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: orquestacion pesada 3.4.1 PyPI en venv aislado; Astronomer/cloud excluido.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: dagster
+  related_subprofiles:
+  - data-engineering
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 1.13.34
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: orquestacion 1.13.34 PyPI en venv aislado; Dagster Cloud excluido.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: prefect
+  related_subprofiles:
+  - data-engineering
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 3.9.8
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: orquestacion 3.9.8 PyPI en venv aislado; Prefect Cloud excluido.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md
+- name: sqlmesh
+  related_subprofiles:
+  - data-engineering
+  role: optional
+  source: upstream
+  license: Apache-2.0
+  version_checked: 0.237.0
+  central_catalog_status: pending_request
+  notes: 'Opcional no activo: 0.237.0 PyPI en venv aislado; SQLMesh Cloud excluido; AUR no admisible.'
+  documentation:
+  - profiles/data-engineering/PENDING_CATALOG.md
+  - profiles/data-engineering/COMPATIBILITY.md
+  - profiles/data-engineering/workflows/README.md

@@ -1,0 +1,6 @@
+customer_id,customer_name,segment
+C001,Acme Retail,enterprise
+C002,Blue Harbor,smb
+C003,Cedar Labs,enterprise
+C004,Delta Shop,smb
+C005,Evergreen Co,public

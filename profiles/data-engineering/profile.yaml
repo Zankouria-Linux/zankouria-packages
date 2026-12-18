@@ -1,7 +1,7 @@
 schema_version: "1.0"
 id: data-engineering
 name: "Data Science & Data Engineering"
-description: "Perfil opcional CPU-first y FOSS-first para análisis de datos y ingeniería de datos local: JupyterLab, NumPy, pandas, Polars, DuckDB, Arrow/Parquet, SQLAlchemy, SQLite y Dask; sin drivers GPU ni servicios cloud de pago. Herramientas pesadas/upstream (Spark, dbt, Kafka, DBeaver, observabilidad) se documentan en subprofiles.yaml y catalog.yaml."
+description: "Perfil opcional CPU-first y FOSS-first para análisis de datos e ingeniería de datos local: JupyterLab, NumPy, pandas, Polars, DuckDB, Arrow/Parquet, SQLAlchemy, SQLite y Dask; sin drivers GPU ni servicios cloud de pago. Los 7 subperfiles propuestos (Data Science, Data Engineering, SQL and Analytics, Local Processing, Distributed Processing, Streaming, Data Quality) y los workflows reproducibles están en subprofiles.yaml y workflows/; Spark, dbt y otros componentes upstream quedan como opcionales documentados no activos."
 kind: data-engineering
 default_enabled: false
 depends_on: ["base"]
@@ -149,13 +149,14 @@ hardware_requirements:
   notes:
     - "Arquitectura x86_64: los binarios nativos Arch del perfil (numpy/pandas/polars/duckdb/arrow/pyarrow/scipy/matplotlib) no asumen aarch64."
     - "Núcleo con Polars runtime (~178 MB), Arrow/PyArrow (~67 MB), DuckDB (~214 MB con CLI), NumPy/pandas/scipy/matplotlib (~326 MB) y JupyterLab (~38 MB): ~1 GB instalado más dependencias; 10 GB de disco deja margen."
-    - "Spark upstream opcional (subperfil distributed-processing) añade tarball ~535 MiB + extracción y JRE17 ~131 MB; requiere >=8 GB RAM recomendados y no está incluido en este perfil plano."
-    - "Kafka/JRE17 (~271 MB), DBeaver+JRE21 (~297 MB), servidores PostgreSQL/MariaDB, Prometheus/Grafana y dbt están en subprofiles.yaml/catalog.yaml, no se instalan automáticamente."
+    - "Spark upstream opcional (documentado en subprofiles.yaml/upstream_components) añade tarball ~535 MiB + extracción y JRE17 ~131 MB; requiere >=8 GB RAM recomendados, no es requerido ni activo y no está incluido en este perfil plano."
+    - "Kafka/JRE17 (~271 MB), DBeaver+JRE21 (~297 MB), servidores PostgreSQL/MariaDB y dbt están en subprofiles.yaml/catalog.yaml o en upstream_components, no se instalan automáticamente; los paquetes oficiales pendientes de catálogo central se proponen en PENDING_CATALOG.md."
     - "Sin GPU ni drivers CUDA/ROCm/oneAPI; los add-ons GPU se seleccionan explícitamente."
 warnings:
   - "Perfil opcional (default_enabled: false); no se instala automáticamente ni promete build/instalación probada en hardware real (manifiesto de contrato 0.1)."
   - "No instalar paquetes Python upstream con pip en el Python del sistema Arch: usar uv/venv aislado; wheels PyPI y paquetes pacman no deben mezclarse en el mismo intérprete."
-  - "Spark, dbt y adaptadores, clientes Kafka, Great Expectations/Pandera/OpenLineage/MLflow y otros upstream no están empaquetados en Arch/Zankouria ni cubiertos por el instalador 0.1; se documentan en subprofiles.yaml y catalog.yaml como pendientes de catálogo central/instalación manual."
+  - "Spark, dbt y adaptadores, clientes Kafka, Great Expectations/Pandera/OpenLineage/MLflow y otros upstream no están empaquetados en Arch/Zankouria ni cubiertos por el instalador 0.1; se documentan como componentes upstream opcionales no activos en subprofiles.yaml (upstream_components), PENDING_CATALOG.md y catalog.yaml."
+  - "Workflows locales reproducibles en workflows/ (Parquet, DuckDB, Polars, pipeline local, calidad de datos) validados con Python 3.14.10 en venv temporal aislado; dbt se ejecutó en venv aislado como upstream opcional; Spark local mode queda pendiente de recursos adicionales (~535 MiB + JRE) y no se afirma disponibilidad empaquetada."
   - "Herramientas pesadas opcionales (Kafka, DBeaver, PostgreSQL/MariaDB servidores, Prometheus/Grafana/Loki/Alloy) quedan fuera de profile.yaml y en subperfiles/catálogo para evitar un perfil monolítico pesado; no hay dependencias de servicios cloud de pago."
   - "El paquete AUR 'spark' NO es Apache Spark (es un cliente de mensajería); AUR no es admisible en perfil activo y Apache Spark upstream requiere JRE 17 y tarball ~535 MiB."
 documentation:
@@ -164,3 +165,5 @@ documentation:
   - "profiles/data-engineering/LICENSES.md"
   - "profiles/data-engineering/catalog.yaml"
   - "profiles/data-engineering/subprofiles.yaml"
+  - "profiles/data-engineering/PENDING_CATALOG.md"
+  - "profiles/data-engineering/workflows/README.md"
