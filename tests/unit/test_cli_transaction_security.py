@@ -28,6 +28,19 @@ PKG = ROOT / "packages" / "tools" / "zankouria-cli"
 
 
 class PrivilegeBoundaryTest(unittest.TestCase):
+    def _normalize_trusted_modes(self, root: Path) -> None:
+        """Fija modos 0755/0644 como en instalación real, sin depender del umask."""
+        root.chmod(0o755)
+        for dirpath, dirnames, filenames in os.walk(root):
+            for name in dirnames:
+                path = Path(dirpath) / name
+                if not path.is_symlink():
+                    path.chmod(0o755)
+            for name in filenames:
+                path = Path(dirpath) / name
+                if not path.is_symlink():
+                    path.chmod(0o644)
+
     def _malicious_root(self, tmp: Path, marker: Path) -> Path:
         root = tmp / "profiles"
         (root / "catalog").mkdir(parents=True)
@@ -354,6 +367,9 @@ class PrivilegeBoundaryTest(unittest.TestCase):
         fixture = ProfileFixture()
         self.addCleanup(fixture.cleanup)
         current_uid = os.geteuid()
+        # GitHub Actions usa umask 0002: fijar explícitamente modos 0755/0644
+        # del caso positivo (no debilitar la validación: 0775/0664 siguen mal).
+        self._normalize_trusted_modes(fixture.root)
         # Árbol válido propiedad del usuario del test (check_ancestors=False).
         validated = profiles.validate_trusted_profiles_tree(
             fixture.root, expected_uid=current_uid, check_ancestors=False
@@ -365,18 +381,33 @@ class PrivilegeBoundaryTest(unittest.TestCase):
                 fixture.root, expected_uid=0, check_ancestors=False
             )
         self.assertEqual(ctx.exception.code, "UNTRUSTED_PATH")
-        # Permisos de escritura para otros/grupo.
-        target = fixture.root / "catalog" / "verified-packages.yaml"
-        original_mode = target.stat().st_mode & 0o777
-        target.chmod(0o666)
+        # Negativo explícito: directorio 0775 (escritura de grupo) rechazado.
+        original_root_mode = fixture.root.stat().st_mode & 0o777
+        fixture.root.chmod(0o775)
         try:
             with self.assertRaises(profiles.ProfileError) as ctx:
                 profiles.validate_trusted_profiles_tree(
                     fixture.root, expected_uid=current_uid, check_ancestors=False
                 )
             self.assertEqual(ctx.exception.code, "UNTRUSTED_PATH")
+            self.assertIn("0775", ctx.exception.message)
         finally:
-            target.chmod(original_mode)
+            fixture.root.chmod(original_root_mode)
+        # Permisos de escritura para otros/grupo: archivo 0664 y 0666.
+        target = fixture.root / "catalog" / "verified-packages.yaml"
+        original_mode = target.stat().st_mode & 0o777
+        for bad_mode in (0o664, 0o666):
+            with self.subTest(bad_mode=oct(bad_mode)):
+                target.chmod(bad_mode)
+                try:
+                    with self.assertRaises(profiles.ProfileError) as ctx:
+                        profiles.validate_trusted_profiles_tree(
+                            fixture.root, expected_uid=current_uid, check_ancestors=False
+                        )
+                    self.assertEqual(ctx.exception.code, "UNTRUSTED_PATH")
+                    self.assertIn(f"{bad_mode:04o}", ctx.exception.message)
+                finally:
+                    target.chmod(original_mode)
         # Symlink dentro del árbol.
         link = fixture.root / "catalog" / "evil.yaml"
         link.symlink_to("/etc/passwd")
@@ -416,15 +447,17 @@ class PrivilegeBoundaryTest(unittest.TestCase):
                 check_ancestors=False,
                 create=False,
             )
-            state_file.chmod(0o666)
-            with self.assertRaises(profiles.ProfileError) as ctx:
-                profiles.validate_trusted_state_dir(
-                    state_dir,
-                    expected_uid=current_uid,
-                    check_ancestors=False,
-                    create=False,
-                )
-            self.assertEqual(ctx.exception.code, "UNTRUSTED_PATH")
+            for bad_mode in (0o664, 0o666):
+                state_file.chmod(bad_mode)
+                with self.assertRaises(profiles.ProfileError) as ctx:
+                    profiles.validate_trusted_state_dir(
+                        state_dir,
+                        expected_uid=current_uid,
+                        check_ancestors=False,
+                        create=False,
+                    )
+                self.assertEqual(ctx.exception.code, "UNTRUSTED_PATH")
+                self.assertIn(f"{bad_mode:04o}", ctx.exception.message)
             state_file.unlink()
             outside = Path(tmp_name) / "outside.json"
             outside.write_text("{}", encoding="utf-8")
@@ -438,15 +471,17 @@ class PrivilegeBoundaryTest(unittest.TestCase):
                 )
             self.assertEqual(ctx.exception.code, "UNTRUSTED_PATH")
             state_file.unlink()
-            state_dir.chmod(0o777)
-            with self.assertRaises(profiles.ProfileError) as ctx:
-                profiles.validate_trusted_state_dir(
-                    state_dir,
-                    expected_uid=current_uid,
-                    check_ancestors=False,
-                    create=False,
-                )
-            self.assertEqual(ctx.exception.code, "UNTRUSTED_PATH")
+            for bad_dir_mode in (0o775, 0o777):
+                state_dir.chmod(bad_dir_mode)
+                with self.assertRaises(profiles.ProfileError) as ctx:
+                    profiles.validate_trusted_state_dir(
+                        state_dir,
+                        expected_uid=current_uid,
+                        check_ancestors=False,
+                        create=False,
+                    )
+                self.assertEqual(ctx.exception.code, "UNTRUSTED_PATH")
+                self.assertIn(f"{bad_dir_mode:04o}", ctx.exception.message)
             state_dir.chmod(0o755)
             state_link = Path(tmp_name) / "state-link"
             state_link.symlink_to(state_dir)
@@ -461,6 +496,7 @@ class PrivilegeBoundaryTest(unittest.TestCase):
             # Missing validator / symlink validator.
             broken = Path(tmp_name) / "profiles"
             (broken / "catalog").mkdir(parents=True)
+            self._normalize_trusted_modes(broken)
             with self.assertRaises(profiles.ProfileError) as ctx:
                 profiles.validate_trusted_profiles_tree(
                     broken, expected_uid=current_uid, check_ancestors=False
