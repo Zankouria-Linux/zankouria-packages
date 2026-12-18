@@ -1,0 +1,19 @@
+Zankouria Linux profiles package (zankouria-profiles)
+Copyright (C) 2026 Zankouria Linux contributors
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Este paquete instala los manifiestos de perfiles, el catálogo verificado de
+paquetes, los JSON Schema, la documentación asociada y el validador/resolutor
+central (validate_profiles.py) bajo /usr/share/zankouria/profiles/.
+
+Los manifiestos y el catálogo son metadatos declarativos: referencian nombres,
+versiones, licencias y procedencia de paquetes de los repositorios oficiales de
+Arch Linux o propios de Zankouria Linux, pero no incorporan binarios ni código
+de esos paquetes. Las licencias de cada paquete referenciado se documentan en
+el propio catálogo y en los archivos LICENSES.md de cada perfil; la presencia de
+una referencia no cambia la licencia de este paquete ni certifica el cierre de
+licencias de terceros.
+
+Los datos de procedencia se consultaron en la API oficial de Arch Linux y en
+PKGBUILDs de Zankouria Linux (2026-12-17). Zankouria Linux está basada en Arch
+Linux y no está afiliada ni patrocinada por el proyecto Arch Linux.
