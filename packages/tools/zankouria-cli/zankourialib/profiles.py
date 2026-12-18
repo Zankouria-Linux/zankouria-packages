@@ -13,12 +13,14 @@ Selección pendiente de instaladores: `/etc/zankouria/profile-selection.json`.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import hashlib
 import importlib.util
 import json
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -31,6 +33,16 @@ from .util import human_bytes, run
 DEFAULT_PROFILES_ROOT = "/usr/share/zankouria/profiles"
 DEFAULT_STATE_DIR = "/var/lib/zankouria/profiles"
 DEFAULT_SELECTION_PATH = "/etc/zankouria/profile-selection.json"
+# Frontera de privilegios (H-06): el helper root y cualquier ejecución como
+# root solo aceptan estas rutas canónicas root-owned, nunca overrides de
+# argumentos/entorno del invocador.
+CANONICAL_PROFILES_ROOT = "/usr/share/zankouria/profiles"
+CANONICAL_STATE_DIR = "/var/lib/zankouria/profiles"
+CANONICAL_SELECTION_PATH = "/etc/zankouria/profile-selection.json"
+TRUSTED_UID = 0
+_FORCE_CANONICAL_COMMIT = contextvars.ContextVar(
+    "zankouria_force_canonical_commit", default=False
+)
 ROLES = ("required", "recommended", "optional")
 ROLE_RANK = {"required": 3, "recommended": 2, "optional": 1}
 NONFREE_CLASSES = ("Mixed", "Proprietary")
@@ -144,6 +156,346 @@ def _interrupted_result(
 
 
 # ---------------------------------------------------------------------------
+# Frontera de privilegios: rutas canónicas root-owned y entorno sanitizado
+
+
+def _is_privileged_process() -> bool:
+    return getattr(os, "geteuid", lambda: 1)() == 0
+
+
+def _untrusted_path(message: str) -> ProfileError:
+    return ProfileError("UNTRUSTED_PATH", message)
+
+
+def _sanitize_relative_path(raw: str, label: str) -> Path:
+    path = Path(raw)
+    if not path.is_absolute():
+        raise _untrusted_path(f"{label}: ruta no absoluta {raw!r}")
+    if ".." in path.parts or "." in path.parts:
+        raise _untrusted_path(f"{label}: ruta con componentes no permitidos {raw!r}")
+    if raw != os.path.normpath(raw):
+        raise _untrusted_path(f"{label}: ruta no normalizada {raw!r}")
+    return path
+
+
+def _lstat_trusted(path: Path, *, label: str) -> os.stat_result:
+    try:
+        return os.lstat(path)
+    except FileNotFoundError as exc:
+        raise _untrusted_path(f"{label}: no existe {path}") from exc
+    except OSError as exc:
+        raise _untrusted_path(f"{label}: no se pudo inspeccionar {path}: {exc}") from exc
+
+
+def _check_trusted_stat(
+    st: os.stat_result,
+    path: Path,
+    *,
+    expected_uid: int,
+    label: str,
+    want_dir: bool,
+) -> None:
+    if stat.S_ISLNK(st.st_mode):
+        raise _untrusted_path(f"{label}: symlink no permitido en {path}")
+    if want_dir and not stat.S_ISDIR(st.st_mode):
+        raise _untrusted_path(f"{label}: se esperaba un directorio en {path}")
+    if not want_dir and not stat.S_ISREG(st.st_mode):
+        raise _untrusted_path(f"{label}: se esperaba un archivo regular en {path}")
+    if st.st_uid != expected_uid:
+        raise _untrusted_path(
+            f"{label}: {path} pertenece a uid {st.st_uid}, se requiere uid {expected_uid}"
+        )
+    if st.st_mode & 0o022:
+        raise _untrusted_path(
+            f"{label}: {path} permite escritura de grupo/otros "
+            f"(modo {stat.S_IMODE(st.st_mode):04o})"
+        )
+    if st.st_mode & 0o6000:
+        raise _untrusted_path(f"{label}: {path} tiene bits setuid/setgid prohibidos")
+
+
+def validate_trusted_profiles_tree(
+    root: str | Path,
+    *,
+    expected_uid: int = TRUSTED_UID,
+    check_ancestors: bool = True,
+) -> Path:
+    """Valida raíz de perfiles raíz-owned, sin symlinks ni escritura ajena."""
+    raw = os.fspath(root)
+    root_path = _sanitize_relative_path(raw, "profiles root")
+    if check_ancestors:
+        current = Path("/")
+        st_root = _lstat_trusted(current, label="profiles root")
+        _check_trusted_stat(
+            st_root, current, expected_uid=expected_uid, label="profiles root", want_dir=True
+        )
+        for part in root_path.parts[1:]:
+            current = current / part
+            st = _lstat_trusted(current, label="profiles root")
+            _check_trusted_stat(
+                st, current, expected_uid=expected_uid, label="profiles root", want_dir=True
+            )
+    else:
+        st = _lstat_trusted(root_path, label="profiles root")
+        _check_trusted_stat(
+            st, root_path, expected_uid=expected_uid, label="profiles root", want_dir=True
+        )
+    validator = root_path / "validate_profiles.py"
+    try:
+        validator_st = os.lstat(validator)
+    except FileNotFoundError as exc:
+        raise ProfileError(
+            "VALIDATOR_MISSING",
+            f"no se encontró el validador central en {validator}; "
+            "instala/actualiza el paquete zankouria-profiles",
+        ) from exc
+    except OSError as exc:
+        raise _untrusted_path(f"profiles root: no se pudo inspeccionar {validator}: {exc}") from exc
+    _check_trusted_stat(
+        validator_st,
+        validator,
+        expected_uid=expected_uid,
+        label="validador central",
+        want_dir=False,
+    )
+    def _walk_error(exc):
+        raise _untrusted_path(
+            f"profiles tree: no se pudo recorrer {exc.filename}: {exc}"
+        ) from exc
+
+    for dirpath, dirnames, filenames in os.walk(
+        root_path, followlinks=False, onerror=_walk_error
+    ):
+        for name in sorted(dirnames):
+            entry = Path(dirpath) / name
+            st = _lstat_trusted(entry, label="profiles tree")
+            _check_trusted_stat(
+                st, entry, expected_uid=expected_uid, label="profiles tree", want_dir=True
+            )
+        for name in sorted(filenames):
+            entry = Path(dirpath) / name
+            st = _lstat_trusted(entry, label="profiles tree")
+            _check_trusted_stat(
+                st, entry, expected_uid=expected_uid, label="profiles tree", want_dir=False
+            )
+    return root_path
+
+
+def _create_trusted_state_component(component: Path) -> None:
+    try:
+        os.mkdir(component, 0o755)
+    except FileExistsError:
+        pass
+    except OSError as exc:
+        raise ProfileError(
+            "STATE_INVALID",
+            f"no se pudo crear directorio de estado {component}: {exc}",
+        ) from exc
+    try:
+        os.chmod(component, 0o755)
+    except OSError as exc:
+        raise ProfileError(
+            "STATE_INVALID",
+            f"no se pudo ajustar permisos del estado {component}: {exc}",
+        ) from exc
+
+
+def validate_trusted_state_dir(
+    state_dir: str | Path,
+    *,
+    expected_uid: int = TRUSTED_UID,
+    check_ancestors: bool = True,
+    create: bool = False,
+) -> Path:
+    """Valida/crea state-dir root-owned 0755 sin symlinks; state.json 0644."""
+    raw = os.fspath(state_dir)
+    path = _sanitize_relative_path(raw, "state dir")
+    components = [Path("/")]
+    for part in path.parts[1:]:
+        components.append(components[-1] / part)
+    if check_ancestors:
+        st_root = _lstat_trusted(components[0], label="state dir")
+        _check_trusted_stat(
+            st_root, components[0], expected_uid=expected_uid, label="state dir", want_dir=True
+        )
+        missing = False
+        for component in components[1:]:
+            if missing:
+                _create_trusted_state_component(component)
+                st = _lstat_trusted(component, label="state dir")
+                _check_trusted_stat(
+                    st, component, expected_uid=expected_uid, label="state dir", want_dir=True
+                )
+                continue
+            try:
+                st = os.lstat(component)
+            except FileNotFoundError:
+                if not create:
+                    raise _untrusted_path(f"state dir: no existe {component}") from None
+                missing = True
+                _create_trusted_state_component(component)
+                st = _lstat_trusted(component, label="state dir")
+                _check_trusted_stat(
+                    st, component, expected_uid=expected_uid, label="state dir", want_dir=True
+                )
+            except OSError as exc:
+                raise _untrusted_path(
+                    f"state dir: no se pudo inspeccionar {component}: {exc}"
+                ) from exc
+            else:
+                _check_trusted_stat(
+                    st, component, expected_uid=expected_uid, label="state dir", want_dir=True
+                )
+    else:
+        try:
+            st = os.lstat(path)
+        except FileNotFoundError:
+            if not create:
+                raise _untrusted_path(f"state dir: no existe {path}") from None
+            _create_trusted_state_component(path)
+            st = _lstat_trusted(path, label="state dir")
+        except OSError as exc:
+            raise _untrusted_path(f"state dir: no se pudo inspeccionar {path}: {exc}") from exc
+        _check_trusted_stat(
+            st, path, expected_uid=expected_uid, label="state dir", want_dir=True
+        )
+    state_file = path / "state.json"
+    try:
+        file_st = os.lstat(state_file)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise _untrusted_path(
+            f"state file: no se pudo inspeccionar {state_file}: {exc}"
+        ) from exc
+    else:
+        _check_trusted_stat(
+            file_st,
+            state_file,
+            expected_uid=expected_uid,
+            label="state file",
+            want_dir=False,
+        )
+    return path
+
+
+def validate_privileged_paths(
+    root: str | Path,
+    state_dir: str | Path,
+    *,
+    expected_uid: int = TRUSTED_UID,
+    create_state: bool = True,
+) -> tuple[str, str]:
+    """Rutas exclusivamente canónicas para helper/root (H-06 fail-closed)."""
+    root_str = os.fspath(root)
+    state_str = os.fspath(state_dir)
+    if root_str != CANONICAL_PROFILES_ROOT:
+        raise _untrusted_path(
+            f"raíz de perfiles no canónica {root_str!r}; "
+            f"solo se permite {CANONICAL_PROFILES_ROOT}"
+        )
+    if state_str != CANONICAL_STATE_DIR:
+        raise _untrusted_path(
+            f"state-dir no canónico {state_str!r}; "
+            f"solo se permite {CANONICAL_STATE_DIR}"
+        )
+    if not os.path.lexists(CANONICAL_PROFILES_ROOT):
+        raise ProfileError(
+            "PROFILES_DIR_MISSING",
+            f"no se encontró el catálogo de perfiles instalado en "
+            f"{CANONICAL_PROFILES_ROOT}",
+        )
+    validate_trusted_profiles_tree(
+        CANONICAL_PROFILES_ROOT,
+        expected_uid=expected_uid,
+        check_ancestors=True,
+    )
+    validate_trusted_state_dir(
+        CANONICAL_STATE_DIR,
+        expected_uid=expected_uid,
+        check_ancestors=True,
+        create=create_state,
+    )
+    return CANONICAL_PROFILES_ROOT, CANONICAL_STATE_DIR
+
+
+def validate_trusted_selection_path(
+    path: str | Path, *, expected_uid: int = TRUSTED_UID
+) -> Path:
+    raw = os.fspath(path)
+    selection = _sanitize_relative_path(raw, "selection path")
+    if raw != CANONICAL_SELECTION_PATH:
+        raise _untrusted_path(
+            f"selection-file no canónico {raw!r}; "
+            f"solo se permite {CANONICAL_SELECTION_PATH}"
+        )
+    current = Path("/")
+    st_root = _lstat_trusted(current, label="selection path")
+    _check_trusted_stat(
+        st_root, current, expected_uid=expected_uid, label="selection path", want_dir=True
+    )
+    for part in selection.parts[1:]:
+        current = current / part
+        try:
+            st = os.lstat(current)
+        except FileNotFoundError:
+            # Un selection ausente se trata como estado vacío, sin tocar nada.
+            return selection
+        except OSError as exc:
+            raise _untrusted_path(
+                f"selection path: no se pudo inspeccionar {current}: {exc}"
+            ) from exc
+        want_dir = current != selection
+        _check_trusted_stat(
+            st,
+            current,
+            expected_uid=expected_uid,
+            label="selection path",
+            want_dir=want_dir,
+        )
+    return selection
+
+
+@contextlib.contextmanager
+def require_canonical_commit():
+    token = _FORCE_CANONICAL_COMMIT.set(True)
+    try:
+        yield
+    finally:
+        _FORCE_CANONICAL_COMMIT.reset(token)
+
+
+@contextlib.contextmanager
+def sanitized_privileged_environment():
+    """Sanitiza entorno/cwd antes de operar como root/helper privilegiado."""
+    saved_env = os.environ.copy()
+    try:
+        saved_cwd = os.getcwd()
+    except OSError:
+        saved_cwd = None
+    try:
+        for key in list(os.environ):
+            if key.startswith("PYTHON") or key.startswith("ZANKOURIA_"):
+                os.environ.pop(key, None)
+        for key in ("LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "LD_DEBUG"):
+            os.environ.pop(key, None)
+        os.environ["PATH"] = "/usr/bin:/bin"
+        try:
+            os.chdir("/")
+        except OSError:
+            pass
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(saved_env)
+        if saved_cwd is not None:
+            try:
+                os.chdir(saved_cwd)
+            except OSError:
+                pass
+
+
+# ---------------------------------------------------------------------------
 # Resolución de rutas y carga del validador central instalado
 
 
@@ -190,16 +542,42 @@ def selection_path(explicit=None) -> Path:
     return Path(DEFAULT_SELECTION_PATH)
 
 
-def load_validator(root=None):
+def _trusted_root_requested(require_trusted) -> bool:
+    if require_trusted is None:
+        return _is_privileged_process()
+    return bool(require_trusted)
+
+
+def load_validator(root=None, *, require_trusted=None):
     """Carga y cachea el validador central instalado en la raíz de perfiles."""
+    trusted = _trusted_root_requested(require_trusted)
     root_path = Path(profiles_root(root))
-    if not root_path.is_dir():
+    if trusted:
+        if str(root_path) != CANONICAL_PROFILES_ROOT:
+            raise _untrusted_path(
+                f"raíz de perfiles no canónica {str(root_path)!r}; "
+                f"solo se permite {CANONICAL_PROFILES_ROOT} en proceso privilegiado"
+            )
+        if not os.path.lexists(CANONICAL_PROFILES_ROOT):
+            raise ProfileError(
+                "PROFILES_DIR_MISSING",
+                f"no se encontró el catálogo de perfiles instalado en "
+                f"{CANONICAL_PROFILES_ROOT}",
+            )
+        validate_trusted_profiles_tree(
+            CANONICAL_PROFILES_ROOT,
+            expected_uid=TRUSTED_UID,
+            check_ancestors=True,
+        )
+    elif not root_path.is_dir():
         raise ProfileError(
             "PROFILES_DIR_MISSING",
             f"no se encontró el catálogo de perfiles instalado en {root_path}; "
             "instala el paquete zankouria-profiles o usa --profiles-root",
         )
     validator_path = root_path / "validate_profiles.py"
+    if trusted:
+        validator_path = Path(CANONICAL_PROFILES_ROOT) / "validate_profiles.py"
     if not validator_path.is_file():
         raise ProfileError(
             "VALIDATOR_MISSING",
@@ -229,9 +607,10 @@ def load_validator(root=None):
     return module
 
 
-def load_assets(root=None):
-    v = load_validator(root)
-    pdir = Path(profiles_root(root))
+def load_assets(root=None, *, require_trusted=None):
+    trusted = _trusted_root_requested(require_trusted)
+    v = load_validator(root, require_trusted=trusted)
+    pdir = Path(CANONICAL_PROFILES_ROOT) if trusted else Path(profiles_root(root))
     try:
         catalog, profiles = v.validate_all(
             pdir, pdir / "catalog" / "verified-packages.yaml"
@@ -261,18 +640,56 @@ def installed_package_names() -> set[str] | None:
 # Estado y selección pendiente
 
 
-def read_state(state_dir=None, root=None) -> dict:
-    v = load_validator(root)
+def read_state(state_dir=None, root=None, *, require_trusted=None) -> dict:
+    trusted = _trusted_root_requested(require_trusted)
+    v = load_validator(root, require_trusted=trusted)
+    if trusted:
+        effective = state_dir_path(state_dir)
+        if effective != CANONICAL_STATE_DIR:
+            raise _untrusted_path(
+                f"state-dir no canónico {effective!r}; "
+                f"solo se permite {CANONICAL_STATE_DIR} en proceso privilegiado"
+            )
+        if not os.path.lexists(CANONICAL_STATE_DIR):
+            return v.empty_state()
+        validate_trusted_state_dir(
+            CANONICAL_STATE_DIR,
+            expected_uid=TRUSTED_UID,
+            check_ancestors=True,
+            create=False,
+        )
+        state_path = Path(CANONICAL_STATE_DIR) / "state.json"
+    else:
+        state_path = state_file_path(state_dir)
     try:
-        return v.read_state(state_file_path(state_dir))
+        return v.read_state(state_path)
     except v.ProfileError as exc:
         raise ProfileError(exc.code, exc.message) from exc
 
 
-def write_state(state: dict, state_dir=None, root=None) -> None:
-    v = load_validator(root)
+def write_state(
+    state: dict, state_dir=None, root=None, *, require_trusted=None
+) -> None:
+    trusted = _trusted_root_requested(require_trusted)
+    v = load_validator(root, require_trusted=trusted)
+    if trusted:
+        effective = state_dir_path(state_dir)
+        if effective != CANONICAL_STATE_DIR:
+            raise _untrusted_path(
+                f"state-dir no canónico {effective!r}; "
+                f"solo se permite {CANONICAL_STATE_DIR} en proceso privilegiado"
+            )
+        validate_trusted_state_dir(
+            CANONICAL_STATE_DIR,
+            expected_uid=TRUSTED_UID,
+            check_ancestors=True,
+            create=True,
+        )
+        state_path = Path(CANONICAL_STATE_DIR) / "state.json"
+    else:
+        state_path = state_file_path(state_dir)
     try:
-        v.write_state(state_file_path(state_dir), state)
+        v.write_state(state_path, state)
     except v.ProfileError as exc:
         raise ProfileError(exc.code, exc.message) from exc
 
@@ -282,10 +699,18 @@ def empty_state(v) -> dict:
 
 
 def read_pending_selection(
-    root=None, selection_file=None, profiles: dict | None = None
+    root=None,
+    selection_file=None,
+    profiles: dict | None = None,
+    *,
+    require_trusted=None,
 ) -> dict:
-    v = load_validator(root)
+    trusted = _trusted_root_requested(require_trusted)
+    v = load_validator(root, require_trusted=trusted)
     path = selection_path(selection_file)
+    if trusted:
+        validate_trusted_selection_path(path, expected_uid=TRUSTED_UID)
+        path = Path(CANONICAL_SELECTION_PATH)
     try:
         return v.read_pending_selection(path, profiles=profiles)
     except v.ProfileError as exc:
@@ -668,6 +1093,30 @@ def _sanitize_package_name(name: str) -> bool:
     )
 
 
+def _trusted_privileged_binary(path: str | None) -> str | None:
+    """Rechaza binarios de elevación existentes que no sean root-owned seguros."""
+    if not path:
+        return None
+    candidate = Path(str(path))
+    if not candidate.is_absolute():
+        return None
+    try:
+        st = os.lstat(candidate)
+    except FileNotFoundError:
+        # Compatibilidad con dobles de test que simulan rutas absolutas; un
+        # binario inexistente no puede elevarse.
+        return str(candidate)
+    except OSError:
+        return None
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        return None
+    if st.st_uid != TRUSTED_UID or st.st_mode & 0o022:
+        return None
+    # sudo/pkexec son setuid root legítimos; solo se exige root-owned y sin
+    # escritura para grupo/otros.
+    return str(candidate)
+
+
 class PacmanTransactionBackend:
     """Backend real pacman (aislado) + commit atómico del estado.
 
@@ -785,37 +1234,53 @@ class PacmanTransactionBackend:
         return result
 
     def _privileged_command(self, request: dict) -> list[str] | None:
-        root_path = str(profiles_root(request.get("root")))
+        root_path = profiles_root(request.get("root"))
         state_dir = state_dir_path(request.get("state_dir"))
-        zankouria_bin = shutil.which("zankouria")
-        if not zankouria_bin:
-            argv0 = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
-            if argv0 and os.path.isfile(argv0):
-                zankouria_bin = argv0
+        if root_path != CANONICAL_PROFILES_ROOT or state_dir != CANONICAL_STATE_DIR:
+            raise ProfileError(
+                "PRIVILEGE_REQUIRED",
+                "elevación rechazada: solo se permiten las rutas canónicas "
+                f"{CANONICAL_PROFILES_ROOT} y {CANONICAL_STATE_DIR}; "
+                "no se invocó pkexec/sudo ni se modificó el sistema",
+            )
+        profile_ids = [str(pid) for pid in request.get("profile_ids", [])]
+        include_optional = [str(name) for name in request.get("include_optional", [])]
+        if not profile_ids or any(not _sanitize_package_name(pid) for pid in profile_ids):
+            raise ProfileError("INVALID_ARGUMENT", "IDs de perfil inválidos para elevación")
+        if any(not _sanitize_package_name(name) for name in include_optional):
+            raise ProfileError(
+                "INVALID_ARGUMENT", "paquetes opcionales inválidos para elevación"
+            )
+        zankouria_bin = None
+        if os.path.lexists("/usr/bin/zankouria"):
+            zankouria_bin = _trusted_privileged_binary("/usr/bin/zankouria")
+            if zankouria_bin is None:
+                return None
+        else:
+            candidate = shutil.which("zankouria")
+            if not candidate:
+                argv0 = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
+                if argv0 and os.path.isfile(argv0):
+                    candidate = argv0
+            zankouria_bin = _trusted_privileged_binary(candidate)
         if not zankouria_bin:
             return None
-        helper = [
-            zankouria_bin,
-            "profile",
-            "_commit",
-            "--profiles-root",
-            root_path,
-            "--state-dir",
-            state_dir,
-        ]
+        # El helper fija internamente las rutas canónicas: nunca recibe rutas
+        # controladas por el invocador.
+        helper = [zankouria_bin, "profile", "_commit"]
         if request.get("accept_mixed"):
             helper.append("--accept-mixed")
         if request.get("accept_proprietary"):
             helper.append("--accept-proprietary")
-        for name in request.get("include_optional", []):
-            helper.extend(["--include-optional", str(name)])
+        for name in include_optional:
+            helper.extend(["--include-optional", name])
         helper.append("--")
-        helper.extend(str(pid) for pid in request.get("profile_ids", []))
-        pkexec = shutil.which("pkexec")
+        helper.extend(profile_ids)
+        pkexec = _trusted_privileged_binary(shutil.which("pkexec"))
         graphical = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
         if pkexec and graphical:
             return [pkexec, *helper]
-        sudo = shutil.which("sudo")
+        sudo = _trusted_privileged_binary(shutil.which("sudo"))
         if sudo:
             return [sudo, "--", *helper]
         return None
@@ -1095,7 +1560,9 @@ def _updated_record(
     return updated
 
 
-def commit_install(request: dict, *, pacman_runner) -> dict:
+def commit_install(
+    request: dict, *, pacman_runner, enforce_canonical: bool | None = None
+) -> dict:
     """Revalida catálogo/manifiestos/plan, registra pending y ejecuta pacman.
 
     Orden seguro: validar → escribir estado `pending` atómico → ejecutar
@@ -1104,11 +1571,48 @@ def commit_install(request: dict, *, pacman_runner) -> dict:
     si llegan durante pacman se reenvían al hijo y se espera su salida sin
     matarlo ni retirar locks. La verificación real manda sobre el registro;
     no hay rollback automático.
+
+    H-06: cuando el proceso es root y ejecuta el backend real (o el helper
+    privilegiado lo pide explícitamente), solo se admiten raíces canónicas
+    root-owned y el entorno/cwd se sanitizan antes de cargar el validador o
+    lanzar pacman. Tests con `pacman_runner` inyectado (fake root) conservan
+    sus fixtures sin tocar el sistema real.
     """
+    if enforce_canonical is None:
+        runner_is_real = pacman_runner is PacmanTransactionBackend._run_pacman_subprocess
+        enforce_canonical = bool(
+            _FORCE_CANONICAL_COMMIT.get()
+            or (_is_privileged_process() and runner_is_real)
+        )
+    if enforce_canonical:
+        with sanitized_privileged_environment():
+            return _commit_install_inner(
+                request, pacman_runner=pacman_runner, enforce_canonical=True
+            )
+    return _commit_install_inner(
+        request, pacman_runner=pacman_runner, enforce_canonical=False
+    )
+
+
+def _commit_install_inner(
+    request: dict, *, pacman_runner, enforce_canonical: bool
+) -> dict:
     with TransactionSignalGuard() as guard:
         with guard.defer_raise():
-            root_path = profiles_root(request.get("root"))
-            v, pdir, catalog, profiles = load_assets(root_path)
+            root_input = profiles_root(request.get("root"))
+            state_input = state_dir_path(request.get("state_dir"))
+            if enforce_canonical:
+                root_path, state_dir_value = validate_privileged_paths(
+                    root_input,
+                    state_input,
+                    expected_uid=TRUSTED_UID,
+                    create_state=True,
+                )
+            else:
+                root_path, state_dir_value = root_input, state_input
+            v, pdir, catalog, profiles = load_assets(
+                root_path, require_trusted=enforce_canonical
+            )
             info = system.collect()
             repo_data = repo_summary()
             installed_before = _installed_package_names()
@@ -1151,7 +1655,7 @@ def commit_install(request: dict, *, pacman_runner) -> dict:
                         "(--accept-proprietary / prompt)",
                     )
 
-            state_path = state_file_path(request.get("state_dir"))
+            state_path = Path(state_dir_value) / "state.json"
             try:
                 state = v.read_state(state_path)
             except v.ProfileError as exc:

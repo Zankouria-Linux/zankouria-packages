@@ -12,6 +12,6 @@ pkgbase = zankouria-cli
 	optdepends = pciutils: detección alternativa de GPU
 	provides = zankouria
 	source = zankouria-cli-0.1.0.tar.gz
-	sha256sums = c55db0068adc3dd528cbe3e5b0740713083d832451aec4f3ca6ae5cb0cc3d4a1
+	sha256sums = 3086adc526c291a9b6c7b4ec3109a5be8d482eff7a13fd3215bef4b02d482ee7
 
 pkgname = zankouria-cli

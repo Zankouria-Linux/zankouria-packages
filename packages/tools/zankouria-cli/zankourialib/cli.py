@@ -571,19 +571,26 @@ def cmd_profile_installed(args) -> int:
 
 
 def cmd_profile_commit(args) -> int:
-    """Helper interno privilegiado: revalida y ejecuta la transacción real."""
+    """Helper interno privilegiado: revalida y ejecuta la transacción real.
+
+    H-06: ignora cualquier override/environment del invocador y usa solo las
+    rutas canónicas del sistema; el parser además rechaza --profiles-root,
+    --state-dir y alias.
+    """
     request = {
-        "root": profiles.profiles_root(getattr(args, "profiles_root", None)),
-        "state_dir": profiles.state_dir_path(getattr(args, "state_dir", None)),
+        "root": profiles.CANONICAL_PROFILES_ROOT,
+        "state_dir": profiles.CANONICAL_STATE_DIR,
         "profile_ids": list(args.profile_ids),
         "include_optional": list(getattr(args, "include_optional", []) or []),
         "accept_mixed": bool(getattr(args, "accept_mixed", False)),
         "accept_proprietary": bool(getattr(args, "accept_proprietary", False)),
     }
     try:
-        result = profiles.commit_install(
-            request, pacman_runner=profiles.PacmanTransactionBackend._run_pacman_subprocess
-        )
+        with profiles.sanitized_privileged_environment(), profiles.require_canonical_commit():
+            result = profiles.commit_install(
+                request,
+                pacman_runner=profiles.PacmanTransactionBackend._run_pacman_subprocess,
+            )
     except profiles.ProfileError as exc:
         print(f"ERROR[{exc.code}]: {exc.message}", file=sys.stderr)
         return 4 if exc.code == "PRIVILEGE_REQUIRED" else 3 if exc.code in ("CONSENT_REQUIRED", "CONFIRMATION_REQUIRED") else 1
@@ -752,9 +759,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _build_commit_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="zankouria profile _commit")
-    _add_profiles_root(parser)
-    _add_state(parser)
+    parser = argparse.ArgumentParser(
+        prog="zankouria profile _commit",
+        allow_abbrev=False,
+        add_help=False,
+    )
     _add_optional(parser)
     parser.add_argument("--accept-mixed", action="store_true")
     parser.add_argument("--accept-proprietary", action="store_true")

@@ -50,6 +50,23 @@ Opciones comunes de perfiles/Welcome:
 - `--selection-file RUTA`: ruta de la selección pendiente
   (`/etc/zankouria/profile-selection.json`; tests:
   `ZANKOURIA_PROFILE_SELECTION_PATH`).
+- **Frontera de privilegios (H-06):** los overrides `--profiles-root`/
+  `--profiles-dir`/`--state-dir`/`--selection-file` y las variables
+  `ZANKOURIA_*` son solo para operaciones no privilegiadas, tests y fixtures.
+  El helper interno `profile _commit` **no acepta** esas flags (argparse las
+  rechaza) ni variables de entorno: usa exclusivamente las rutas canónicas
+  `/usr/share/zankouria/profiles` y `/var/lib/zankouria/profiles`. Si `profile
+  install` necesita elevación con overrides no canónicos, falla cerrado
+  (`PRIVILEGE_REQUIRED`, exit 4) antes de invocar `pkexec`/`sudo`. Si root
+  ejecuta directamente con overrides no canónicos se rechaza
+  (`UNTRUSTED_PATH`) antes de cargar el validador (excepción: backend de tests
+  con `pacman_runner` inyectado que no toca root real). El helper/root valida
+  que raíz de perfiles, `validate_profiles.py`, catálogo, archivos y state-dir
+  sean root-owned, sin symlinks en componentes, sin escritura para
+  grupo/otros, con state-dir 0755/archivo 0644; sanitiza entorno/cwd (`PATH`
+  seguro, sin `PYTHON*`/`ZANKOURIA_*`/`LD_*`) y `zankouria` usa un launcher
+  Python aislado (`/usr/bin/python3 -I`) con validación de
+  `/usr/lib/zankouria` root-owned.
 - `--include-optional PKG`: selección explícita de un paquete opcional
   (repetible). Por defecto **ningún** opcional se instala; se muestran como
   excluidos (`not_selected`). Los `required` + `recommended` son la selección
@@ -185,9 +202,14 @@ imprime aviso de deprecación):
 4. Solo tras confirmación final (`[s/N]`, default No) solicita privilegios
    limitados a la transacción: como root ejecuta el helper interno que
    revalida y llama a `pacman`; como usuario invoca un único `pkexec` (sesión
-   gráfica) o `sudo --` con argv fijo y sin shell. Si no hay elevación
-   disponible o se cancela/interrumpe el prompt de elevación sin transacción
-   iniciada sale 4 (`PRIVILEGE_REQUIRED`) sin cambios.
+   gráfica) o `sudo --` con argv fijo, sin shell y **sin rutas
+   `--profiles-root`/`--state-dir`** (el helper fija las canónicas y las
+   valida root-owned/sin symlinks antes de importar `validate_profiles.py` o
+   escribir estado). Los IDs/opcionales del helper se sanitizan contra
+   inyección de opciones; binarios `zankouria`/`pkexec`/`sudo` existentes
+   deben ser root-owned sin escritura ajena. Si no hay elevación disponible,
+   se cancela/interrumpe el prompt o hay overrides no canónicos con elevación,
+   sale 4 (`PRIVILEGE_REQUIRED`) sin cambios ni procesos lanzados.
 5. Backend pacman real aislado: `pacman -S --needed --noconfirm -- <paquetes
    validados>` mediante `subprocess` sin shell; sin `--skipinteg`, sin
    `TrustAll`/deshabilitar firmas, sin AUR, sin scripts remotos, sin fuentes
@@ -204,7 +226,9 @@ imprime aviso de deprecación):
 6. Tests: nunca ejecutan pacman/sudo reales del host; usan
    `PacmanTransactionBackend(pacman_runner=...)` / `transaction_backend`
    inyectable con fake root/estado temporal, señales inyectadas en tests
-   (`tests/unit/test_cli_transaction_reliability.py`).
+   (`tests/unit/test_cli_transaction_reliability.py`) y pruebas de frontera de
+   privilegios/exploit bloqueado en
+   `tests/unit/test_cli_transaction_security.py`.
 
 Alias `profile apply`: mismo flujo exacto que `install`, con aviso
 `apply está obsoleto; usa install` en stderr. No se documenta en completions;

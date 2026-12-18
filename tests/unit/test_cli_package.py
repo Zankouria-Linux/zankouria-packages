@@ -93,6 +93,11 @@ class PackageTest(unittest.TestCase):
             script = archive.extractfile(
                 "zankouria-cli-0.1.0/zankouria-welcome-autostart"
             ).read().decode("utf-8")
+            launcher = archive.extractfile(
+                "zankouria-cli-0.1.0/zankouria"
+            ).read().decode("utf-8")
+        self.assertTrue(launcher.startswith("#!/usr/bin/python3 -I\n"))
+        self.assertNotIn("/usr/bin/env python3", launcher)
         self.assertTrue(EXPECTED_MEMBERS <= set(members))
         self.assertIn('kdialog --title "Zankouria Welcome" --msgbox "$text"', script)
         self.assertNotIn("kdialog --msgbox --title", script)
