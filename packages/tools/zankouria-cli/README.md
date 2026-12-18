@@ -320,6 +320,9 @@ rama. Con `--overlay` solo admite los módulos de diagnóstico
 checkout de `zankouria-cli` (nunca reemplaza `cli.py`/`profiles.py`/
 `welcome.py`/`util.py` ni sigue symlinks) y añade
 `DIAGNOSTICS-PROVENANCE.json` con SHA-256 por archivo y la revisión de origen.
+El tarball versionado puede incluir ese overlay de diagnóstico; su procedencia
+exacta (revisión y hashes) queda dentro de `DIAGNOSTICS-PROVENANCE.json` y se
+verifica en los tests del paquete.
 Los tests `tests/unit/test_cli_package.py` validan contenido, manifiesto,
 permisos, cabecera gzip fija y reconstrucción byte a byte (por defecto o con
 overlay). Tras regenerar: actualizar `sha256sums` en `PKGBUILD`, regenerar

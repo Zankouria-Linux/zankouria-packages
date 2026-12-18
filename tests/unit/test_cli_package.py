@@ -147,6 +147,11 @@ class PackageTest(unittest.TestCase):
                     manifest = json.loads(
                         archive.extractfile(provenance_name).read().decode("ascii")
                     )
+                    packaged_doctor = archive.extractfile(
+                        "zankouria-cli-0.1.0/zankourialib/doctor.py"
+                    ).read()
+                self.assertIn(b"def build_report(", packaged_doctor)
+                self.assertIn(b"def checks(", packaged_doctor)
                 self.assertEqual(manifest["schema_version"], "1.0")
                 self.assertEqual(
                     manifest["kind"], "zankouria.cli.diagnostics-overlay"
