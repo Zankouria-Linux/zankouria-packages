@@ -43,18 +43,20 @@ snapshot determinista del árbol combinado (mismas rutas relativas, sin
   - Agente 4 `next/docs-brand-consistency-profiles-docs`
     `3775adc7a49bcce0dc9975e6010b95aad1f43ce7` — `README.md`, `docs/*` (4 archivos).
   - Agente 5 `next/profile-ai-ml-maturity`
-    `b8ae5ae15bd2dd257f17795bc1fc7769434c4d13` — `ai-ml/**` (45 archivos).
+    `f21a79c2f1f70587165f01f25b53b89c8bc9a879` — `ai-ml/**` (55 archivos,
+    incluidas las plantillas `workflows/*/template/src/**` añadidas con
+    `git add -f`).
   - Agente 6 `next/profile-data-engineering-maturity`
     `8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635` — `data-engineering/**` (32 archivos).
   - Agente 7 `next/profile-local-llm-maturity`
     `4343070974a4d8e72228d483501cae5d9700981e` — `local-llm/**` (17 archivos).
   - Agente 8 `next/profile-gaming-maturity`
     `e8fc8440718cb7ac54c9cf8031f16131341b2961` — `gaming/**` (11 archivos).
-- Snapshot: `123` archivos, `9` perfiles, catálogo `254` paquetes,
+- Snapshot: `133` archivos, `9` perfiles, catálogo `254` paquetes,
   `combined_tree_sha256`:
-  `482d602ea39d84bdad7bb963d893d0fbf0aa38adb3717d306c1275694c133793`.
+  `d06c6e2c17046fa486fb9996df6da04c6a5075d73c3278abdd372f15dd4c2749`.
   Tarball sha256:
-  `efe574e933e4fdc3ca6cad479bae35f8ae1305c5ee2ce348e7ff65b0bc5dc5ff`.
+  `c7316b31ed62334e682812cdbc68ff334daf081728c21beca85bba5e32b543c5`.
 - `snapshot-manifest.json` registra `tarball_sha256`, `validator`,
   `combined_tree_sha256` (hash canónico de `path:mode:sha256` ordenado),
   `files` (rutas/modos/hashes) y `provenance`:
@@ -63,9 +65,9 @@ snapshot determinista del árbol combinado (mismas rutas relativas, sin
   `null`, `snapshot_sha256`). Se valida fail-closed que cada hash `snapshot`
   coincide con el archivo empaquetado y que cada cambio pertenece a su fuente.
 - Pre-integración: en esta rama aislada el árbol local `profiles/` contiene
-  base + validador final propio, pero aún no los 109 archivos externos
-  nuevos/modificados de Agents 4–8. El test del paquete acepta únicamente esas
-  diferencias conocidas si el archivo local coincide exactamente con
+  base + validador final propio, pero aún no los 119 cambios externos de
+  Agents 4–8 (4 + 55 + 32 + 17 + 11 archivos). El test del paquete acepta
+  únicamente esas diferencias conocidas si el archivo local coincide exactamente con
   `base_sha256` (modificados) o falta (añadidos); cualquier otro hash, archivo
   propio ausente, extra local, symlink o secreto falla. La comprobación de
   igualdad total byte a byte del árbol local (y reproducibilidad del tarball

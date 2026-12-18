@@ -56,12 +56,13 @@ EXPECTED_AGENT8_VALIDATOR_SHA256 = (
 )
 EXPECTED_PROVENANCE_COMMITS = {
     "04": "3775adc7a49bcce0dc9975e6010b95aad1f43ce7",
-    "05": "b8ae5ae15bd2dd257f17795bc1fc7769434c4d13",
+    "05": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
     "06": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
     "07": "4343070974a4d8e72228d483501cae5d9700981e",
     "08": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
 }
-EXPECTED_EXTERNAL_FILE_COUNT = 109
+EXPECTED_EXTERNAL_FILE_COUNT = 119
+EXPECTED_SNAPSHOT_FILE_COUNT = 133
 VERIFY_SCRIPT = PKG_DIR / "verify-combined-snapshot.py"
 EXPECTED_PROFILES = {
     "base",
@@ -95,6 +96,16 @@ EXPECTED_FILES = {
     "ai-ml/subprofiles.yaml",
     "ai-ml/PENDING_CATALOG.md",
     "ai-ml/workflows/verify_workflows.py",
+    "ai-ml/workflows/ml-experiment/template/src/ml_experiment/__init__.py",
+    "ai-ml/workflows/ml-experiment/template/src/ml_experiment/__main__.py",
+    "ai-ml/workflows/ml-experiment/template/src/ml_experiment/run.py",
+    "ai-ml/workflows/python-project/template/src/example_project/__init__.py",
+    "ai-ml/workflows/python-project/template/src/example_project/core.py",
+    "ai-ml/workflows/pytorch-project/template/src/pytorch_project/__init__.py",
+    "ai-ml/workflows/pytorch-project/template/src/pytorch_project/model.py",
+    "ai-ml/workflows/sklearn-project/template/src/sklearn_project/__init__.py",
+    "ai-ml/workflows/sklearn-project/template/src/sklearn_project/model.py",
+    "ai-ml/workflows/sklearn-project/template/src/sklearn_project/train.py",
     "ai-ml/workflows/python-project/create.sh",
     "ai-ml/workflows/python-project/template/pyproject.toml",
     "ai-ml/workflows/jupyter-notebook/template/notebook.ipynb",
@@ -553,6 +564,7 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
 
         entries = manifest["files"]
         paths = [entry["path"] for entry in entries]
+        self.assertEqual(len(paths), EXPECTED_SNAPSHOT_FILE_COUNT)
         self.assertEqual(paths, sorted(paths))
         self.assertEqual(len(paths), len(set(paths)))
         for entry in entries:
@@ -643,6 +655,8 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
         manifest_paths = [entry["path"] for entry in self.manifest["files"]]
         entry_map = {entry["path"]: entry for entry in self.manifest["files"]}
         installed_files = profiles_relative_files(self.installed)
+        self.assertEqual(len(manifest_paths), EXPECTED_SNAPSHOT_FILE_COUNT)
+        self.assertEqual(len(installed_files), EXPECTED_SNAPSHOT_FILE_COUNT)
         self.assertEqual(installed_files, manifest_paths)
         for rel in manifest_paths:
             self.assertEqual(
