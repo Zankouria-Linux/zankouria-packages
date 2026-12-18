@@ -2,9 +2,10 @@ schema_version: '1.0'
 id: ai-ml
 name: AI/ML (CPU base)
 description: Perfil opcional FOSS-first para ciencia de datos, aprendizaje automatico
-  y computo cientifico en CPU; los frameworks Mixed (PyTorch/TensorFlow) son opt-in
-  y los complementos GPU (CUDA/ROCm/oneAPI) son add-ons separados que no se instalan
-  aqui.
+  y computo cientifico en CPU; organizado en subperfiles propuestos (subprofiles.yaml)
+  y workflows de entornos virtuales aislados (workflows/); los frameworks Mixed
+  (PyTorch/TensorFlow) son opt-in y los complementos GPU (CUDA/ROCm/oneAPI) son
+  add-ons separados que no se instalan aqui.
 kind: ai-ml
 default_enabled: false
 depends_on:
@@ -377,6 +378,10 @@ hardware_requirements:
     por dependencias Intel oneAPI; verificar RAM/disco antes de seleccionarlos.
   - No se incluyen pesos de modelos ni datasets; su descarga y licencias son responsabilidad
     del proyecto.
+  - 'Los subperfiles (profiles/ai-ml/subprofiles.yaml) separan AI/ML CPU Base,
+    Scientific Python, Traditional ML, Deep Learning, Jupyter/Research y los add-ons
+    GPU AMD/NVIDIA/Intel; los workflows de profiles/ai-ml/workflows/ crean venvs
+    por proyecto sin tocar el Python del sistema.'
 warnings:
 - 'Perfil opt-in (default_enabled: false): no se instala automaticamente al elegir
   Base.'
@@ -393,13 +398,21 @@ warnings:
   Face/Safetensors solo aportan herramientas; los modelos y datos se descargan aparte
   con su propia licencia.
 - 'No instalar dependencias con pip sobre el Python del sistema (3.14.10 en el snapshot):
-  usar venv, uv, pixi o contenedores. Wheels upstream de TensorFlow declaran Python
-  3.9-3.12; usar contenedor/entorno con Python soportado si se usan wheels pip. JAX
-  no esta en repos oficiales Arch: AUR evaluado no activo/pendiente.'
+  usar los workflows de entorno virtual por proyecto (venv o uv) o contenedores;
+  nunca pip como root. Estado PyPI consultado el 2026-12-17: torch 2.16.0 y
+  tensorflow 2.22.0 publican wheels cp314 (requires_python >=3.11/>=3.10), pero
+  torch PyPI por defecto arrastra cuda-toolkit/nvidia-* propietarios en Linux y
+  TensorFlow usa el extra and-cuda; en CPU-only usar el indice CPU oficial de
+  PyTorch o el paquete Arch python-pytorch (Mixed). JAX no esta en repos oficiales
+  Arch: AUR evaluado no activo/pendiente.'
 - Paquetes opcionales de Deep Learning y add-ons GPU ocupan varios GiB y pueden requerir
-  VRAM y drivers compatibles; no se verifico empiricamente en hardware GPU. Ver COMPATIBILITY.md
-  y LICENSES.md.
+  VRAM y drivers compatibles; no se verifico ejecucion de frameworks en hardware GPU
+  (solo disponibilidad, licencias y documentacion). Ver COMPATIBILITY.md, LICENSES.md
+  y PENDING_CATALOG.md.
 documentation:
 - profiles/ai-ml/README.md
 - profiles/ai-ml/COMPATIBILITY.md
 - profiles/ai-ml/LICENSES.md
+- profiles/ai-ml/subprofiles.yaml
+- profiles/ai-ml/PENDING_CATALOG.md
+- profiles/ai-ml/workflows/README.md

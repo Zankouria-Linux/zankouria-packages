@@ -1,0 +1,7 @@
+# OPCIONAL y EXPLICITO: NO lo instala create.sh --install.
+# Instala PyTorch CPU desde el indice oficial de PyTorch (sin dependencias CUDA/NVIDIA).
+# Requiere red, consentimiento de licencias del paquete (BSD-3-Clause-Modification) y
+# varios cientos de MB. Tras instalar, fija la version exacta aqui:
+#   .venv/bin/python -m pip freeze | grep -i '^torch' >> requirements-torch-cpu.txt
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch

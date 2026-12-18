@@ -1,0 +1,2 @@
+# Dependencia cientifica base, pin exacto probado en Python 3.14.
+numpy==2.5.5

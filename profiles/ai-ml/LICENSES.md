@@ -4,7 +4,10 @@ Fecha de consulta: 2026-12-17 (UTC). Clasificacion basada en metadatos de
 licencia de las bases oficiales Arch (`core`, `extra`, `multilib`) y revision
 de licencias upstream cuando Arch usa un identificador `custom` o propio.
 El detalle por paquete esta en el catalogo verificado central, en el manifiesto
-`profile.yaml` de este perfil y en `agent-05-evidence/license-closure-analysis.json`.
+`profile.yaml` de este perfil y en `agent-05-evidence/license-closure-analysis.json`
+(evidencia del ciclo previo; en este ciclo se resume en
+`agent-05-evidence/profile-packages-audit.json`). Las propuestas fuera del catalogo
+central y las exclusiones estan en `PENDING_CATALOG.md`.
 
 ## Clasificacion usada
 
@@ -81,10 +84,42 @@ El detalle por paquete esta en el catalogo verificado central, en el manifiesto
 
 ## Evidencia
 
-- `arch-official-db-snapshot.json`: metadatos oficiales con hashes de DBs.
-- `license-closure-analysis.json`: clase por paquete y cierre transitivo de
-  dependencias (con resolucion de virtuales por paquete exacto).
-- `aur-info-selected.json` / `aur-searches.json`: evaluacion AUR.
-- `upstream-sources.json` y archivos descargados: NVIDIA README, ROCm matrix,
-  Intel compute-runtime README, JAX/TensorFlow install, licencias NumPy,
-  PyTorch y JupyterLab.
+- Evidencia base del ciclo `distribution-features-2026-12-17/agent-05-evidence/`:
+  `arch-official-db-snapshot.json`, `license-closure-analysis.json`
+  (clase/cierre por paquete), `aur-info-selected.json`/`aur-searches.json`,
+  `upstream-sources.json` y documentacion upstream.
+- Resumen y comprobaciones de este ciclo en
+  `product-maturity-2026-12-17/agent-05-evidence/`: `profile-packages-audit.json`,
+  `python-pypi-metadata.json`, `pending-catalog-check.json`, `gpu-readonly-probe.log`
+  y logs de validacion/workflows.
+
+## Subperfiles y workflows (ciclo product-maturity-2026-12-17)
+
+- **Composicion activa de `profile.yaml` (42 paquetes):** 40 `FOSS` y 2 `Mixed`
+  (`python-pytorch`, `python-tensorflow`); ningun `Proprietary` ni `Unknown` en
+  el perfil activo. Los subperfiles CPU de `subprofiles.yaml` usan los mismos
+  paquetes verificados sin duplicados; `deep-learning` concentra los unicos
+  paquetes Mixed y declara consentimiento explicito.
+- **Subperfiles GPU:** no declaran paquetes activos; referencian add-ons separados
+  `profiles/addons/*-gpu-compute/profile.yaml`. El add-on NVIDIA contiene
+  `Proprietary`/`Mixed` y exige consentimiento; AMD/Intel son FOSS en su nucleo,
+  pero sus frameworks GPU pendientes (`python-pytorch-rocm`/`-xpu`) son Mixed por
+  dependencias Intel oneAPI propietarias y no estan en el catalogo central.
+- **Workflows Python:** instalan por defecto nada (solo crean `.venv`); con
+  `--install` instalan en el venv temporal paquetes PyPI pequenos con licencias
+  FOSS verificadas en PyPI: `numpy==2.5.5` (BSD-3-Clause), `scikit-learn==1.10.0`
+  (BSD-3-Clause), `pytest==9.2.0` (MIT), `ipykernel==7.4.0` (BSD-3-Clause),
+  `nbclient==0.11.0` (BSD-3-Clause), `nbformat==5.11.1` (BSD-3-Clause) y
+  `setuptools` (MIT) para instalacion editable. No se instalan en el Python del
+  sistema ni se redistribuyen binarios en el repo.
+- **PyTorch/GPU:** la plantilla `pytorch-project` no descarga `torch`
+  automaticamente. Si el usuario elige la wheel CPU oficial de PyTorch, el
+  paquete `torch` es BSD-3-Clause-Modification (FOSS) pero sus dependencias
+  deben revisarse/consentirse; el wheel PyPI por defecto en Linux arrastra
+  `cuda-toolkit`/`nvidia-*` propietarios y NO se usa en las pruebas. El paquete
+  Arch `python-pytorch` es `Mixed` por Intel oneAPI propietario y solo se admite
+  con consentimiento explicito del subperfil `deep-learning`.
+- **AUR/upstream no activos:** `PENDING_CATALOG.md` lista AUR evaluados
+  (`python-jax*`, `python-transformers`, `python-mlflow`, `anaconda`, etc.) como
+  no admisibles en `profile.yaml`; cualquier wheel upstream que el usuario decida
+  instalar en su venv conserva su propia licencia y no forma parte del perfil.
