@@ -1,0 +1,168 @@
+{
+  "name": "amd_host_like",
+  "dirs": [
+    "sys/bus/usb/devices/1-5/1-5:1.0",
+    "sys/bus/usb/devices/1-5:1.0",
+    "sys/class/bluetooth/hci0",
+    "sys/class/net/wlan0/wireless",
+    "sys/devices/pci0000:00/0000:06:00.0",
+    "usr/lib/firmware/amd-ucode",
+    "usr/lib/firmware/amdgpu",
+    "usr/lib/firmware/intel",
+    "usr/lib/firmware/intel/iwlwifi"
+  ],
+  "symlinks": {
+    "sys/bus/pci/devices/0000:06:00.0/driver": "../../../bus/pci/drivers/iwlwifi",
+    "sys/bus/pci/devices/0000:07:00.0/driver": "../../../bus/pci/drivers/igc",
+    "sys/bus/pci/devices/0000:0a:00.0/driver": "../../../bus/pci/drivers/amdgpu",
+    "sys/class/net/wlan0/device": "../../../devices/pci0000:00/0000:06:00.0",
+    "sys/class/net/wlan0/phy80211": "../../ieee80211/phy0",
+    "sys/devices/pci0000:00/0000:06:00.0/driver": "../../../../bus/pci/drivers/iwlwifi",
+    "sys/bus/usb/devices/1-5:1.0/driver": "../../../bus/usb/drivers/btusb",
+    "sys/bus/usb/devices/1-5/driver": "../../../bus/usb/drivers/usb",
+    "sys/class/bluetooth/hci0/device": "../../../devices/usb/1-5:1.0"
+  },
+  "commands": {
+    "lspci -Dnnk": {
+      "rc": 0,
+      "stdout": "0000:06:00.0 Network controller [0280]: Intel Corporation Wi-Fi 6 AX200 [8086:2723] (rev 1a)\n\tKernel driver in use: iwlwifi\n\tKernel modules: iwlwifi\n0000:07:00.0 Ethernet controller [0200]: Intel Corporation Ethernet Controller I225-V [8086:15f3] (rev 03)\n\tKernel driver in use: igc\n\tKernel modules: igc\n0000:0a:00.0 VGA compatible controller [0300]: Advanced Micro Devices, Inc. [AMD/ATI] Navi 48 [Radeon RX 9070/9070 XT/9070 GRE] [1002:7550] (rev c0)\n\tKernel driver in use: amdgpu\n\tKernel modules: amdgpu\n",
+      "stderr": ""
+    },
+    "lsusb": {
+      "rc": 0,
+      "stdout": "Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub\nBus 001 Device 002: ID 8087:0029 Intel Corp. AX200 Bluetooth\n",
+      "stderr": ""
+    },
+    "systemd-detect-virt": {
+      "rc": 1,
+      "stdout": "none\n",
+      "stderr": ""
+    },
+    "pacman -Q": {
+      "rc": 0,
+      "stdout": "amd-ucode 1:20261124-1\nlinux-firmware 1:20261124-1\nlinux-firmware-amdgpu 1:20261124-1\nlinux-firmware-intel 1:20261124-1\nnetworkmanager 1.58.1-3\nwpa_supplicant 2:2.12-2\nbluez 5.88-1\nbluez-utils 5.88-1\nbluedevil 1:6.8.4-1\nplasma-nm 6.8.4-1\nmesa 3:26.3.2-2\nvulkan-radeon 3:26.3.2-2\nlinux 6.17.0-1\n",
+      "stderr": ""
+    },
+    "ethtool -i wlan0": {
+      "rc": 0,
+      "stdout": "driver: iwlwifi\nversion: 6.17.0-zankouria\nfirmware-version: 77.563a6e92.0 cc-a0-77.ucode\nbus-info: 0000:06:00.0\n",
+      "stderr": ""
+    },
+    "nmcli --version": {
+      "rc": 0,
+      "stdout": "nmcli tool, version 1.58.1-3\n",
+      "stderr": ""
+    },
+    "nmcli -t general status": {
+      "rc": 0,
+      "stdout": "connected:full:enabled:disabled:missing:enabled:no\n",
+      "stderr": ""
+    },
+    "nmcli -t device status": {
+      "rc": 0,
+      "stdout": "wlan0:wifi:unavailable:\nenp7s0:ethernet:connected:Conexión cableada 1\n",
+      "stderr": ""
+    },
+    "bluetoothctl --version": {
+      "rc": 0,
+      "stdout": "bluetoothctl: 5.88\n",
+      "stderr": ""
+    },
+    "bluetoothctl show": {
+      "rc": 0,
+      "stdout": "Controller 84:1B:77:2E:28:12 (public)\n\tManufacturer: 0x0002 (2)\n\tVersion: 0x0b (11)\n\tName: fixture-host\n\tAlias: fixture-host\n\tPowered: yes\n\tPowerState: on\n\tDiscoverable: no\n\tPairable: yes\n",
+      "stderr": ""
+    },
+    "vulkaninfo --summary": {
+      "rc": 0,
+      "stdout": "==========\nVULKANINFO\n==========\n\nVulkan Instance Version: 1.4.370\n\nDevices:\n========\nGPU0:\n\tapiVersion         = 1.4.363\n\tdriverVersion      = 26.3.2\n\tvendorID           = 0x1002\n\tdeviceID           = 0x7550\n\tdeviceType         = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU\n\tdeviceName         = AMD Radeon RX 9070 XT (RADV GFX1201)\n\tdriverID           = DRIVER_ID_MESA_RADV\n\tdriverName         = radv\n\tdriverInfo         = Mesa 26.3.2-arch3.2\n",
+      "stderr": ""
+    },
+    "dmesg": {
+      "rc": 0,
+      "stdout": "[    1.000000] amdgpu 0000:0a:00.0: firmware: direct-loading firmware amdgpu/navi48_smu.bin\n[    2.000000] iwlwifi 0000:06:00.0: loaded firmware version 77.563a6e92.0 cc-a0-77.ucode\n[    3.000000] Bluetooth: hci0: firmware loaded\n",
+      "stderr": ""
+    },
+    "systemctl is-active NetworkManager.service": {
+      "rc": 0,
+      "stdout": "active\n",
+      "stderr": ""
+    },
+    "systemctl is-enabled NetworkManager.service": {
+      "rc": 0,
+      "stdout": "enabled\n",
+      "stderr": ""
+    },
+    "systemctl is-active bluetooth.service": {
+      "rc": 0,
+      "stdout": "active\n",
+      "stderr": ""
+    },
+    "systemctl is-enabled bluetooth.service": {
+      "rc": 0,
+      "stdout": "enabled\n",
+      "stderr": ""
+    },
+    "systemctl is-active wpa_supplicant.service": {
+      "rc": 3,
+      "stdout": "inactive\n",
+      "stderr": ""
+    },
+    "systemctl is-enabled wpa_supplicant.service": {
+      "rc": 1,
+      "stdout": "disabled\n",
+      "stderr": ""
+    },
+    "systemctl is-active iwd.service": {
+      "rc": 3,
+      "stdout": "inactive\n",
+      "stderr": ""
+    },
+    "systemctl is-enabled iwd.service": {
+      "rc": 1,
+      "stdout": "disabled\n",
+      "stderr": ""
+    }
+  },
+  "files": {
+    "proc/cpuinfo": "processor\t: 0\nvendor_id\t: AuthenticAMD\ncpu family\t: 25\nmodel\t\t: 33\nmodel name\t: AMD Ryzen 9 5950X 16-Core Processor\nstepping\t: 2\nmicrocode\t: 0xa201213\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep\n\nprocessor\t: 1\nvendor_id\t: AuthenticAMD\n",
+    "proc/sys/kernel/osrelease": "6.17.0-zankouria\n",
+    "etc/os-release": "NAME=\"Zankouria Linux\"\nPRETTY_NAME=\"Zankouria Linux 0.1\"\nID=zankouria\nVERSION_ID=\"0.1\"\n",
+    "etc/hostname": "fixture-host\n",
+    "sys/class/dmi/id/sys_vendor": "ASUS\n",
+    "sys/class/dmi/id/product_name": "System Product Name\n",
+    "sys/class/dmi/id/board_name": "ROG STRIX B550-F GAMING (WI-FI)\n",
+    "sys/class/dmi/id/bios_vendor": "American Megatrends Inc.\n",
+    "sys/devices/system/cpu/cpu0/microcode/version": "0xa201213\n",
+    "boot/amd-ucode.img": "fixture\n",
+    "proc/modules": "amdgpu 19050496 208 - Live 0x0\niwlwifi 638976 1 iwlmvm, Live 0x0\niwlmvm 733184 0 - Live 0x0\nbtusb 81920 0 - Live 0x0\nbtintel 86016 1 btusb, Live 0x0\nbluetooth 1220608 50 btusb,btintel, Live 0x0\nigc 135168 0 - Live 0x0\nnvme 61440 2 - Live 0x0\n",
+    "sys/module/btusb/version": "0.8\n",
+    "sys/module/btintel/version": "0.1\n",
+    "sys/module/bluetooth/version": "2.22\n",
+    "sys/bus/pci/devices/0000:06:00.0/vendor": "0x8086\n",
+    "sys/bus/pci/devices/0000:06:00.0/device": "0x2723\n",
+    "sys/bus/pci/devices/0000:06:00.0/class": "0x028000\n",
+    "sys/bus/pci/devices/0000:07:00.0/vendor": "0x8086\n",
+    "sys/bus/pci/devices/0000:07:00.0/device": "0x15f3\n",
+    "sys/bus/pci/devices/0000:07:00.0/class": "0x020000\n",
+    "sys/bus/pci/devices/0000:0a:00.0/vendor": "0x1002\n",
+    "sys/bus/pci/devices/0000:0a:00.0/device": "0x7550\n",
+    "sys/bus/pci/devices/0000:0a:00.0/class": "0x030000\n",
+    "sys/class/net/wlan0/operstate": "down\n",
+    "sys/class/rfkill/rfkill1/type": "wlan\n",
+    "sys/class/rfkill/rfkill1/name": "phy0\n",
+    "sys/class/rfkill/rfkill1/soft": "1\n",
+    "sys/class/rfkill/rfkill1/hard": "0\n",
+    "sys/class/rfkill/rfkill2/type": "bluetooth\n",
+    "sys/class/rfkill/rfkill2/name": "hci0\n",
+    "sys/class/rfkill/rfkill2/soft": "0\n",
+    "sys/class/rfkill/rfkill2/hard": "0\n",
+    "sys/bus/usb/devices/1-5/idVendor": "8087\n",
+    "sys/bus/usb/devices/1-5/idProduct": "0029\n",
+    "sys/bus/usb/devices/1-5/busnum": "1\n",
+    "sys/bus/usb/devices/1-5/devnum": "2\n",
+    "sys/bus/usb/devices/1-5/bDeviceClass": "e0\n",
+    "sys/bus/usb/devices/1-5/bDeviceSubClass": "01\n",
+    "sys/bus/usb/devices/1-5/bDeviceProtocol": "01\n"
+  }
+}

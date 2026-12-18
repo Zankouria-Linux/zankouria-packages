@@ -1,0 +1,25 @@
+pkgbase = hardware-probe
+	pkgdesc = Zankouria Linux read-only hardware compatibility diagnostic probe
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://zankouria.example
+	arch = any
+	license = GPL-3.0-or-later
+	depends = python
+	optdepends = pciutils: IDs y drivers PCI (lspci)
+	optdepends = usbutils: listado USB (lsusb)
+	optdepends = bluez-utils: bluetoothctl (versión/estado BlueZ)
+	optdepends = networkmanager: nmcli (estado de red)
+	optdepends = vulkan-tools: vulkaninfo (enumeración Vulkan)
+	optdepends = ethtool: versión de firmware reportada por interfaces de red
+	optdepends = systemd: systemctl y systemd-detect-virt
+	source = hardware_probe.py
+	source = README.md
+	source = HARDWARE_MATRIX.md
+	source = NOTICE
+	sha256sums = e378c875ffda245bf0f3ba9deeab5b1e32f721595610f581e84a3209f986a7cc
+	sha256sums = 7512f14ba720cd2546cfaa1aa64b57b12d75da80df8594ce53e7441b6bdab55a
+	sha256sums = 6dc866a8b5006601a0d7081f78967a5046633fd96f05053acfc3dceeb4bb808f
+	sha256sums = 11fee6cef327606c4af0a9b059109a7e37ec0c28790738000c9420bf6f6e098a
+
+pkgname = hardware-probe
