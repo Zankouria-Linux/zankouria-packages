@@ -1,7 +1,7 @@
 schema_version: "1.0"
 id: base
 name: "Base"
-description: "Sistema base mínimo de Zankouria Linux (Arch + identidad y CLI propias). Se incluye siempre en toda instalación; no instala drivers GPU, firmware ni stacks especializados."
+description: "Sistema base mínimo de Zankouria Linux (Arch + identidad y CLI propias). Se incluye siempre en toda instalación; el manifiesto declara 9 paquetes FOSS (base, linux, mkinitcpio, systemd, pacman, networkmanager, sudo, zankouria-base, zankouria-cli). zankouria-base incorpora dependencias de sistema (NetworkManager/Wi-Fi/Bluetooth y linux-firmware, excepción de firmware no FOSS según FOSS_POLICY); los microcódigos (intel-ucode/amd-ucode) se seleccionan por CPU en los instaladores y no incluye drivers GPU propietarios ni stacks especializados."
 kind: base
 default_enabled: true
 depends_on: []
@@ -62,7 +62,7 @@ packages:
     role: required
     dependencies: []
     hardware_conditions: []
-    justification: "Identidad de Zankouria Linux: os-release, /etc/zankouria/ y defaults propios."
+    justification: "Identidad de Zankouria Linux: os-release, /etc/zankouria/ y defaults propios. Su PKGBUILD incorpora dependencias de sistema fuera del manifiesto/catálogo (networkmanager, wpa_supplicant, bluez, bluez-utils, plasma-nm, bluedevil y linux-firmware; firmware por fabricante Mixed/Propietario como excepción no FOSS documentada en FOSS_POLICY)."
   - name: zankouria-cli
     source: zankouria
     license_class: FOSS
@@ -77,9 +77,10 @@ hardware_requirements:
   requires_gpu: false
   gpu_vendors: []
   notes:
-    - "No incluye linux-firmware ni drivers GPU: el firmware es una excepción explícita de hardware según docs/FOSS_POLICY.md y se decide aparte."
+    - "El manifiesto declara solo 9 paquetes FOSS (base, linux, mkinitcpio, systemd, pacman, networkmanager, sudo, zankouria-base, zankouria-cli) y no incluye drivers GPU propietarios ni stacks especializados; la instalación efectiva añade las dependencias de zankouria-base (NetworkManager/Wi-Fi/Bluetooth y linux-firmware, excepción de firmware no FOSS documentada en FOSS_POLICY)."
+    - "Los microcódigos (intel-ucode/amd-ucode) se seleccionan por CPU en los instaladores y no están en el catálogo central; linux-firmware y microcódigos quedan fuera de la composición declarada FOSS."
     - "KDE Plasma es el escritorio por defecto del producto y se gestiona en la capa de instalador/archinstall; no forma parte de este perfil Base ligero."
-    - "Sin paquetes Mixed/Proprietary ni Unknown en Base."
+    - "Sin paquetes Mixed/Proprietary ni Unknown declarados en el manifiesto de Base."
 warnings: []
 documentation:
   - "profiles/README.md"
