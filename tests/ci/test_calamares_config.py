@@ -606,6 +606,19 @@ class ScriptsTest(unittest.TestCase):
         self.assertIn("etc/sudoers.d/10-zankouria-live", final)
         self.assertIn("etc/mkinitcpio.conf.d/archiso.conf", final)
         self.assertIn("drop-in archiso live", final)
+        self.assertIn("serial-getty@ttyS0.service", final)
+        self.assertIn("getty@tty1.service", final)
+        self.assertIn("unmask_live_units", final)
+        self.assertIn("verify_live_units_clean", final)
+        self.assertIn("kpmcore", final)
+        self.assertIn("yaml-cpp", final)
+        self.assertIn("squashfs-tools", final)
+        self.assertIn("arch-install-scripts", final)
+        self.assertIn("python-pydantic", final)
+        self.assertIn("remove_live_user_launchers", final)
+        self.assertIn("verify_live_launchers_clean", final)
+        self.assertIn("zankouria-install-calamares.desktop", final)
+        self.assertIn("zankouria-archinstall.desktop", final)
 
     def _fixture(self, tmp: Path, cpuinfo: str | None = None, dmi: dict[str, str] | None = None) -> Path:
         root = tmp / "root"
@@ -1079,6 +1092,117 @@ Include = /etc/pacman.d/mirrorlist
             self.assertIn("[Theme]\nCurrent=zankouria", text)
             self.assertIn("[Autologin]", text)
 
+    def test_unmask_live_units_only_removes_exact_dev_null_symlink(self):
+        with tempfile.TemporaryDirectory(prefix="zankouria-masks-") as tmp:
+            tmp_path = Path(tmp)
+            root = tmp_path / "root"
+            units = root / "etc" / "systemd" / "system"
+            units.mkdir(parents=True)
+            live_units = (
+                "sshd.service",
+                "sshd.socket",
+                "getty@tty1.service",
+                "serial-getty@ttyS0.service",
+            )
+            for unit in live_units:
+                (units / unit).symlink_to("/dev/null")
+            proc = run_bash_function(FINALIZE_SCRIPT, "unmask_live_units", str(root))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            for unit in live_units:
+                self.assertFalse(os.path.lexists(units / unit), unit)
+            self.assertIn("serial-getty@ttyS0.service", proc.stdout)
+            proc = run_bash_function(FINALIZE_SCRIPT, "verify_live_units_clean", str(root))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            # Una máscara residual debe hacer fallar la verificación.
+            (units / "serial-getty@ttyS0.service").symlink_to("/dev/null")
+            proc = run_bash_function(FINALIZE_SCRIPT, "verify_live_units_clean", str(root))
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("mascara live", proc.stderr)
+            (units / "serial-getty@ttyS0.service").unlink()
+
+            # Configuraciones legítimas: archivo regular, symlink a otra unidad
+            # y directorio de drop-in no se tocan.
+            legit_file = units / "sshd.service"
+            legit_file.write_text("[Unit]\n", encoding="utf-8")
+            real_unit = tmp_path / "legit.service"
+            real_unit.write_text("[Unit]\n", encoding="utf-8")
+            (units / "getty@tty1.service").symlink_to(real_unit)
+            (units / "custom.service.d").mkdir()
+            (units / "custom.service.d" / "override.conf").write_text("[Unit]\n", encoding="utf-8")
+            proc = run_bash_function(FINALIZE_SCRIPT, "unmask_live_units", str(root))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue(legit_file.is_file() and not legit_file.is_symlink())
+            self.assertEqual(legit_file.read_text(encoding="utf-8"), "[Unit]\n")
+            self.assertTrue((units / "getty@tty1.service").is_symlink())
+            self.assertEqual((units / "getty@tty1.service").resolve(), real_unit.resolve())
+            self.assertTrue(real_unit.is_file())
+            self.assertTrue((units / "custom.service.d" / "override.conf").is_file())
+            proc = run_bash_function(FINALIZE_SCRIPT, "verify_live_units_clean", str(root))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            # Drop-in autologin live residual -> fallo cerrado.
+            dropin_dir = units / "getty@tty1.service.d"
+            dropin_dir.mkdir()
+            dropin = dropin_dir / "autologin.conf"
+            dropin.write_text("[Service]\n", encoding="utf-8")
+            proc = run_bash_function(FINALIZE_SCRIPT, "verify_live_units_clean", str(root))
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("autologin", proc.stderr)
+            dropin.unlink()
+
+            # etc/systemd/system symlink -> fallo cerrado sin tocar fuera.
+            bad_root = tmp_path / "bad-root"
+            (bad_root / "etc").mkdir(parents=True)
+            outside = tmp_path / "outside-systemd"
+            outside.mkdir()
+            (bad_root / "etc" / "systemd").mkdir()
+            (bad_root / "etc" / "systemd" / "system").symlink_to(outside)
+            proc = run_bash_function(FINALIZE_SCRIPT, "unmask_live_units", str(bad_root))
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_remove_live_user_launchers_and_verify(self):
+        with tempfile.TemporaryDirectory(prefix="zankouria-home-launchers-") as tmp:
+            root = Path(tmp) / "root"
+            desktop = root / "home" / "tester" / "Desktop"
+            desktop.mkdir(parents=True)
+            skel = root / "etc" / "skel" / "Desktop"
+            skel.mkdir(parents=True)
+            for name in ("zankouria-install-calamares.desktop", "zankouria-archinstall.desktop"):
+                (desktop / name).write_text("[Desktop Entry]\n", encoding="utf-8")
+                (skel / name).write_text("[Desktop Entry]\n", encoding="utf-8")
+            legit = desktop / "mi-documento.desktop"
+            legit.write_text("[Desktop Entry]\nName=Personal\n", encoding="utf-8")
+            # skel lo limpia remove_live_files; el home lo limpia remove_live_user_launchers.
+            proc = run_bash_function(FINALIZE_SCRIPT, "remove_live_files", str(root))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            for name in ("zankouria-install-calamares.desktop", "zankouria-archinstall.desktop"):
+                self.assertFalse(os.path.lexists(skel / name), name)
+            proc = run_bash_function(FINALIZE_SCRIPT, "remove_live_user_launchers", str(root))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            for name in ("zankouria-install-calamares.desktop", "zankouria-archinstall.desktop"):
+                self.assertFalse(os.path.lexists(desktop / name), name)
+            self.assertTrue(legit.is_file())
+            self.assertEqual(legit.read_text(encoding="utf-8"), "[Desktop Entry]\nName=Personal\n")
+            proc = run_bash_function(FINALIZE_SCRIPT, "verify_live_launchers_clean", str(root))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            # Lanzador live residual -> fallo cerrado.
+            (desktop / "zankouria-archinstall.desktop").write_text("[Desktop Entry]\n", encoding="utf-8")
+            proc = run_bash_function(FINALIZE_SCRIPT, "verify_live_launchers_clean", str(root))
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("lanzador live", proc.stderr)
+            (desktop / "zankouria-archinstall.desktop").unlink()
+            # Symlink inesperado con nombre live -> fallo cerrado sin tocar destino.
+            outside = Path(tmp) / "outside.desktop"
+            outside.write_text("legitimo\n", encoding="utf-8")
+            (desktop / "zankouria-install-calamares.desktop").symlink_to(outside)
+            proc = run_bash_function(FINALIZE_SCRIPT, "remove_live_user_launchers", str(root))
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertTrue(outside.is_file())
+            self.assertTrue((desktop / "zankouria-install-calamares.desktop").is_symlink())
+
     def test_finalize_target_end_to_end_with_fake_chroot(self):
         with tempfile.TemporaryDirectory(prefix="zankouria-finalize-e2e-") as tmp:
             tmp_path = Path(tmp)
@@ -1093,6 +1217,11 @@ Include = /etc/pacman.d/mirrorlist
             (root / "usr" / "local" / "bin").mkdir(parents=True)
             (root / "usr" / "share" / "zankouria" / "keys").mkdir(parents=True)
             (root / "opt" / "zankouria" / "repo" / "x86_64").mkdir(parents=True)
+            user_desktop = root / "home" / "tester" / "Desktop"
+            user_desktop.mkdir(parents=True)
+            (user_desktop / "zankouria-install-calamares.desktop").write_text("[Desktop Entry]\n", encoding="utf-8")
+            (user_desktop / "zankouria-archinstall.desktop").write_text("[Desktop Entry]\n", encoding="utf-8")
+            (user_desktop / "mi-archivo.desktop").write_text("[Desktop Entry]\nName=Personal\n", encoding="utf-8")
             (root / "etc" / "pacman.conf").write_text(
                 """# pacman.conf del sistema LIVE de Zankouria (solo live, no del instalado).
 # El repositorio [zankouria] vive en /opt/zankouria/repo de esta ISO y exige
@@ -1133,6 +1262,13 @@ Server = file:///opt/zankouria/repo/$arch
             (root / "etc" / "systemd" / "system" / "serial-getty@ttyS0.service.d" / "autologin.conf").write_text(
                 "[Service]\n", encoding="utf-8"
             )
+            for mask in (
+                "sshd.service",
+                "sshd.socket",
+                "getty@tty1.service",
+                "serial-getty@ttyS0.service",
+            ):
+                (root / "etc" / "systemd" / "system" / mask).symlink_to("/dev/null")
             (root / "etc" / "sudoers.d" / "10-zankouria-live").write_text("zankouria ALL=...\n", encoding="utf-8")
             (root / "etc" / "fstab").write_text("# fstab\n", encoding="utf-8")
             (root / "etc" / "machine-id").write_text("0123456789abcdef0123456789abcdef\n", encoding="utf-8")
@@ -1201,7 +1337,11 @@ status.write_text("Sin repo Zankouria de produccion configurado (ZK-030).\\n", e
             live_only = [
                 "archiso", "mkinitcpio-archiso", "mkinitcpio-nfs-utils", "nbd",
                 "archinstall", "zankouria-calamares-config", "zankouria-calamares",
-                "syslinux", "zankouria-keyring",
+                "syslinux", "zankouria-keyring", "kpmcore", "yaml-cpp",
+                "squashfs-tools", "rsync", "arch-install-scripts", "git",
+                "python-pip", "python-pydantic", "python-textual",
+                "python-cryptography", "python-wheel", "python-typing_extensions",
+                "python-pyparted", "uv", "grim", "libpwquality", "cracklib",
             ]
             state.write_text(json.dumps(required + live_only), encoding="utf-8")
             log = tmp_path / "chroot.log"
@@ -1276,6 +1416,21 @@ sys.exit(1)
             self.assertFalse((root / "etc" / "pacman.d" / "gnupg").exists())
             self.assertFalse((root / "etc" / "calamares" / "settings.conf").exists())
             self.assertFalse((root / "usr" / "bin" / "calamares").exists())
+            for mask in (
+                "sshd.service",
+                "sshd.socket",
+                "getty@tty1.service",
+                "serial-getty@ttyS0.service",
+            ):
+                self.assertFalse(
+                    os.path.lexists(root / "etc" / "systemd" / "system" / mask), mask
+                )
+            self.assertFalse(
+                (root / "etc" / "systemd" / "system" / "serial-getty@ttyS0.service.d" / "autologin.conf").exists()
+            )
+            self.assertFalse(os.path.lexists(user_desktop / "zankouria-install-calamares.desktop"))
+            self.assertFalse(os.path.lexists(user_desktop / "zankouria-archinstall.desktop"))
+            self.assertTrue((user_desktop / "mi-archivo.desktop").is_file())
             remaining = set(json.loads(state.read_text(encoding="utf-8")))
             self.assertTrue(set(required).issubset(remaining))
             self.assertFalse(set(live_only) & remaining)

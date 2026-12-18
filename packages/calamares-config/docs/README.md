@@ -95,8 +95,13 @@ No se instalan `branding.desc`, `stylesheet.qss` ni imágenes: los aporta
   fuertes (`libpwquality`, longitud 8–64). `removeuser.conf` borra el usuario
   live `zankouria`; el nombre está prohibido para el usuario nuevo.
 - `finalize-target.sh` sanea también `[Autologin] User=` en
-  `/etc/sddm.conf*` heredado del live y retira drop-ins live de autologin
-  serial/getty si existieran.
+  `/etc/sddm.conf*` heredado del live, retira drop-ins live de autologin
+  serial/getty y desenmascara únicamente los symlinks exactos a `/dev/null` de
+  las unidades enmascaradas por el live (`sshd.service`, `sshd.socket`,
+  `getty@tty1.service`, `serial-getty@ttyS0.service`). El destino Calamares no
+  hereda la máscara `serial-getty@ttyS0` del live; Archinstall tampoco la
+  tiene. Cualquier configuración legítima (archivo regular o symlink a otra
+  unidad) se conserva sin tocar y se verifica que no quede máscara live.
 - `packages.conf` no ejecuta red ni `pacman -Sy`: los paquetes Base/Zankouria
   se consumen del airootfs live copiado por `unpackfs`. La limpieza de
   paquetes live-only (`archiso`, `mkinitcpio-archiso`, `mkinitcpio-nfs-utils`,
@@ -185,9 +190,29 @@ rutas relativas, symlinks y raíces sin `/etc/pacman.conf` o `/usr/bin`.
    `[options]`, `[core]`, `[extra]`, `Include = /etc/pacman.d/mirrorlist`;
    mirrorlist con `Server = https?://` en línea activa (sin
    `file:///opt/zankouria` activo); `/etc/zankouria/repo-status.txt` no vacío.
-2. Sanea autologin SDDM heredado del live y retira drop-ins serial/getty.
-3. Retira paquetes live-only con `pacman -R --noconfirm`, archivos/launchers
-   live-only, `/etc/sudoers.d/10-zankouria-live`, unidad/symlink de
+2. Sanea autologin SDDM heredado del live, retira drop-ins serial/getty y
+   **desenmascara** las unidades que el live enmascara con symlink exacto a
+   `/dev/null` (`sshd.service`, `sshd.socket`, `getty@tty1.service`,
+   `serial-getty@ttyS0.service`): solo borra el symlink si su destino es
+   exactamente `/dev/null`; si la ruta es un archivo regular, directorio o
+   symlink a otro destino (configuración legítima), no se toca. Si el symlink
+   no se puede retirar, falla cerrado. `verify_target` falla si queda cualquier
+   symlink `-> /dev/null` en esas unidades o drop-ins `autologin.conf` live.
+   El perfil live mantiene sus máscaras de hardening intactas.
+3. Retira paquetes live-only con `pacman -R --noconfirm` (sin `-Rs`; si un
+   paquete inesperado depende de uno a retirar, falla cerrado): instaladores
+   (`archinstall`, Calamares/config/keyring dev), utilidades live-only
+   (`squashfs-tools`, `rsync`, `arch-install-scripts`, `syslinux`), cadenas de
+   desarrollo/QA del live (`git`, `python-pip`, `uv`, `grim`) y dependencias
+   exclusivas de instaladores/live (`kpmcore`, `yaml-cpp`, `libpwquality`,
+   `cracklib`, `python-pyparted`, `perl-error`/`perl-mailtools`/`perl-timedate`,
+   `zlib-ng`, `jemalloc`, `python-*` exclusivos de `archinstall`/`python-pip`).
+   Retira también archivos/launchers live-only (incluidos los dos
+   lanzadores `zankouria-install-calamares.desktop` y
+   `zankouria-archinstall.desktop` que `users` copió de `/etc/skel/Desktop`
+   al home del usuario nuevo antes de finalizar; solo se borran esos nombres
+   exactos y se conserva cualquier otro `.desktop` del usuario),
+   `/etc/sudoers.d/10-zankouria-live`, unidad/symlink de
    `zankouria-dev-key.service`, copia del helper y clave dev si existieran;
    limpia `/opt/zankouria/{repo,buildrepo,iso-repo}` en destino si son
    directorios reales.

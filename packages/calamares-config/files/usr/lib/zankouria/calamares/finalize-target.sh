@@ -2,15 +2,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Contrato shellprocess@zankouria-finalize: se ejecuta en el host live con la
 # raíz de instalación como argumento. Sanea pacman destino, escribe la
-# selección vacía de perfiles (contrato Agente 1 §5), elimina autologin SDDM
-# heredado del live, retira paquetes/archivos live-only, reinicia el keyring a
-# Arch oficial y fija graphical.target. Falla cerrado ante cualquier desvío.
+# selección vacía de perfiles (contrato Agente 1 §5), elimina autologin SDDM y
+# máscaras systemd live heredadas (solo symlinks exactos a /dev/null), retira
+# paquetes/archivos live-only, reinicia el keyring a Arch oficial y fija
+# graphical.target. Falla cerrado ante cualquier desvío.
 set -euo pipefail
 
 die() {
     echo "ERROR[zankouria-finalize]: $*" >&2
     exit 1
 }
+
+# Unidades que customize_airootfs.sh.in enmascara en el live con symlink a
+# /dev/null (hardening live). El destino Calamares las hereda por unpackfs;
+# solo se retiran si son exactamente ese symlink.
+LIVE_MASKED_UNITS=(
+    sshd.service
+    sshd.socket
+    getty@tty1.service
+    serial-getty@ttyS0.service
+)
 
 validate_target_root() {
     local root="${1:-}"
@@ -135,27 +146,122 @@ sanitize_sddm() {
     done
 }
 
+unmask_live_units() {
+    local root="$1"
+    local dir="$root/etc/systemd/system"
+    local unit path target
+    if [ -L "$dir" ]; then
+        die "etc/systemd/system no puede ser symlink en destino: $dir"
+    fi
+    [ -d "$dir" ] || return 0
+    for unit in "${LIVE_MASKED_UNITS[@]}"; do
+        path="$dir/$unit"
+        if [ -L "$path" ]; then
+            target="$(readlink -- "$path")" || die "no se pudo leer symlink de unidad: $path"
+            if [ "$target" = "/dev/null" ]; then
+                rm -f -- "$path" || die "no se pudo retirar mascara live: $unit"
+                echo "Mascara live retirada del destino: $unit"
+            fi
+            # Symlink a otro destino: override legitimo; no se toca.
+        elif [ -e "$path" ]; then
+            [ -f "$path" ] || die "ruta de unidad inesperada en destino: $unit"
+            # Archivo de unidad regular: configuracion legitima; no se toca.
+        fi
+    done
+}
+
+verify_live_units_clean() {
+    local root="$1"
+    local dir="$root/etc/systemd/system"
+    local unit path target rel
+    for unit in "${LIVE_MASKED_UNITS[@]}"; do
+        path="$dir/$unit"
+        if [ -L "$path" ]; then
+            target="$(readlink -- "$path")" || die "no se pudo leer symlink de unidad: $path"
+            [ "$target" != "/dev/null" ] || die "mascara live quedo en destino: $unit"
+        fi
+    done
+    for rel in \
+        etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf \
+        etc/systemd/system/getty@tty1.service.d/autologin.conf; do
+        if [ -e "$root/$rel" ] || [ -L "$root/$rel" ]; then
+            die "drop-in autologin live quedo en destino: $rel"
+        fi
+    done
+}
+
 remove_live_only_packages() {
     local root="$1"
+    # Orden: primero instaladores/herramientas live y despues sus dependencias
+    # exclusivas (pacman -R sin -Rs; si algo inesperado depende, falla cerrado).
     local -a packages=(
         archiso
         mkinitcpio-archiso
         mkinitcpio-nfs-utils
         nbd
         archinstall
+        python-textual
+        python-rich
+        python-pydantic
+        python-pydantic-core
+        python-typing-inspection
+        python-pip
+        python-cryptography
+        python-cffi
+        python-wheel
+        python-mdit_py_plugins
+        python-markdown-it-py
+        python-mdurl
+        python-pygments
+        python-annotated-types
+        python-typing_extensions
+        python-linkify-it-py
+        python-platformdirs
+        python-attrs
+        python-filelock
+        python-pycparser
+        python-packaging
+        git
+        perl-error
+        perl-mailtools
+        perl-timedate
+        zlib-ng
+        uv
+        jemalloc
+        grim
+        squashfs-tools
+        rsync
+        arch-install-scripts
         zankouria-calamares-config
         zankouria-calamares
         calamares
+        kpmcore
+        yaml-cpp
+        libpwquality
+        cracklib
+        python-pyparted
         syslinux
         zankouria-keyring
     )
-    local pkg
-    for pkg in "${packages[@]}"; do
-        if chroot "$root" /usr/bin/pacman -Qq "$pkg" >/dev/null 2>&1; then
-            chroot "$root" /usr/bin/pacman -R --noconfirm "$pkg" >/dev/null || \
-                die "no se pudo retirar paquete live-only del destino: $pkg"
-        fi
+    local pkg progress=1
+    local -a pending=()
+    while [ "${#packages[@]}" -gt 0 ] && [ "$progress" -eq 1 ]; do
+        progress=0
+        pending=()
+        for pkg in "${packages[@]}"; do
+            if ! chroot "$root" /usr/bin/pacman -Qq "$pkg" >/dev/null 2>&1; then
+                continue
+            fi
+            if chroot "$root" /usr/bin/pacman -R --noconfirm "$pkg" >/dev/null 2>&1; then
+                progress=1
+            else
+                pending+=("$pkg")
+            fi
+        done
+        packages=("${pending[@]}")
     done
+    [ "${#packages[@]}" -eq 0 ] || \
+        die "no se pudieron retirar paquetes live-only del destino: ${packages[*]}"
 }
 
 remove_live_files() {
@@ -178,6 +284,42 @@ remove_live_files() {
         if [ -e "$path" ] || [ -L "$path" ]; then
             rm -f -- "$path" || die "no se pudo retirar archivo live-only: $rel"
         fi
+    done
+}
+
+remove_live_user_launchers() {
+    local root="$1"
+    local home path name
+    for home in "$root"/home/*; do
+        [ -d "$home" ] && [ ! -L "$home" ] || continue
+        for name in zankouria-install-calamares.desktop zankouria-archinstall.desktop; do
+            path="$home/Desktop/$name"
+            if [ -L "$path" ] || [ -e "$path" ]; then
+                [ -f "$path" ] && [ ! -L "$path" ] || \
+                    die "lanzador live inesperado en home del destino: $path"
+                rm -f -- "$path" || die "no se pudo retirar lanzador live del home: $path"
+            fi
+        done
+    done
+}
+
+verify_live_launchers_clean() {
+    local root="$1"
+    local home path name
+    for name in zankouria-install-calamares.desktop zankouria-archinstall.desktop; do
+        path="$root/etc/skel/Desktop/$name"
+        if [ -e "$path" ] || [ -L "$path" ]; then
+            die "lanzador live quedo en /etc/skel/Desktop: $name"
+        fi
+    done
+    for home in "$root"/home/*; do
+        [ -d "$home" ] && [ ! -L "$home" ] || continue
+        for name in zankouria-install-calamares.desktop zankouria-archinstall.desktop; do
+            path="$home/Desktop/$name"
+            if [ -e "$path" ] || [ -L "$path" ]; then
+                die "lanzador live quedo en home del destino: $path"
+            fi
+        done
     done
 }
 
@@ -249,6 +391,8 @@ verify_target() {
        [ -L "$root/etc/mkinitcpio.conf.d/archiso.conf" ]; then
         die "drop-in archiso live quedo en el destino"
     fi
+    verify_live_units_clean "$root"
+    verify_live_launchers_clean "$root"
 
     local -a required=(
         zankouria-base
@@ -291,8 +435,10 @@ main() {
     root="$(validate_target_root "$1")"
     sanitize_pacman "$root"
     sanitize_sddm "$root"
+    unmask_live_units "$root"
     remove_live_only_packages "$root"
     remove_live_files "$root"
+    remove_live_user_launchers "$root"
     cleanup_iso_dirs "$root"
     reset_keyring "$root"
     set_default_target "$root"

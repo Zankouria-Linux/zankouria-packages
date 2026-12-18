@@ -94,6 +94,12 @@ haber `intel-ucode` ni `amd-ucode` instalados en destino. Revisar
   microcódigo: fallo.
 - Ausencia de paquetes Base/Zankouria o presencia de Calamares/clave dev en
   destino: fallo.
+- Máscara systemd live (`-> /dev/null`) remanente en destino o drop-in
+  `autologin.conf` live: fallo en `verify_target`; los archivos/symlinks de
+  unidad legítimos (no `/dev/null`) se conservan sin tocar.
+- Lanzador live `zankouria-install-calamares.desktop`/`zankouria-archinstall.desktop`
+  remanente en `/etc/skel/Desktop` o en `/home/*/Desktop`: fallo en
+  `verify_target`; otros archivos del usuario no se tocan.
 - Cualquier fallo de `pacman`, `pacman-key` o `systemctl` en la finalización:
   fallo (no se continúa).
 - Kernel live ausente/inválido/symlink, kernel destino/symlink o `$ROOT/boot`
