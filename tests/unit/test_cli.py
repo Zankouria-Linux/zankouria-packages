@@ -277,6 +277,38 @@ class TestCLI(unittest.TestCase):
                 self.assertEqual(cli.cmd_doctor(), 0)
         self.assertIn("Estado: OK", out.getvalue())
 
+    def test_doctor_json_uses_build_report_and_error_fallback(self):
+        import json
+
+        report = {
+            "schema_version": "1.0",
+            "status": "DEGRADED",
+            "code": 1,
+            "summary": {"OK": 1, "INFO": 0, "WARN": 1, "ERROR": 0},
+            "checks": [
+                {"id": "a", "name": "A", "status": "OK", "detail": "x"},
+                {"id": "b", "name": "B", "status": "WARN", "detail": "y"},
+            ],
+        }
+        args = cli.build_parser().parse_args(["doctor", "--json"])
+        self.assertTrue(args.json)
+        with mock.patch.object(cli.doctor, "build_report", return_value=report, create=True):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(cli.cmd_doctor(args), 1)
+        self.assertEqual(json.loads(out.getvalue()), report)
+        with mock.patch.object(
+            cli.doctor, "build_report", side_effect=RuntimeError("boom"), create=True
+        ):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(cli.cmd_doctor(args), 2)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload["status"], "BROKEN")
+        self.assertEqual(payload["code"], 2)
+        self.assertEqual(payload["summary"], {"OK": 0, "INFO": 0, "WARN": 0, "ERROR": 1})
+        self.assertIn("RuntimeError: boom", payload["error"])
+
     def test_gpu_info(self):
         with mock.patch.object(cli.gpu, "summary", return_value="GPU"):
             out = io.StringIO()

@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""Pruebas del paquete zankouria-profiles (Agente 7).
+"""Pruebas del paquete zankouria-profiles (ciclo product-maturity-2026-12-17).
 
 Verifican metadata PKGBUILD/.SRCINFO, manifiesto registrado del snapshot
-(snapshot-manifest.json: archivos, permisos, hashes, tarball y validator final
-de Agente 8), instalación completa bajo /usr/share/zankouria/profiles/,
-validador instalado final operativo (validate/list/resolve + API load/build_plan)
-sin depender del repo/Git, ruta de sistema, ausencia de secretos y sincronía
-byte a byte con el árbol local cuando el validator local ya es el de Agente 8.
+combinado (snapshot-manifest.json: archivos, permisos, hashes, tarball,
+validator, combined_tree_sha256 y provenance de Agents 4–8), instalación
+completa bajo /usr/share/zankouria/profiles/, validador instalado final
+operativo (validate/list/resolve + API load/build_plan) sin depender del
+repo/Git, ruta de sistema, ausencia de secretos/symlinks y sincronía con el
+árbol local.
 
-Dependencia de integración: el tarball empaqueta `profiles/validate_profiles.py`
-del commit 2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d (PR #8/#21 CLI/validator) sobre
-el resto del árbol de main. En un checkout aislado de este PR #7 el
-`profiles/validate_profiles.py` local aún es el anterior; por eso el test de
-sincronía total se activa (y exige igualdad byte a byte) cuando el validator
-local coincide con el empaquetado, mientras el resto de archivos locales se
-valida siempre contra el manifiesto.
+Pre-integración: en esta rama aislada `profiles/` local aún no contiene los
+archivos nuevos/modificados por Agents 4–8 que sí están en el snapshot; el
+manifiesto registra cada cambio externo con commit, tipo, sha256 base y sha256
+snapshot. El test exige que cualquier diferencia local sea exactamente uno de
+esos cambios conocidos (local == base pre-integración o == snapshot ya
+integrado); falla si falta un archivo propio, si un archivo local presente
+difiere sin provenance, si hay archivo extra/symlink/secreto o si el validador
+local no coincide. Cuando todas las PRs estén integradas (árbol local ==
+snapshot combinado), se activa la igualdad total byte a byte y la
+reproducibilidad del tarball desde el árbol local.
 """
 
 import hashlib
@@ -44,11 +48,22 @@ TARBALL_TOP = "zankouria-profiles-0.1.0"
 INSTALL_ROOT = Path("usr/share/zankouria/profiles")
 LICENSE_FILE = Path("usr/share/licenses/zankouria-profiles/NOTICE")
 
-# Hash final de profiles/validate_profiles.py del head de Agente 8
-# 2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d (estado honesto QEMU + Welcome).
+# Hash final del validador empaquetado en snapshot-manifest.json
+# (ciclo product-maturity-2026-12-17, rama next/system-doctor-pacman-diagnostics;
+# base previa 2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d).
 EXPECTED_AGENT8_VALIDATOR_SHA256 = (
-    "9f8003f50cebc1bcb1bc9744fcbea2bdd0af4aa31cf2a29c6b258762622a61f4"
+    "dfd4a413be18b2dbea0fe9766492e88b92f7884125fd56c541e0fbc466770502"
 )
+EXPECTED_PROVENANCE_COMMITS = {
+    "04": "3775adc7a49bcce0dc9975e6010b95aad1f43ce7",
+    "05": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+    "06": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+    "07": "4343070974a4d8e72228d483501cae5d9700981e",
+    "08": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
+}
+EXPECTED_EXTERNAL_FILE_COUNT = 119
+EXPECTED_SNAPSHOT_FILE_COUNT = 133
+VERIFY_SCRIPT = PKG_DIR / "verify-combined-snapshot.py"
 EXPECTED_PROFILES = {
     "base",
     "development",
@@ -78,6 +93,33 @@ EXPECTED_FILES = {
     "docs/ARCHITECTURE.md",
     "docs/CATALOG.md",
     "docs/ROADMAP.md",
+    "ai-ml/subprofiles.yaml",
+    "ai-ml/PENDING_CATALOG.md",
+    "ai-ml/workflows/verify_workflows.py",
+    "ai-ml/workflows/ml-experiment/template/src/ml_experiment/__init__.py",
+    "ai-ml/workflows/ml-experiment/template/src/ml_experiment/__main__.py",
+    "ai-ml/workflows/ml-experiment/template/src/ml_experiment/run.py",
+    "ai-ml/workflows/python-project/template/src/example_project/__init__.py",
+    "ai-ml/workflows/python-project/template/src/example_project/core.py",
+    "ai-ml/workflows/pytorch-project/template/src/pytorch_project/__init__.py",
+    "ai-ml/workflows/pytorch-project/template/src/pytorch_project/model.py",
+    "ai-ml/workflows/sklearn-project/template/src/sklearn_project/__init__.py",
+    "ai-ml/workflows/sklearn-project/template/src/sklearn_project/model.py",
+    "ai-ml/workflows/sklearn-project/template/src/sklearn_project/train.py",
+    "ai-ml/workflows/python-project/create.sh",
+    "ai-ml/workflows/python-project/template/pyproject.toml",
+    "ai-ml/workflows/jupyter-notebook/template/notebook.ipynb",
+    "data-engineering/PENDING_CATALOG.md",
+    "data-engineering/workflows/duckdb_query.py",
+    "data-engineering/workflows/dbt_project/dbt_project.yml",
+    "data-engineering/workflows/dbt_project/seeds/customers.csv",
+    "data-engineering/workflows/spark_local/spark_local.py",
+    "local-llm/PENDING_CATALOG.md",
+    "local-llm/tools/model-manager.py",
+    "local-llm/config/llama-server-loopback.env",
+    "local-llm/docs/model-manager.md",
+    "gaming/PENDING_CATALOG.md",
+    "gaming/subprofiles.yaml",
 }
 FORBIDDEN_RUNTIME_PATTERNS = (
     re.compile(r"file://"),
@@ -201,6 +243,172 @@ def read_tar_snapshot():
     return files, hashes, validator_bytes
 
 
+def canonical_tree_sha256(entries):
+    payload = "\n".join(
+        f"{entry['path']}:{entry['mode']}:{entry['sha256']}"
+        for entry in sorted(entries, key=lambda item: item["path"])
+    )
+    return sha256_bytes(payload.encode("utf-8"))
+
+
+def local_sync_state(manifest, root=PROFILES):
+    """Valida árbol local vs manifiesto/provenance y devuelve cambios pendientes.
+
+    - Archivos propios/no externos deben existir y coincidir con el snapshot.
+    - Archivos externos `added` pueden faltar (pendiente) o existir == snapshot.
+    - Archivos externos `modified` pueden ser == snapshot (integrado) o ==
+      base_sha256 de provenance (pre-integración); cualquier otro hash falla.
+    - Extras locales no listados en el manifiesto, symlinks o validador
+      divergente fallan siempre.
+    """
+    entries = manifest["files"]
+    entry_map = {entry["path"]: entry for entry in entries}
+    provenance = manifest.get("provenance") or {}
+    external = provenance.get("external_changes") or {}
+    for path in root.rglob("*"):
+        if "__pycache__" in path.parts:
+            continue
+        if path.is_symlink():
+            raise AssertionError(
+                f"symlink local no permitido: {path.relative_to(root).as_posix()}"
+            )
+    local_files = set(profiles_relative_files(root))
+    extra_local = sorted(local_files - set(entry_map))
+    if extra_local:
+        raise AssertionError(
+            f"archivos locales extra no listados en snapshot: {extra_local[:10]}"
+        )
+    pending = []
+    for rel in sorted(entry_map):
+        local_path = root / rel
+        change = external.get(rel)
+        if not local_path.exists():
+            if rel == "validate_profiles.py":
+                raise AssertionError("falta profiles/validate_profiles.py local")
+            if change is None:
+                raise AssertionError(f"falta archivo local propio/no externo: {rel}")
+            if change.get("change") != "added":
+                raise AssertionError(f"falta archivo local modificado externo: {rel}")
+            pending.append(rel)
+            continue
+        if not local_path.is_file():
+            raise AssertionError(f"ruta local no es archivo regular: {rel}")
+        local_sha = sha256_file(local_path)
+        if local_sha == entry_map[rel]["sha256"]:
+            continue
+        if rel == "validate_profiles.py":
+            raise AssertionError(
+                f"validate_profiles.py local difiere del snapshot: {local_sha} != "
+                f"{entry_map[rel]['sha256']}"
+            )
+        if change is None:
+            raise AssertionError(
+                f"archivo local presente difiere del snapshot sin provenance: {rel}"
+            )
+        if change.get("change") == "added":
+            raise AssertionError(
+                f"archivo externo añadido presente con contenido distinto al snapshot: {rel}"
+            )
+        if local_sha != change.get("base_sha256"):
+            raise AssertionError(
+                f"archivo local {rel} no coincide ni con snapshot ni con base de provenance"
+            )
+        pending.append(rel)
+    unknown = sorted(set(pending) - set(external))
+    if unknown:
+        raise AssertionError(f"pendientes sin provenance: {unknown}")
+    return sorted(pending), sorted(local_files)
+
+
+def validate_provenance(manifest, entry_map):
+    prov = manifest.get("provenance")
+    if not isinstance(prov, dict) or set(prov) != {
+        "schema_version",
+        "base_commit",
+        "sources",
+        "external_changes",
+    }:
+        raise AssertionError("provenance inválida o ausente")
+    if prov["schema_version"] != 1:
+        raise AssertionError("provenance.schema_version != 1")
+    base_commit = prov["base_commit"]
+    if base_commit != "" and not (
+        isinstance(base_commit, str) and re.fullmatch(r"[0-9a-f]{40}", base_commit)
+    ):
+        raise AssertionError("provenance.base_commit inválido")
+    changes = prov["external_changes"]
+    sources = prov["sources"]
+    if not isinstance(changes, dict) or not isinstance(sources, list):
+        raise AssertionError("provenance.external_changes/sources inválidos")
+    for rel, change in changes.items():
+        if rel not in entry_map:
+            raise AssertionError(f"provenance referencia archivo ausente: {rel}")
+        if set(change) != {
+            "agent",
+            "commit",
+            "change",
+            "base_sha256",
+            "snapshot_sha256",
+        }:
+            raise AssertionError(f"cambio con campos inválidos: {rel}")
+        if not re.fullmatch(r"[0-9a-f]{40}", change["commit"]):
+            raise AssertionError(f"commit inválido en provenance: {rel}")
+        if change["change"] not in ("added", "modified"):
+            raise AssertionError(f"tipo de cambio inválido en provenance: {rel}")
+        if change["snapshot_sha256"] != entry_map[rel]["sha256"]:
+            raise AssertionError(f"snapshot_sha256 no coincide con manifest: {rel}")
+        if change["change"] == "added":
+            if change["base_sha256"] is not None:
+                raise AssertionError(f"added con base_sha256 no nulo: {rel}")
+        elif not (
+            isinstance(change["base_sha256"], str)
+            and re.fullmatch(r"[0-9a-f]{64}", change["base_sha256"])
+        ):
+            raise AssertionError(f"base_sha256 inválido en provenance: {rel}")
+    seen = set()
+    for source in sources:
+        if not isinstance(source, dict) or not {
+            "agent",
+            "branch",
+            "commit",
+            "paths",
+        } <= set(source) or not set(source) <= {
+            "agent",
+            "repository",
+            "branch",
+            "commit",
+            "paths",
+        }:
+            raise AssertionError(f"fuente de provenance inválida: {source!r}")
+        if not re.fullmatch(r"[0-9a-f]{40}", str(source["commit"])):
+            raise AssertionError("commit de fuente inválido")
+        paths = source["paths"]
+        if paths != sorted(set(paths)):
+            raise AssertionError("paths de fuente no ordenados/únicos")
+        for rel in paths:
+            change = changes.get(rel)
+            if not isinstance(change, dict):
+                raise AssertionError(f"fuente referencia cambio ausente: {rel}")
+            if change["agent"] != source["agent"] or change["commit"] != source["commit"]:
+                raise AssertionError(f"cambio no coincide con fuente: {rel}")
+            if rel in seen:
+                raise AssertionError(f"ruta externa duplicada: {rel}")
+            seen.add(rel)
+    if sources and seen != set(changes):
+        raise AssertionError("external_changes contiene rutas fuera de sources")
+    if not sources and changes:
+        raise AssertionError("external_changes sin sources")
+    if sources:
+        commits = {source["agent"]: source["commit"] for source in sources}
+        if commits != EXPECTED_PROVENANCE_COMMITS:
+            raise AssertionError(f"commits de provenance inesperados: {commits}")
+        if len(changes) != EXPECTED_EXTERNAL_FILE_COUNT:
+            raise AssertionError(
+                f"cambios externos esperados {EXPECTED_EXTERNAL_FILE_COUNT}, hay {len(changes)}"
+            )
+    return prov
+
+
 class ZankouriaProfilesPackageTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -275,6 +483,13 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return expected
 
+    def _extracted_combined(self, name):
+        target = self.tmp / f"extracted-{name}"
+        target.mkdir()
+        with tarfile.open(TARBALL, "r:gz") as archive:
+            archive.extractall(target, filter="data")
+        return target / TARBALL_TOP
+
     def test_pkgbuild_metadata_hashes_and_srcinfo(self):
         self.assertEqual(self.fields["pkgname"], ["zankouria-profiles"])
         self.assertEqual(self.fields["pkgver"], ["0.1.0"])
@@ -310,21 +525,16 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
 
     def test_tarball_deterministic_regardless_of_source_directory_modes(self):
         # Regresión CI hosted: dirs 0775/archivos 0664 no deben cambiar el hash.
+        # Se parte del árbol combinado extraído del propio tarball (válido tanto
+        # en rama aislada pre-integración como post-integración).
         source = self.tmp / "source-modes-ci"
-        shutil.copytree(
-            PROFILES,
-            source,
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-        )
+        shutil.copytree(self._extracted_combined("modes"), source)
         for path in [source, *source.rglob("*")]:
             if path.is_dir():
                 os.chmod(path, 0o775)
             elif path.is_file():
                 os.chmod(path, 0o664)
-        _, _, validator_bytes = read_tar_snapshot()
-        expected = self._deterministic_tarball(
-            "modes-ci", validator_bytes=validator_bytes, source=source
-        )
+        expected = self._deterministic_tarball("modes-ci", source=source)
         self.assertEqual(
             sha256_file(expected),
             self.manifest["tarball_sha256"],
@@ -347,9 +557,14 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
                 "sha256": EXPECTED_AGENT8_VALIDATOR_SHA256,
             },
         )
+        self.assertEqual(
+            manifest["combined_tree_sha256"],
+            canonical_tree_sha256(manifest["files"]),
+        )
 
         entries = manifest["files"]
         paths = [entry["path"] for entry in entries]
+        self.assertEqual(len(paths), EXPECTED_SNAPSHOT_FILE_COUNT)
         self.assertEqual(paths, sorted(paths))
         self.assertEqual(len(paths), len(set(paths)))
         for entry in entries:
@@ -381,30 +596,22 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
         self.assertIsNotNone(validator_bytes)
         self.assertEqual(sha256_bytes(validator_bytes), EXPECTED_AGENT8_VALIDATOR_SHA256)
 
-        # El árbol local sólo puede diferir del snapshot en el validator
-        # pre-integración de PR #8; cualquier deriva en el resto falla aquí.
-        local_files = profiles_relative_files(PROFILES)
-        self.assertEqual(
-            sorted(set(paths) - {"validate_profiles.py"}),
-            sorted(set(local_files) - {"validate_profiles.py"}),
-        )
-        for rel in set(local_files) - {"validate_profiles.py"}:
-            self.assertEqual(
-                sha256_file(PROFILES / rel),
-                entry_map[rel]["sha256"],
-                f"archivo local desincronizado con snapshot-manifest.json: {rel}",
-            )
+        prov = validate_provenance(manifest, entry_map)
+        pending, local_files = local_sync_state(manifest)
+        self.assertLessEqual(set(pending), set(prov["external_changes"]))
+        if not prov["sources"]:
+            self.assertEqual(pending, [])
+            self.assertEqual(local_files, paths)
 
-        # Reproducibilidad determinista: árbol local + validator final
-        # empaquetado debe generar exactamente el tarball y su hash registrado.
+        # Reproducibilidad determinista del árbol combinado empaquetado.
         expected = self._deterministic_tarball(
-            "manifest", validator_bytes=validator_bytes
+            "manifest", source=self._extracted_combined("manifest")
         )
         self.assertEqual(
             sha256_file(expected),
             manifest["tarball_sha256"],
-            "tarball no reproducible desde profiles/ + validator empaquetado; "
-            "ejecutar update-snapshot.sh --validator ..., actualizar sha256sums y .SRCINFO",
+            "tarball no reproducible desde el árbol combinado extraído; "
+            "usar update-snapshot.sh/resync-snapshot.sh y verificar",
         )
 
     def test_full_tree_sync_when_local_validator_integrated(self):
@@ -412,11 +619,21 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
         packaged_sha = manifest["validator"]["sha256"]
         self.assertEqual(packaged_sha, EXPECTED_AGENT8_VALIDATOR_SHA256)
         local_sha = sha256_file(PROFILES / "validate_profiles.py")
-        if local_sha != packaged_sha:
+        self.assertEqual(
+            local_sha,
+            packaged_sha,
+            "profiles/validate_profiles.py local debe coincidir con el empaquetado",
+        )
+        pending, local_files = local_sync_state(manifest)
+        if pending:
+            known = manifest["provenance"]["external_changes"]
+            self.assertTrue(pending, "pendientes no vacíos")
+            self.assertLessEqual(set(pending), set(known))
             self.skipTest(
-                "integración pendiente PR #8/#21 (commit 2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d): "
-                f"profiles/validate_profiles.py local {local_sha} != empaquetado {packaged_sha}; "
-                "este test exige igualdad byte a byte desde que el validator local sea el final"
+                "integración pendiente de Agents 4–8: "
+                f"{len(pending)}/{len(known)} archivos externos conocidos "
+                "siguen en base local; la igualdad byte a byte total del árbol "
+                "local se activa al fusionar todas las PRs"
             )
         # Post-integración: árbol local completo == tarball == manifiesto.
         expected = self._deterministic_tarball("integrated")
@@ -426,7 +643,6 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
             "deriva byte a byte entre profiles/ local y tarball empaquetado",
         )
         self.assertEqual(sha256_file(expected), sha256_file(TARBALL))
-        local_files = profiles_relative_files(PROFILES)
         self.assertEqual(local_files, [entry["path"] for entry in manifest["files"]])
         for entry in manifest["files"]:
             self.assertEqual(
@@ -439,6 +655,8 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
         manifest_paths = [entry["path"] for entry in self.manifest["files"]]
         entry_map = {entry["path"]: entry for entry in self.manifest["files"]}
         installed_files = profiles_relative_files(self.installed)
+        self.assertEqual(len(manifest_paths), EXPECTED_SNAPSHOT_FILE_COUNT)
+        self.assertEqual(len(installed_files), EXPECTED_SNAPSHOT_FILE_COUNT)
         self.assertEqual(installed_files, manifest_paths)
         for rel in manifest_paths:
             self.assertEqual(
@@ -447,6 +665,11 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
         for rel in EXPECTED_FILES:
             self.assertIn(rel, installed_files)
             self.assertTrue((self.installed / rel).is_file())
+        base_text = (self.installed / "base" / "profile.yaml").read_text(encoding="utf-8")
+        self.assertNotIn("No incluye linux-firmware", base_text)
+        self.assertIn("linux-firmware", base_text)
+        self.assertIn("FOSS_POLICY", base_text)
+        self.assertIn("microcódigo", base_text.lower())
         self.assertEqual(profile_ids_from_files(installed_files), EXPECTED_PROFILES)
         self.assertEqual(
             sha256_file(self.pkgdir / LICENSE_FILE), sha256_file(NOTICE)
@@ -637,6 +860,110 @@ print(json.dumps({
         )
         self.assertEqual(result["state_shared_development"], "not_installed")
         self.assertEqual(result["state_shared_base"], "partially_installed")
+
+    def test_local_sync_state_rules_and_provenance_tamper_fail_closed(self):
+        source = self._extracted_combined("sync-base")
+
+        def fresh(name):
+            target = self.tmp / f"sync-{name}"
+            shutil.copytree(source, target)
+            return target
+
+        pending, files = local_sync_state(self.manifest, root=fresh("clean"))
+        self.assertEqual(pending, [])
+        self.assertEqual(files, [entry["path"] for entry in self.manifest["files"]])
+
+        # Archivo externo añadido ausente en pre-integración: pendiente válido.
+        root = fresh("pending-added")
+        (root / "ai-ml" / "subprofiles.yaml").unlink()
+        pending, _ = local_sync_state(self.manifest, root=root)
+        self.assertEqual(pending, ["ai-ml/subprofiles.yaml"])
+
+        cases = {
+            "own-missing": lambda r: (r / "base" / "profile.yaml").unlink(),
+            "own-modified": lambda r: (r / "base" / "profile.yaml").write_text(
+                "x\n", encoding="utf-8"
+            ),
+            "extra": lambda r: (r / "extra.txt").write_text("x\n", encoding="utf-8"),
+            "symlink": lambda r: (
+                (r / "base" / "profile.yaml").unlink(),
+                os.symlink(r / "base" / "profile.yaml", r / "base" / "profile.yaml"),
+            ),
+            "external-new-diff": lambda r: (r / "ai-ml" / "subprofiles.yaml").write_text(
+                "distinto\n", encoding="utf-8"
+            ),
+            "external-modified-diff": lambda r: (r / "README.md").write_text(
+                "ni base ni snapshot\n", encoding="utf-8"
+            ),
+            "external-modified-missing": lambda r: (r / "README.md").unlink(),
+        }
+        for name, mutate in cases.items():
+            with self.subTest(case=name):
+                root = fresh(name)
+                mutate(root)
+                with self.assertRaises(AssertionError):
+                    local_sync_state(self.manifest, root=root)
+
+        entry_map = {entry["path"]: entry for entry in self.manifest["files"]}
+        bad = json.loads(json.dumps(self.manifest))
+        bad["provenance"]["external_changes"]["README.md"]["snapshot_sha256"] = "0" * 64
+        with self.assertRaises(AssertionError):
+            validate_provenance(bad, entry_map)
+        bad = json.loads(json.dumps(self.manifest))
+        bad["combined_tree_sha256"] = "0" * 64
+        self.assertNotEqual(
+            bad["combined_tree_sha256"], canonical_tree_sha256(bad["files"])
+        )
+
+    def test_verify_combined_snapshot_script_detects_source_mismatches(self):
+        self.assertTrue(VERIFY_SCRIPT.is_file())
+        self.assertTrue(VERIFY_SCRIPT.stat().st_mode & 0o111)
+        base_source = self._extracted_combined("verify")
+
+        def run(script_args):
+            return subprocess.run(
+                [sys.executable, str(VERIFY_SCRIPT), *script_args],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        proc = run(["--source-dir", str(base_source), "--json"])
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        payload = json.loads(proc.stdout)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["files"], len(self.manifest["files"]))
+        self.assertEqual(
+            payload["combined_tree_sha256"], self.manifest["combined_tree_sha256"]
+        )
+
+        def mutate_case(name, mutate):
+            source = self.tmp / f"verify-{name}"
+            shutil.copytree(base_source, source)
+            mutate(source)
+            return run(["--source-dir", str(source), "--json"])
+
+        cases = {
+            "modified": lambda root: (root / "base" / "profile.yaml").write_text(
+                (root / "base" / "profile.yaml").read_text(encoding="utf-8") + "\n# changed\n",
+                encoding="utf-8",
+            ),
+            "extra": lambda root: (root / "extra-archivo.txt").write_text(
+                "no listado\n", encoding="utf-8"
+            ),
+            "missing": lambda root: (root / "schema" / "profile.schema.json").unlink(),
+            "symlink": lambda root: (
+                (root / "README.md").unlink(),
+                os.symlink(root / "base" / "profile.yaml", root / "README.md"),
+            ),
+        }
+        for name, mutate in cases.items():
+            with self.subTest(case=name):
+                proc = mutate_case(name, mutate)
+                self.assertNotEqual(proc.returncode, 0, f"{name}: {proc.stdout}")
+                payload = json.loads(proc.stdout)
+                self.assertFalse(payload["ok"])
+                self.assertTrue(payload["errors"])
 
     def test_no_runtime_git_paths_and_only_expected_install_paths(self):
         manifest_paths = [entry["path"] for entry in self.manifest["files"]]
