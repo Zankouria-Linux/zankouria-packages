@@ -48,6 +48,20 @@ CATALOG_SOURCES = ("core", "extra", "multilib", "zankouria", "upstream")
 LICENSE_CLASSES = ("FOSS", "Mixed", "Proprietary", "Unknown")
 CATALOG_LICENSE_CLASSES = ("FOSS", "Mixed", "Proprietary")
 NONFREE_CLASSES = ("Mixed", "Proprietary")
+COMPOSITION_SCOPE_NOTE = (
+    "Alcance de la composición: solo paquetes declarados en el manifiesto/catálogo; "
+    "no incluye dependencias del sistema/PKGBUILD, firmware ni microcódigo "
+    "(p. ej. linux-firmware y deps de red/Bluetooth de zankouria-base, excepción "
+    "de firmware no FOSS documentada en FOSS_POLICY; intel-ucode/amd-ucode se "
+    "seleccionan por CPU en los instaladores y no están en el catálogo)."
+)
+BASE_COMPOSITION_CAVEAT = (
+    "Base declara 9 paquetes FOSS en el manifiesto, pero zankouria-base depende "
+    "de linux-firmware (firmware por fabricante Mixed/Propietario; excepción "
+    "documentada en FOSS_POLICY) y de NetworkManager/Wi-Fi/Bluetooth; los "
+    "microcódigos se eligen por CPU en el instalador. No es un perfil "
+    "totalmente FOSS en la práctica."
+)
 GPU_VENDORS = ("amd", "intel", "nvidia")
 COMPUTE_STACKS = ("rocm", "cuda", "oneapi")
 GPU_STACKS = {"amd": "rocm", "nvidia": "cuda", "intel": "oneapi"}
@@ -748,6 +762,112 @@ def validate_all(
     for pid in sorted(profiles):
         resolve_profiles(catalog, profiles, [pid])
     return catalog, profiles
+
+
+def composition_scope_note() -> str:
+    """Nota de alcance: la composición no cubre deps de sistema/firmware/microcódigo."""
+    return COMPOSITION_SCOPE_NOTE
+
+
+def catalog_composition(catalog: dict[str, dict]) -> dict[str, int]:
+    """Conteo real de clases de licencia del catálogo (clases inválidas → Unknown).
+
+    El catálogo no contiene firmware/microcódigo ni dependencias de PKGBUILD
+    (p. ej. linux-firmware vía zankouria-base): ver COMPOSITION_SCOPE_NOTE.
+    """
+    counts = {label: 0 for label in LICENSE_CLASSES}
+    if not isinstance(catalog, dict):
+        return counts
+    for entry in catalog.values():
+        label = entry.get("license_class") if isinstance(entry, dict) else None
+        counts[label if label in counts else "Unknown"] += 1
+    return counts
+
+
+def license_composition(
+    profile: dict, catalog: dict[str, dict] | None = None
+) -> dict:
+    """Composición de licencias de un perfil para diagnóstico (no altera el plan).
+
+    Prefiere la clase del catálogo verificado; si falta o es inválida usa la del
+    manifiesto; si tampoco es válida clasifica `Unknown` (nunca FOSS por defecto).
+    La composición es solo de paquetes declarados en el manifiesto/catálogo: no
+    incluye dependencias del sistema/PKGBUILD, firmware ni microcódigo
+    (`scope_note`). `manifest_foss_only` indica si los paquetes declarados son
+    todos FOSS; `foss_only` exige además que no haya excepciones conocidas
+    (Base depende de linux-firmware vía zankouria-base → `caveats`).
+    """
+    counts = {label: 0 for label in LICENSE_CLASSES}
+    default_counts = {label: 0 for label in LICENSE_CLASSES}
+    nonfree_packages: list[dict] = []
+    unknown_packages: list[str] = []
+    packages = profile.get("packages") if isinstance(profile, dict) else None
+    if not isinstance(packages, list):
+        packages = []
+    cat = catalog if isinstance(catalog, dict) else {}
+    for pkg in packages:
+        if not isinstance(pkg, dict):
+            continue
+        raw_name = pkg.get("name")
+        name = raw_name if isinstance(raw_name, str) else str(raw_name or "")
+        entry = cat.get(name) if isinstance(cat.get(name), dict) else None
+        label = entry.get("license_class") if entry is not None else None
+        if label not in counts:
+            label = pkg.get("license_class")
+        if label not in counts:
+            label = "Unknown"
+        role = pkg.get("role") if isinstance(pkg.get("role"), str) else ""
+        source = pkg.get("source") if isinstance(pkg.get("source"), str) else ""
+        counts[label] += 1
+        if role in ("required", "recommended"):
+            default_counts[label] += 1
+        if label in NONFREE_CLASSES:
+            nonfree_packages.append(
+                {
+                    "name": name,
+                    "license_class": label,
+                    "role": role,
+                    "source": source,
+                }
+            )
+        elif label == "Unknown":
+            unknown_packages.append(name)
+    total = sum(counts.values())
+    manifest_foss_only = (
+        total > 0
+        and counts["Mixed"] == 0
+        and counts["Proprietary"] == 0
+        and counts["Unknown"] == 0
+    )
+    is_base = isinstance(profile, dict) and (
+        profile.get("kind") == "base" or profile.get("id") == "base"
+    )
+    caveats = [BASE_COMPOSITION_CAVEAT] if is_base else []
+    foss_only = manifest_foss_only and not caveats
+    parts = [label for label in ("Mixed", "Proprietary", "Unknown") if counts[label]]
+    if caveats and manifest_foss_only:
+        classification = "FOSS declarado con excepción de firmware/sistema"
+    elif foss_only:
+        classification = "FOSS-only"
+    else:
+        classification = "/".join(parts) if parts else "Unknown"
+    return {
+        "counts": counts,
+        "default_counts": default_counts,
+        "total": total,
+        "manifest_foss_only": manifest_foss_only,
+        "foss_only": foss_only,
+        "has_nonfree": bool(counts["Mixed"] or counts["Proprietary"]),
+        "classification": classification,
+        "nonfree_packages": nonfree_packages,
+        "unknown_packages": unknown_packages,
+        "scope": "manifest-declared",
+        "declared_only": True,
+        "includes_system_dependencies": False,
+        "includes_firmware_microcode": False,
+        "caveats": caveats,
+        "scope_note": COMPOSITION_SCOPE_NOTE,
+    }
 
 
 def load_installed_system(root: Path | str | None = None) -> tuple[dict[str, dict], dict[str, dict]]:

@@ -222,6 +222,38 @@ class TestRealProfiles(unittest.TestCase):
         self.assertFalse(profiles["amd-gpu-compute"]["gpu_addon"]["requires_explicit_consent"])
         self.assertFalse(profiles["intel-gpu-compute"]["gpu_addon"]["requires_explicit_consent"])
 
+    def test_composition_diagnostics_helpers_fail_closed(self):
+        catalog, profiles = vp.validate_all(PROFILES, CATALOG_PATH)
+        counts = vp.catalog_composition(catalog)
+        self.assertEqual(sum(counts.values()), len(catalog))
+        self.assertEqual(counts["Unknown"], 0)
+        base_comp = vp.license_composition(profiles["base"], catalog)
+        self.assertTrue(base_comp["manifest_foss_only"])
+        self.assertFalse(base_comp["foss_only"])
+        self.assertNotEqual(base_comp["classification"], "FOSS-only")
+        self.assertTrue(base_comp["caveats"])
+        self.assertIn("linux-firmware", " ".join(base_comp["caveats"]))
+        self.assertIn("FOSS_POLICY", " ".join(base_comp["caveats"]))
+        self.assertIn("linux-firmware", base_comp["scope_note"])
+        base_doc = yaml.safe_load(
+            (PROFILES / "base" / "profile.yaml").read_text(encoding="utf-8")
+        )
+        self.assertEqual(len(base_doc["packages"]), 9)
+        self.assertNotIn("No incluye linux-firmware", str(base_doc))
+        self.assertIn("linux-firmware", str(base_doc))
+        self.assertIn("FOSS_POLICY", str(base_doc))
+        for pid in ("ai-ml", "gaming", "nvidia-gpu-compute"):
+            comp = vp.license_composition(profiles[pid], catalog)
+            self.assertFalse(comp["foss_only"], pid)
+            self.assertNotEqual(comp["classification"], "FOSS-only", pid)
+            self.assertTrue(comp["has_nonfree"], pid)
+        unknown = vp.license_composition(
+            {"packages": [{"name": "sin-catalogo", "role": "required"}]}, None
+        )
+        self.assertEqual(unknown["counts"]["Unknown"], 1)
+        self.assertFalse(unknown["foss_only"])
+        self.assertEqual(unknown["classification"], "Unknown")
+
     def test_composition_real_addons_dedup_and_licenses(self):
         catalog, profiles = vp.validate_all(PROFILES, CATALOG_PATH)
         plan = vp.resolve_profiles(

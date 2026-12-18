@@ -11,7 +11,7 @@ depends=('python' 'python-yaml' 'zankouria-profiles' 'kdialog')
 provides=('zankouria')
 optdepends=('pciutils: detección alternativa de GPU')
 source=('zankouria-cli-0.1.0.tar.gz')
-sha256sums=('208ccda4b62721c6b60951a707284f7ae73f74af25b3a3f641393ded90524fce')
+sha256sums=('896e633216d4373df2e523673fa0433d86bcd29d87d64148a429a77180daf6b9')
 
 package() {
     local src="$srcdir/zankouria-cli-0.1.0"

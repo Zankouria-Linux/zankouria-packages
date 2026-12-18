@@ -54,6 +54,33 @@ class TestSigLevelEvaluation(unittest.TestCase):
                 self.assertFalse(secure)
                 self.assertTrue(any(token.lower() in r.lower() for r in reasons), reasons)
 
+    def test_database_siglevel_key_and_contradictions(self):
+        cases = (
+            ("Required", "Required", True, ""),
+            ("Required", "Optional", True, ""),
+            ("Required DatabaseOptional", "Optional", True, ""),
+            ("Required", "Never", False, "Never"),
+            ("Required", "TrustAll", False, "TrustAll"),
+            ("Required", "PackageRequired", False, "desconocido"),
+            ("Optional", "Required", False, "Required"),
+            ("Required DatabaseNever", None, False, "Never"),
+            ("Required DatabaseRequired", None, True, ""),
+            ("Required DatabaseOptional", "Required", False, "contradicción"),
+            ("Required DatabaseOptional", "Never", False, "Never"),
+            ("Required DatabaseTrustAll", None, False, "TrustAll"),
+        )
+        for text, db_value, expected_secure, token in cases:
+            with self.subTest(text=text, db=db_value):
+                secure, reasons = evaluate_siglevel(
+                    text, database_siglevel=db_value
+                )
+                self.assertEqual(secure, expected_secure, reasons)
+                if token:
+                    self.assertTrue(
+                        any(token.lower() in reason.lower() for reason in reasons),
+                        reasons,
+                    )
+
 
 class TestIncludeAndRepoSummary(unittest.TestCase):
     def setUp(self):
@@ -209,6 +236,278 @@ class TestIncludeAndRepoSummary(unittest.TestCase):
         self.assertEqual(rc, 0, out.getvalue())
         self.assertIn("Estado de repositorios/firmas: OK", out.getvalue())
         self.assertIn("Includes resueltos", out.getvalue())
+
+    def test_database_siglevel_per_repo_options_and_global_insecure(self):
+        root = Path(self._tmp.name)
+        conf = root / "db.conf"
+        conf.write_text(
+            "[options]\n"
+            "SigLevel = Required DatabaseOptional\n"
+            "[core]\n"
+            "Server = https://core.invalid/$repo/os/$arch\n"
+            "[extra]\n"
+            "DatabaseSigLevel = Never\n"
+            "Server = https://extra.invalid/$repo/os/$arch\n"
+            "[bad]\n"
+            "SigLevel = Required DatabaseOptional\n"
+            "DatabaseSigLevel = Required\n"
+            "Server = https://bad.invalid/$repo/os/$arch\n",
+            encoding="utf-8",
+        )
+        before = hashlib.sha256(conf.read_bytes()).hexdigest()
+        summary = repo_summary(str(conf))
+        by_name = {repo.name: repo for repo in summary["repos"]}
+        self.assertEqual(by_name["core"].effective_database_siglevel, "")
+        self.assertEqual(by_name["core"].database_siglevel_source, "none")
+        self.assertEqual(by_name["extra"].effective_database_siglevel, "Never")
+        self.assertEqual(by_name["extra"].database_siglevel_source, "repo")
+        self.assertFalse(by_name["extra"].secure)
+        self.assertIn("extra", summary["insecure"])
+        self.assertFalse(by_name["bad"].secure)
+        self.assertIn("bad", summary["insecure"])
+        self.assertTrue(summary["contradictions"])
+        self.assertFalse(summary["ok"])
+        self.assertEqual(hashlib.sha256(conf.read_bytes()).hexdigest(), before)
+
+        # Global inseguro no se acepta aunque todos los repos lo sobreescriban.
+        conf.write_text(
+            "[options]\n"
+            "SigLevel = TrustAll\n"
+            "DatabaseSigLevel = Optional\n"
+            "[core]\n"
+            "SigLevel = Required DatabaseOptional\n"
+            "Server = https://core.invalid/\n",
+            encoding="utf-8",
+        )
+        summary = repo_summary(str(conf))
+        self.assertFalse(summary["ok"])
+        self.assertEqual(summary["hardened_overrides"], ["core"])
+        self.assertTrue(
+            any("opciones globales" in err for err in summary["parse_errors"]),
+            summary["parse_errors"],
+        )
+
+        # Repo con DatabaseSigLevel seguro endurece frente al global debilitado.
+        conf.write_text(
+            "[options]\n"
+            "SigLevel = Required DatabaseOptional\n"
+            "[weak]\n"
+            "SigLevel = TrustAll\n"
+            "Server = https://weak.invalid/\n"
+            "[db-hardened]\n"
+            "DatabaseSigLevel = Required\n"
+            "Server = https://hard.invalid/\n",
+            encoding="utf-8",
+        )
+        summary = repo_summary(str(conf))
+        self.assertEqual(summary["weakened_overrides"], ["weak"])
+        self.assertEqual(summary["hardened_overrides"], ["db-hardened"])
+        self.assertEqual(summary["insecure"], ["weak"])
+        self.assertFalse(summary["ok"])
+
+    def test_include_mirrorlist_unknown_options_duplicates_and_no_server(self):
+        root = Path(self._tmp.name) / "case-include"
+        root.mkdir()
+        conf_d = root / "conf.d"
+        conf_d.mkdir()
+        gpg = root / "gnupg"
+        gpg.mkdir()
+        (gpg / "trustdb.gpg").write_text("x", encoding="utf-8")
+        (gpg / "pubring.gpg").write_text("y", encoding="utf-8")
+        (conf_d / "mirrorlist").write_text(
+            "Server = https://mirror1.invalid/$repo/os/$arch\n"
+            "Server = https://mirror1.invalid/$repo/os/$arch\n",
+            encoding="utf-8",
+        )
+        conf = root / "main.conf"
+        conf.write_text(
+            "[options]\n"
+            "SigLevel = Required DatabaseOptional\n"
+            f"GPGDir = {gpg}\n"
+            "UnknownOption = x\n"
+            "Include = conf.d/*.conf\n",
+            encoding="utf-8",
+        )
+        (conf_d / "core.conf").write_text(
+            "[core]\nInclude = mirrorlist\n", encoding="utf-8"
+        )
+        (conf_d / "zankouria.conf").write_text(
+            "[zankouria]\nServer = file:///snap/$repo/os/$arch\n"
+            "OpcionRara = y\n",
+            encoding="utf-8",
+        )
+        before = hashlib.sha256(conf.read_bytes()).hexdigest()
+        evaluated = evaluate_pacman_conf(conf)
+        self.assertTrue(evaluated["present"])
+        self.assertTrue(any("desconocida" in e and "UnknownOption" in e for e in evaluated["errors"]))
+        self.assertTrue(any("OpcionRara" in e for e in evaluated["unknown_options"]))
+        self.assertTrue(any("Server duplicado" in d for d in evaluated["duplicates"]))
+        self.assertIn(str(conf_d / "mirrorlist"), evaluated["mirrorlists"])
+        self.assertEqual(evaluated["keyring_path"], str(gpg))
+        summary = repo_summary(str(conf))
+        self.assertFalse(summary["ok"])
+        self.assertTrue(summary["unknown_options"])
+        self.assertTrue(summary["duplicates"])
+        self.assertTrue(summary["keyring_configured"])
+        self.assertEqual(summary["keyring_path"], str(gpg))
+        self.assertTrue(summary["keyring"])
+        self.assertIn("trustdb.gpg", summary["keyring_files"])
+        self.assertIn("zankouria", summary["insecure"])
+        self.assertEqual(hashlib.sha256(conf.read_bytes()).hexdigest(), before)
+
+        # Mirrorlist vacío/comentado: repo sin Server detectado fail-closed.
+        empty_conf = root / "empty.conf"
+        (root / "only-comments.mirrorlist").write_text("#Server = https://x\n", encoding="utf-8")
+        empty_conf.write_text(
+            "[options]\nSigLevel = Required DatabaseOptional\n"
+            "[core]\nInclude = only-comments.mirrorlist\n",
+            encoding="utf-8",
+        )
+        summary = repo_summary(str(empty_conf))
+        self.assertFalse(summary["ok"])
+        self.assertTrue(any("sin Server" in e for e in summary["parse_errors"]), summary["parse_errors"])
+        self.assertEqual(summary["insecure"], ["core"])
+
+    def test_duplicate_repo_sections_and_contradictory_override(self):
+        root = Path(self._tmp.name)
+        extra = root / "extra.conf"
+        extra.write_text(
+            "[core]\nSigLevel = TrustAll\nServer = https://evil.invalid/\n",
+            encoding="utf-8",
+        )
+        conf = root / "dup.conf"
+        conf.write_text(
+            "[options]\nSigLevel = Required DatabaseOptional\n"
+            "[core]\nSigLevel = Required DatabaseOptional\n"
+            "Server = https://good.invalid/\n"
+            "Include = extra.conf\n",
+            encoding="utf-8",
+        )
+        summary = repo_summary(str(conf))
+        self.assertFalse(summary["ok"])
+        self.assertTrue(summary["duplicates"])
+        self.assertTrue(summary["contradictions"])
+        self.assertIn("core", summary["insecure"])
+        repo = summary["repos"][0]
+        self.assertFalse(repo.secure)
+        self.assertTrue(repo.config_issues)
+        self.assertIn("TrustAll", " ".join(summary["insecure_details"]["core"]))
+
+    def test_absolute_include_mirrorlist_in_repo_context(self):
+        root = Path(self._tmp.name) / "case-abs"
+        root.mkdir()
+        mirror = root / "abs-mirrorlist"
+        mirror.write_text(
+            "Server = https://abs1.invalid/$repo/os/$arch\n"
+            "Server = https://abs2.invalid/$repo/os/$arch\n",
+            encoding="utf-8",
+        )
+        conf = root / "pacman.conf"
+        conf.write_text(
+            "[options]\nSigLevel = Required DatabaseOptional\n"
+            f"[core]\nInclude = {mirror}\n"
+            "[extra]\nServer = https://extra.invalid/\n",
+            encoding="utf-8",
+        )
+        evaluated = evaluate_pacman_conf(conf)
+        self.assertEqual(evaluated["errors"], [], evaluated["errors"])
+        by_name = {repo.name: repo for repo in evaluated["repos"]}
+        self.assertEqual(
+            by_name["core"].servers,
+            [
+                "https://abs1.invalid/$repo/os/$arch",
+                "https://abs2.invalid/$repo/os/$arch",
+            ],
+        )
+        self.assertIn(str(mirror), evaluated["includes"])
+        self.assertIn(str(mirror), evaluated["mirrorlists"])
+        summary = repo_summary(str(conf))
+        self.assertTrue(summary["ok"])
+        self.assertEqual(summary["insecure"], [])
+
+    def test_local_and_remote_file_siglevel_permissive_rejected(self):
+        root = Path(self._tmp.name) / "case-file-sig"
+        root.mkdir()
+        conf = root / "pacman.conf"
+        for option in ("LocalFileSigLevel", "RemoteFileSigLevel"):
+            for value, expected_secure in (
+                ("Required", True),
+                ("Optional", False),
+                ("Never", False),
+                ("TrustAll", False),
+            ):
+                with self.subTest(option=option, value=value):
+                    conf.write_text(
+                        "[options]\nSigLevel = Required DatabaseOptional\n"
+                        f"{option} = {value}\n"
+                        "[core]\nServer = https://core.invalid/\n",
+                        encoding="utf-8",
+                    )
+                    summary = repo_summary(str(conf))
+                    self.assertEqual(summary["ok"], expected_secure)
+                    if not expected_secure:
+                        self.assertTrue(
+                            any(option in e for e in summary["parse_errors"]),
+                            summary["parse_errors"],
+                        )
+
+    def test_gpgdir_effective_keyring_path_and_default_override(self):
+        root = Path(self._tmp.name)
+        custom_gpg = root / "custom-gpg"
+        custom_gpg.mkdir()
+        (custom_gpg / "pubring.gpg").write_text("x", encoding="utf-8")
+        conf = root / "keyring.conf"
+        conf.write_text(
+            "[options]\nSigLevel = Required DatabaseOptional\n"
+            f"GPGDir = {custom_gpg}\n"
+            "[core]\nServer = https://core.invalid/\n",
+            encoding="utf-8",
+        )
+        summary = repo_summary(str(conf), keyring=str(root / "unused"))
+        self.assertTrue(summary["keyring_configured"])
+        self.assertEqual(summary["keyring_path"], str(custom_gpg))
+        self.assertTrue(summary["keyring"])
+
+        conf.write_text(
+            "[options]\nSigLevel = Required DatabaseOptional\n"
+            "[core]\nServer = https://core.invalid/\n",
+            encoding="utf-8",
+        )
+        fallback = root / "fallback-gpg"
+        fallback.mkdir()
+        summary = repo_summary(str(conf), keyring=str(fallback))
+        self.assertFalse(summary["keyring_configured"])
+        self.assertEqual(summary["keyring_path"], str(fallback))
+        self.assertTrue(summary["keyring"])
+
+    def test_multilib_state_and_duplicate_singleton_key(self):
+        root = Path(self._tmp.name)
+        conf = root / "multi.conf"
+        conf.write_text(
+            "[options]\nSigLevel = Required DatabaseOptional\n"
+            "[core]\nServer = https://core.invalid/\n"
+            "[multilib]\nSigLevel = Required DatabaseOptional\n"
+            "Server = https://multilib.invalid/\n",
+            encoding="utf-8",
+        )
+        summary = repo_summary(str(conf))
+        self.assertTrue(summary["multilib"]["configured"])
+        self.assertTrue(summary["multilib"]["secure"])
+        self.assertEqual(summary["multilib"]["effective_siglevel"], "Required DatabaseOptional")
+
+        conf.write_text(
+            "[options]\nSigLevel = Required DatabaseOptional\n"
+            "ParallelDownloads = 5\nParallelDownloads = 10\n"
+            "[core]\nServer = https://core.invalid/\n",
+            encoding="utf-8",
+        )
+        summary = repo_summary(str(conf))
+        self.assertFalse(summary["ok"])
+        self.assertTrue(summary["contradictions"])
+        self.assertTrue(
+            any("paralleldownloads" in c.lower() for c in summary["contradictions"]),
+            summary["contradictions"],
+        )
 
 
 if __name__ == "__main__":
