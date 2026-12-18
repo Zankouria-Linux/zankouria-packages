@@ -2,25 +2,62 @@
 # Maintainer: Zankouria Linux contributors <build@zankouria.invalid>
 pkgname=zankouria-base
 pkgver=0.1.0
-pkgrel=1
-pkgdesc="Zankouria Linux identity and defaults"
+pkgrel=2
+pkgdesc="Zankouria Linux identity, defaults and base hardware integration"
 arch=('any')
 url="https://zankouria.example"
 license=('GPL-3.0-or-later')
-depends=()
-optdepends=('zankouria-cli: herramientas de diagnóstico')
+depends=(
+    'networkmanager'
+    'wpa_supplicant'
+    'bluez'
+    'bluez-utils'
+    'plasma-nm'
+    'bluedevil'
+    'linux-firmware'
+)
+optdepends=(
+    'zankouria-cli: herramientas de diagnóstico'
+    'bluez-obex: transferencia de archivos por Bluetooth (obex.service de usuario)'
+    'modemmanager: soporte de módems móviles en NetworkManager'
+    'linux-firmware-qcom: firmware para SoCs Qualcomm (no incluido en el set por defecto)'
+    'linux-firmware-marvell: firmware Marvell (no incluido en el set por defecto)'
+    'linux-firmware-liquidio: firmware Cavium LiquidIO (servidores; opcional)'
+    'linux-firmware-mellanox: firmware Mellanox (opcional)'
+    'linux-firmware-nfp: firmware Netronome (opcional)'
+    'linux-firmware-qlogic: firmware QLogic (opcional)'
+)
 backup=()
 install=zankouria.install
-source=('os-release' 'zankouria.install' 'NOTICE')
-sha256sums=('9d5cd73919c0f664d0de318f7b5c3db484a40f96d8850486e7e66ec412e787dd' '8c1bf9bf76695716f01d775377460cf5ae49a2061b0a38c2f4c0c8458c1cc1ac' 'cc4bdfb33dc79f3a1193d24e51090866f942d182084378f49730edc1a5da7768')
+source=(
+    'os-release'
+    'zankouria.install'
+    'NOTICE'
+    'HARDWARE_COMPATIBILITY.md'
+    'ucode-select'
+    'mkinitcpio-check'
+)
+sha256sums=(
+    '9d5cd73919c0f664d0de318f7b5c3db484a40f96d8850486e7e66ec412e787dd'
+    '8c1bf9bf76695716f01d775377460cf5ae49a2061b0a38c2f4c0c8458c1cc1ac'
+    '89e5b2b6bcd2f63f843a2f9f20cc34eb4a2070db9301d9225fa47c359ebf7678'
+    'd19a51d160171995bf46bcd17c88e0741007335491a48f169759f4a0adb8442a'
+    'bf55fc99a45fc54a7dddaee81a01499209fb028bedff69e756fee629097c9215'
+    'e6efa7aac74ba7d63d295d10be06f2fec301512a8a191871f2ff9d9a37073783'
+)
 
 package() {
     install -Dm644 "$srcdir/os-release" "$pkgdir/usr/share/zankouria/os-release"
     install -Dm644 "$srcdir/NOTICE" "$pkgdir/usr/share/licenses/zankouria-base/NOTICE"
+    install -Dm644 "$srcdir/HARDWARE_COMPATIBILITY.md" \
+        "$pkgdir/usr/share/zankouria/docs/hardware-compatibility.md"
+    install -Dm755 "$srcdir/ucode-select" \
+        "$pkgdir/usr/lib/zankouria/hardware/ucode-select"
+    install -Dm755 "$srcdir/mkinitcpio-check" \
+        "$pkgdir/usr/lib/zankouria/hardware/mkinitcpio-check"
 
     install -d "$pkgdir/etc/zankouria"
     printf '0.1.0\n' > "$pkgdir/etc/zankouria/version"
     printf 'alpha\n' > "$pkgdir/etc/zankouria/channel"
     printf 'Zankouria Linux 0.1 (Alpha)\n' > "$pkgdir/etc/zankouria/release"
-
 }
