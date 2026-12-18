@@ -20,8 +20,12 @@ worktrees, `cwd`, `$startdir` ni al directorio `profiles/` del repositorio.
 ```text
 zankouria info                       identidad de la distribución
 zankouria system info                información del sistema/hardware/red
-zankouria doctor [--json]            diagnóstico no-root (incluye GPU/driver,
-                                     Plasma, repos, firmas, paquetes y config)
+zankouria doctor [--json]            diagnóstico no-root solo lectura (OS/kernel,
+                                     CPU/memoria/almacenamiento, GPU/driver/Vulkan,
+                                     Wi-Fi/Bluetooth/NetworkManager, microcódigo,
+                                     firmware, repos/firmas/Include/multilib,
+                                     KDE/Plasma/SDDM/servicios, paquetes, perfiles
+                                     y composición real FOSS/Mixed/Proprietary/Unknown)
 zankouria gpu info                   GPUs detectadas y driver vinculado en sysfs
 zankouria repo status                repositorios, Include resuelto y SigLevel
 zankouria welcome [--json]           bienvenida de primer arranque (solo lectura)
@@ -254,8 +258,12 @@ aviso transitorio.
   apagado forzado.
 - **Diagnóstico JSON:** `zankouria doctor --json` imprime únicamente el JSON
   de contrato (`schema_version`, `status`, `code`, `summary`, `checks`) desde
-  `doctor.build_report()` con exit 0/1/2; si el diagnóstico falla de forma
-  catastrófica devuelve JSON `BROKEN`/código 2 con `error`.
+  `doctor.build_report()` con exit 0/1/2; cada check lleva `id` ASCII estable,
+  `name`, `status` (`OK|INFO|WARN|ERROR`) y `detail`. Si el diagnóstico falla
+  de forma catastrófica devuelve JSON `BROKEN`/código 2 con `error`. El
+  diagnóstico es solo lectura, sin root ni comandos destructivos; no
+  certifica hardware/frameworks/GPU por paquetes presentes y no etiqueta
+  `FOSS-only` si hay `Mixed`/`Proprietary`/`Unknown`.
 - **Supresión limpia de Plasma Welcome Center (KDE `plasma-welcome`):** el
   paquete instala la configuración de sistema KConfig
   `/etc/xdg/plasma-welcomerc`:
