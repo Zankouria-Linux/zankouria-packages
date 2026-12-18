@@ -12,12 +12,15 @@ Selección pendiente de instaladores: `/etc/zankouria/profile-selection.json`.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import hashlib
 import importlib.util
 import json
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -30,10 +33,23 @@ from .util import human_bytes, run
 DEFAULT_PROFILES_ROOT = "/usr/share/zankouria/profiles"
 DEFAULT_STATE_DIR = "/var/lib/zankouria/profiles"
 DEFAULT_SELECTION_PATH = "/etc/zankouria/profile-selection.json"
+# Frontera de privilegios (H-06): el helper root y cualquier ejecución como
+# root solo aceptan estas rutas canónicas root-owned, nunca overrides de
+# argumentos/entorno del invocador.
+CANONICAL_PROFILES_ROOT = "/usr/share/zankouria/profiles"
+CANONICAL_STATE_DIR = "/var/lib/zankouria/profiles"
+CANONICAL_SELECTION_PATH = "/etc/zankouria/profile-selection.json"
+TRUSTED_UID = 0
+_FORCE_CANONICAL_COMMIT = contextvars.ContextVar(
+    "zankouria_force_canonical_commit", default=False
+)
 ROLES = ("required", "recommended", "optional")
 ROLE_RANK = {"required": 3, "recommended": 2, "optional": 1}
 NONFREE_CLASSES = ("Mixed", "Proprietary")
 PACKAGE_NAME_SAFE = set("abcdefghijklmnopqrstuvwxyz0123456789@._+-")
+# Tiempo de espera tras reenviar SIGINT/SIGTERM a pacman/helper antes de
+# devolver control sin matar el proceso ni tocar locks.
+PACMAN_SIGNAL_WAIT = 30
 _UNSET = object()
 _VALIDATORS: dict[str, tuple[int, object]] = {}
 
@@ -46,6 +62,437 @@ class ProfileError(Exception):
 
     def __str__(self) -> str:
         return f"{self.code}: {self.message}"
+
+
+class TransactionInterrupt(KeyboardInterrupt):
+    """SIGINT/SIGTERM recibido durante confirmación o transacción."""
+
+    def __init__(self, signum: int):
+        super().__init__(signum)
+        self.signum = int(signum)
+
+
+class TransactionSignalGuard:
+    """Registra intención de interrupción sin tocar locks ni matar hijos.
+
+    Con `raise` activo (por defecto) el primer SIGINT/SIGTERM lanza
+    TransactionInterrupt (subclase de KeyboardInterrupt) para despertar
+    esperas bloqueantes; `defer_raise()` solo registra la señal para no
+    interrumpir escrituras atómicas de estado ni la verificación final.
+    """
+
+    def __init__(self, signals=(signal.SIGINT, signal.SIGTERM)):
+        self._signals = tuple(signals)
+        self._previous: dict[int, object] = {}
+        self.signum: int | None = None
+        self._defer = 0
+        self._raised = False
+
+    def _handler(self, signum, frame):
+        self.signum = int(signum)
+        if self._defer == 0 and not self._raised:
+            self._raised = True
+            raise TransactionInterrupt(signum)
+
+    def __enter__(self):
+        try:
+            for sig in self._signals:
+                self._previous[sig] = signal.getsignal(sig)
+                signal.signal(sig, self._handler)
+        except (ValueError, OSError):
+            self._restore()
+        return self
+
+    def _restore(self):
+        for sig, previous in self._previous.items():
+            try:
+                signal.signal(sig, previous)
+            except (ValueError, OSError):
+                pass
+        self._previous.clear()
+
+    def __exit__(self, exc_type, exc, tb):
+        self._restore()
+        return False
+
+    @contextlib.contextmanager
+    def defer_raise(self):
+        self._defer += 1
+        try:
+            yield
+        finally:
+            self._defer -= 1
+
+    @property
+    def interrupted(self) -> bool:
+        return self.signum is not None
+
+
+def signal_name(signum: int) -> str:
+    try:
+        return signal.Signals(int(signum)).name
+    except (ValueError, TypeError):
+        return f"SIG{signum}"
+
+
+def _as_text(value) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value or "")
+
+
+def _interrupted_result(
+    signum: int, *, command=None, stdout="", stderr=""
+) -> dict:
+    return {
+        "returncode": 128 + int(signum),
+        "stdout": _as_text(stdout),
+        "stderr": _as_text(stderr),
+        "interrupted": True,
+        "signal": int(signum),
+        "command": list(command or []),
+        "skipped": False,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Frontera de privilegios: rutas canónicas root-owned y entorno sanitizado
+
+
+def _is_privileged_process() -> bool:
+    return getattr(os, "geteuid", lambda: 1)() == 0
+
+
+def _untrusted_path(message: str) -> ProfileError:
+    return ProfileError("UNTRUSTED_PATH", message)
+
+
+def _sanitize_relative_path(raw: str, label: str) -> Path:
+    path = Path(raw)
+    if not path.is_absolute():
+        raise _untrusted_path(f"{label}: ruta no absoluta {raw!r}")
+    if ".." in path.parts or "." in path.parts:
+        raise _untrusted_path(f"{label}: ruta con componentes no permitidos {raw!r}")
+    if raw != os.path.normpath(raw):
+        raise _untrusted_path(f"{label}: ruta no normalizada {raw!r}")
+    return path
+
+
+def _lstat_trusted(path: Path, *, label: str) -> os.stat_result:
+    try:
+        return os.lstat(path)
+    except FileNotFoundError as exc:
+        raise _untrusted_path(f"{label}: no existe {path}") from exc
+    except OSError as exc:
+        raise _untrusted_path(f"{label}: no se pudo inspeccionar {path}: {exc}") from exc
+
+
+def _check_trusted_stat(
+    st: os.stat_result,
+    path: Path,
+    *,
+    expected_uid: int,
+    label: str,
+    want_dir: bool,
+) -> None:
+    if stat.S_ISLNK(st.st_mode):
+        raise _untrusted_path(f"{label}: symlink no permitido en {path}")
+    if want_dir and not stat.S_ISDIR(st.st_mode):
+        raise _untrusted_path(f"{label}: se esperaba un directorio en {path}")
+    if not want_dir and not stat.S_ISREG(st.st_mode):
+        raise _untrusted_path(f"{label}: se esperaba un archivo regular en {path}")
+    if st.st_uid != expected_uid:
+        raise _untrusted_path(
+            f"{label}: {path} pertenece a uid {st.st_uid}, se requiere uid {expected_uid}"
+        )
+    if st.st_mode & 0o022:
+        raise _untrusted_path(
+            f"{label}: {path} permite escritura de grupo/otros "
+            f"(modo {stat.S_IMODE(st.st_mode):04o})"
+        )
+    if st.st_mode & 0o6000:
+        raise _untrusted_path(f"{label}: {path} tiene bits setuid/setgid prohibidos")
+
+
+def validate_trusted_profiles_tree(
+    root: str | Path,
+    *,
+    expected_uid: int = TRUSTED_UID,
+    check_ancestors: bool = True,
+) -> Path:
+    """Valida raíz de perfiles raíz-owned, sin symlinks ni escritura ajena."""
+    raw = os.fspath(root)
+    root_path = _sanitize_relative_path(raw, "profiles root")
+    if check_ancestors:
+        current = Path("/")
+        st_root = _lstat_trusted(current, label="profiles root")
+        _check_trusted_stat(
+            st_root, current, expected_uid=expected_uid, label="profiles root", want_dir=True
+        )
+        for part in root_path.parts[1:]:
+            current = current / part
+            st = _lstat_trusted(current, label="profiles root")
+            _check_trusted_stat(
+                st, current, expected_uid=expected_uid, label="profiles root", want_dir=True
+            )
+    else:
+        st = _lstat_trusted(root_path, label="profiles root")
+        _check_trusted_stat(
+            st, root_path, expected_uid=expected_uid, label="profiles root", want_dir=True
+        )
+    validator = root_path / "validate_profiles.py"
+    try:
+        validator_st = os.lstat(validator)
+    except FileNotFoundError as exc:
+        raise ProfileError(
+            "VALIDATOR_MISSING",
+            f"no se encontró el validador central en {validator}; "
+            "instala/actualiza el paquete zankouria-profiles",
+        ) from exc
+    except OSError as exc:
+        raise _untrusted_path(f"profiles root: no se pudo inspeccionar {validator}: {exc}") from exc
+    _check_trusted_stat(
+        validator_st,
+        validator,
+        expected_uid=expected_uid,
+        label="validador central",
+        want_dir=False,
+    )
+    def _walk_error(exc):
+        raise _untrusted_path(
+            f"profiles tree: no se pudo recorrer {exc.filename}: {exc}"
+        ) from exc
+
+    for dirpath, dirnames, filenames in os.walk(
+        root_path, followlinks=False, onerror=_walk_error
+    ):
+        for name in sorted(dirnames):
+            entry = Path(dirpath) / name
+            st = _lstat_trusted(entry, label="profiles tree")
+            _check_trusted_stat(
+                st, entry, expected_uid=expected_uid, label="profiles tree", want_dir=True
+            )
+        for name in sorted(filenames):
+            entry = Path(dirpath) / name
+            st = _lstat_trusted(entry, label="profiles tree")
+            _check_trusted_stat(
+                st, entry, expected_uid=expected_uid, label="profiles tree", want_dir=False
+            )
+    return root_path
+
+
+def _create_trusted_state_component(component: Path) -> None:
+    try:
+        os.mkdir(component, 0o755)
+    except FileExistsError:
+        pass
+    except OSError as exc:
+        raise ProfileError(
+            "STATE_INVALID",
+            f"no se pudo crear directorio de estado {component}: {exc}",
+        ) from exc
+    try:
+        os.chmod(component, 0o755)
+    except OSError as exc:
+        raise ProfileError(
+            "STATE_INVALID",
+            f"no se pudo ajustar permisos del estado {component}: {exc}",
+        ) from exc
+
+
+def validate_trusted_state_dir(
+    state_dir: str | Path,
+    *,
+    expected_uid: int = TRUSTED_UID,
+    check_ancestors: bool = True,
+    create: bool = False,
+) -> Path:
+    """Valida/crea state-dir root-owned 0755 sin symlinks; state.json 0644."""
+    raw = os.fspath(state_dir)
+    path = _sanitize_relative_path(raw, "state dir")
+    components = [Path("/")]
+    for part in path.parts[1:]:
+        components.append(components[-1] / part)
+    if check_ancestors:
+        st_root = _lstat_trusted(components[0], label="state dir")
+        _check_trusted_stat(
+            st_root, components[0], expected_uid=expected_uid, label="state dir", want_dir=True
+        )
+        missing = False
+        for component in components[1:]:
+            if missing:
+                _create_trusted_state_component(component)
+                st = _lstat_trusted(component, label="state dir")
+                _check_trusted_stat(
+                    st, component, expected_uid=expected_uid, label="state dir", want_dir=True
+                )
+                continue
+            try:
+                st = os.lstat(component)
+            except FileNotFoundError:
+                if not create:
+                    raise _untrusted_path(f"state dir: no existe {component}") from None
+                missing = True
+                _create_trusted_state_component(component)
+                st = _lstat_trusted(component, label="state dir")
+                _check_trusted_stat(
+                    st, component, expected_uid=expected_uid, label="state dir", want_dir=True
+                )
+            except OSError as exc:
+                raise _untrusted_path(
+                    f"state dir: no se pudo inspeccionar {component}: {exc}"
+                ) from exc
+            else:
+                _check_trusted_stat(
+                    st, component, expected_uid=expected_uid, label="state dir", want_dir=True
+                )
+    else:
+        try:
+            st = os.lstat(path)
+        except FileNotFoundError:
+            if not create:
+                raise _untrusted_path(f"state dir: no existe {path}") from None
+            _create_trusted_state_component(path)
+            st = _lstat_trusted(path, label="state dir")
+        except OSError as exc:
+            raise _untrusted_path(f"state dir: no se pudo inspeccionar {path}: {exc}") from exc
+        _check_trusted_stat(
+            st, path, expected_uid=expected_uid, label="state dir", want_dir=True
+        )
+    state_file = path / "state.json"
+    try:
+        file_st = os.lstat(state_file)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise _untrusted_path(
+            f"state file: no se pudo inspeccionar {state_file}: {exc}"
+        ) from exc
+    else:
+        _check_trusted_stat(
+            file_st,
+            state_file,
+            expected_uid=expected_uid,
+            label="state file",
+            want_dir=False,
+        )
+    return path
+
+
+def validate_privileged_paths(
+    root: str | Path,
+    state_dir: str | Path,
+    *,
+    expected_uid: int = TRUSTED_UID,
+    create_state: bool = True,
+) -> tuple[str, str]:
+    """Rutas exclusivamente canónicas para helper/root (H-06 fail-closed)."""
+    root_str = os.fspath(root)
+    state_str = os.fspath(state_dir)
+    if root_str != CANONICAL_PROFILES_ROOT:
+        raise _untrusted_path(
+            f"raíz de perfiles no canónica {root_str!r}; "
+            f"solo se permite {CANONICAL_PROFILES_ROOT}"
+        )
+    if state_str != CANONICAL_STATE_DIR:
+        raise _untrusted_path(
+            f"state-dir no canónico {state_str!r}; "
+            f"solo se permite {CANONICAL_STATE_DIR}"
+        )
+    if not os.path.lexists(CANONICAL_PROFILES_ROOT):
+        raise ProfileError(
+            "PROFILES_DIR_MISSING",
+            f"no se encontró el catálogo de perfiles instalado en "
+            f"{CANONICAL_PROFILES_ROOT}",
+        )
+    validate_trusted_profiles_tree(
+        CANONICAL_PROFILES_ROOT,
+        expected_uid=expected_uid,
+        check_ancestors=True,
+    )
+    validate_trusted_state_dir(
+        CANONICAL_STATE_DIR,
+        expected_uid=expected_uid,
+        check_ancestors=True,
+        create=create_state,
+    )
+    return CANONICAL_PROFILES_ROOT, CANONICAL_STATE_DIR
+
+
+def validate_trusted_selection_path(
+    path: str | Path, *, expected_uid: int = TRUSTED_UID
+) -> Path:
+    raw = os.fspath(path)
+    selection = _sanitize_relative_path(raw, "selection path")
+    if raw != CANONICAL_SELECTION_PATH:
+        raise _untrusted_path(
+            f"selection-file no canónico {raw!r}; "
+            f"solo se permite {CANONICAL_SELECTION_PATH}"
+        )
+    current = Path("/")
+    st_root = _lstat_trusted(current, label="selection path")
+    _check_trusted_stat(
+        st_root, current, expected_uid=expected_uid, label="selection path", want_dir=True
+    )
+    for part in selection.parts[1:]:
+        current = current / part
+        try:
+            st = os.lstat(current)
+        except FileNotFoundError:
+            # Un selection ausente se trata como estado vacío, sin tocar nada.
+            return selection
+        except OSError as exc:
+            raise _untrusted_path(
+                f"selection path: no se pudo inspeccionar {current}: {exc}"
+            ) from exc
+        want_dir = current != selection
+        _check_trusted_stat(
+            st,
+            current,
+            expected_uid=expected_uid,
+            label="selection path",
+            want_dir=want_dir,
+        )
+    return selection
+
+
+@contextlib.contextmanager
+def require_canonical_commit():
+    token = _FORCE_CANONICAL_COMMIT.set(True)
+    try:
+        yield
+    finally:
+        _FORCE_CANONICAL_COMMIT.reset(token)
+
+
+@contextlib.contextmanager
+def sanitized_privileged_environment():
+    """Sanitiza entorno/cwd antes de operar como root/helper privilegiado."""
+    saved_env = os.environ.copy()
+    try:
+        saved_cwd = os.getcwd()
+    except OSError:
+        saved_cwd = None
+    try:
+        for key in list(os.environ):
+            if key.startswith("PYTHON") or key.startswith("ZANKOURIA_"):
+                os.environ.pop(key, None)
+        for key in ("LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "LD_DEBUG"):
+            os.environ.pop(key, None)
+        os.environ["PATH"] = "/usr/bin:/bin"
+        try:
+            os.chdir("/")
+        except OSError:
+            pass
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(saved_env)
+        if saved_cwd is not None:
+            try:
+                os.chdir(saved_cwd)
+            except OSError:
+                pass
 
 
 # ---------------------------------------------------------------------------
@@ -95,16 +542,42 @@ def selection_path(explicit=None) -> Path:
     return Path(DEFAULT_SELECTION_PATH)
 
 
-def load_validator(root=None):
+def _trusted_root_requested(require_trusted) -> bool:
+    if require_trusted is None:
+        return _is_privileged_process()
+    return bool(require_trusted)
+
+
+def load_validator(root=None, *, require_trusted=None):
     """Carga y cachea el validador central instalado en la raíz de perfiles."""
+    trusted = _trusted_root_requested(require_trusted)
     root_path = Path(profiles_root(root))
-    if not root_path.is_dir():
+    if trusted:
+        if str(root_path) != CANONICAL_PROFILES_ROOT:
+            raise _untrusted_path(
+                f"raíz de perfiles no canónica {str(root_path)!r}; "
+                f"solo se permite {CANONICAL_PROFILES_ROOT} en proceso privilegiado"
+            )
+        if not os.path.lexists(CANONICAL_PROFILES_ROOT):
+            raise ProfileError(
+                "PROFILES_DIR_MISSING",
+                f"no se encontró el catálogo de perfiles instalado en "
+                f"{CANONICAL_PROFILES_ROOT}",
+            )
+        validate_trusted_profiles_tree(
+            CANONICAL_PROFILES_ROOT,
+            expected_uid=TRUSTED_UID,
+            check_ancestors=True,
+        )
+    elif not root_path.is_dir():
         raise ProfileError(
             "PROFILES_DIR_MISSING",
             f"no se encontró el catálogo de perfiles instalado en {root_path}; "
             "instala el paquete zankouria-profiles o usa --profiles-root",
         )
     validator_path = root_path / "validate_profiles.py"
+    if trusted:
+        validator_path = Path(CANONICAL_PROFILES_ROOT) / "validate_profiles.py"
     if not validator_path.is_file():
         raise ProfileError(
             "VALIDATOR_MISSING",
@@ -134,9 +607,10 @@ def load_validator(root=None):
     return module
 
 
-def load_assets(root=None):
-    v = load_validator(root)
-    pdir = Path(profiles_root(root))
+def load_assets(root=None, *, require_trusted=None):
+    trusted = _trusted_root_requested(require_trusted)
+    v = load_validator(root, require_trusted=trusted)
+    pdir = Path(CANONICAL_PROFILES_ROOT) if trusted else Path(profiles_root(root))
     try:
         catalog, profiles = v.validate_all(
             pdir, pdir / "catalog" / "verified-packages.yaml"
@@ -166,18 +640,56 @@ def installed_package_names() -> set[str] | None:
 # Estado y selección pendiente
 
 
-def read_state(state_dir=None, root=None) -> dict:
-    v = load_validator(root)
+def read_state(state_dir=None, root=None, *, require_trusted=None) -> dict:
+    trusted = _trusted_root_requested(require_trusted)
+    v = load_validator(root, require_trusted=trusted)
+    if trusted:
+        effective = state_dir_path(state_dir)
+        if effective != CANONICAL_STATE_DIR:
+            raise _untrusted_path(
+                f"state-dir no canónico {effective!r}; "
+                f"solo se permite {CANONICAL_STATE_DIR} en proceso privilegiado"
+            )
+        if not os.path.lexists(CANONICAL_STATE_DIR):
+            return v.empty_state()
+        validate_trusted_state_dir(
+            CANONICAL_STATE_DIR,
+            expected_uid=TRUSTED_UID,
+            check_ancestors=True,
+            create=False,
+        )
+        state_path = Path(CANONICAL_STATE_DIR) / "state.json"
+    else:
+        state_path = state_file_path(state_dir)
     try:
-        return v.read_state(state_file_path(state_dir))
+        return v.read_state(state_path)
     except v.ProfileError as exc:
         raise ProfileError(exc.code, exc.message) from exc
 
 
-def write_state(state: dict, state_dir=None, root=None) -> None:
-    v = load_validator(root)
+def write_state(
+    state: dict, state_dir=None, root=None, *, require_trusted=None
+) -> None:
+    trusted = _trusted_root_requested(require_trusted)
+    v = load_validator(root, require_trusted=trusted)
+    if trusted:
+        effective = state_dir_path(state_dir)
+        if effective != CANONICAL_STATE_DIR:
+            raise _untrusted_path(
+                f"state-dir no canónico {effective!r}; "
+                f"solo se permite {CANONICAL_STATE_DIR} en proceso privilegiado"
+            )
+        validate_trusted_state_dir(
+            CANONICAL_STATE_DIR,
+            expected_uid=TRUSTED_UID,
+            check_ancestors=True,
+            create=True,
+        )
+        state_path = Path(CANONICAL_STATE_DIR) / "state.json"
+    else:
+        state_path = state_file_path(state_dir)
     try:
-        v.write_state(state_file_path(state_dir), state)
+        v.write_state(state_path, state)
     except v.ProfileError as exc:
         raise ProfileError(exc.code, exc.message) from exc
 
@@ -187,10 +699,18 @@ def empty_state(v) -> dict:
 
 
 def read_pending_selection(
-    root=None, selection_file=None, profiles: dict | None = None
+    root=None,
+    selection_file=None,
+    profiles: dict | None = None,
+    *,
+    require_trusted=None,
 ) -> dict:
-    v = load_validator(root)
+    trusted = _trusted_root_requested(require_trusted)
+    v = load_validator(root, require_trusted=trusted)
     path = selection_path(selection_file)
+    if trusted:
+        validate_trusted_selection_path(path, expected_uid=TRUSTED_UID)
+        path = Path(CANONICAL_SELECTION_PATH)
     try:
         return v.read_pending_selection(path, profiles=profiles)
     except v.ProfileError as exc:
@@ -573,6 +1093,30 @@ def _sanitize_package_name(name: str) -> bool:
     )
 
 
+def _trusted_privileged_binary(path: str | None) -> str | None:
+    """Rechaza binarios de elevación existentes que no sean root-owned seguros."""
+    if not path:
+        return None
+    candidate = Path(str(path))
+    if not candidate.is_absolute():
+        return None
+    try:
+        st = os.lstat(candidate)
+    except FileNotFoundError:
+        # Compatibilidad con dobles de test que simulan rutas absolutas; un
+        # binario inexistente no puede elevarse.
+        return str(candidate)
+    except OSError:
+        return None
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        return None
+    if st.st_uid != TRUSTED_UID or st.st_mode & 0o022:
+        return None
+    # sudo/pkexec son setuid root legítimos; solo se exige root-owned y sin
+    # escritura para grupo/otros.
+    return str(candidate)
+
+
 class PacmanTransactionBackend:
     """Backend real pacman (aislado) + commit atómico del estado.
 
@@ -621,12 +1165,15 @@ class PacmanTransactionBackend:
             }
         argv = ["pacman", "-S", "--needed", "--noconfirm", "--", *packages]
         try:
+            # Sesión propia: el padre reenvía la señal una sola vez y espera a
+            # que pacman termine su limpieza (sin kill -9 ni retirar db.lck).
             proc = subprocess.Popen(
                 argv,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
                 shell=False,
+                start_new_session=True,
             )
         except OSError as exc:
             return {
@@ -638,65 +1185,231 @@ class PacmanTransactionBackend:
                 "skipped": False,
             }
         interrupted = False
+        signum = None
+        stdout = ""
+        stderr = ""
         try:
             stdout, stderr = proc.communicate()
             rc = proc.returncode
-        except KeyboardInterrupt:
+        except (KeyboardInterrupt, TransactionInterrupt) as exc:
             interrupted = True
+            signum = getattr(exc, "signum", signal.SIGINT)
             try:
-                proc.send_signal(signal.SIGINT)
+                proc.send_signal(signum)
             except OSError:
                 pass
             try:
-                stdout, stderr = proc.communicate(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                stdout, stderr = proc.communicate()
-            rc = proc.returncode if proc.returncode is not None else 130
-        return {
+                stdout, stderr = proc.communicate(timeout=PACMAN_SIGNAL_WAIT)
+                rc = proc.returncode
+            except subprocess.TimeoutExpired as exc:
+                # No matar pacman ni borrar locks: se devuelve control y la
+                # verificación con pacman -Qq reflejará el estado real.
+                stdout = exc.output or stdout
+                stderr = exc.stderr or stderr
+                rc = proc.returncode if proc.returncode is not None else 128 + signum
+            except (KeyboardInterrupt, TransactionInterrupt):
+                try:
+                    stdout, stderr = proc.communicate(timeout=PACMAN_SIGNAL_WAIT)
+                    rc = proc.returncode
+                except (subprocess.TimeoutExpired, OSError):
+                    rc = proc.returncode if proc.returncode is not None else 128 + signum
+            except OSError:
+                rc = proc.returncode if proc.returncode is not None else 128 + signum
+        if not interrupted and isinstance(rc, int) and rc < 0:
+            # Hijo terminado por SIGINT/SIGTERM (p. ej. señal externa).
+            child_signal = -rc
+            if child_signal in (signal.SIGINT, signal.SIGTERM):
+                interrupted = True
+                signum = child_signal
+        result = {
             "returncode": rc,
-            "stdout": stdout or "",
-            "stderr": stderr or "",
+            "stdout": _as_text(stdout),
+            "stderr": _as_text(stderr),
             "interrupted": interrupted,
             "command": argv,
             "skipped": False,
         }
+        if signum is not None:
+            result["signal"] = int(signum)
+        return result
 
     def _privileged_command(self, request: dict) -> list[str] | None:
-        root_path = str(profiles_root(request.get("root")))
+        root_path = profiles_root(request.get("root"))
         state_dir = state_dir_path(request.get("state_dir"))
-        zankouria_bin = shutil.which("zankouria")
-        if not zankouria_bin:
-            argv0 = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
-            if argv0 and os.path.isfile(argv0):
-                zankouria_bin = argv0
+        if root_path != CANONICAL_PROFILES_ROOT or state_dir != CANONICAL_STATE_DIR:
+            raise ProfileError(
+                "PRIVILEGE_REQUIRED",
+                "elevación rechazada: solo se permiten las rutas canónicas "
+                f"{CANONICAL_PROFILES_ROOT} y {CANONICAL_STATE_DIR}; "
+                "no se invocó pkexec/sudo ni se modificó el sistema",
+            )
+        profile_ids = [str(pid) for pid in request.get("profile_ids", [])]
+        include_optional = [str(name) for name in request.get("include_optional", [])]
+        if not profile_ids or any(not _sanitize_package_name(pid) for pid in profile_ids):
+            raise ProfileError("INVALID_ARGUMENT", "IDs de perfil inválidos para elevación")
+        if any(not _sanitize_package_name(name) for name in include_optional):
+            raise ProfileError(
+                "INVALID_ARGUMENT", "paquetes opcionales inválidos para elevación"
+            )
+        zankouria_bin = None
+        if os.path.lexists("/usr/bin/zankouria"):
+            zankouria_bin = _trusted_privileged_binary("/usr/bin/zankouria")
+            if zankouria_bin is None:
+                return None
+        else:
+            candidate = shutil.which("zankouria")
+            if not candidate:
+                argv0 = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
+                if argv0 and os.path.isfile(argv0):
+                    candidate = argv0
+            zankouria_bin = _trusted_privileged_binary(candidate)
         if not zankouria_bin:
             return None
-        helper = [
-            zankouria_bin,
-            "profile",
-            "_commit",
-            "--profiles-root",
-            root_path,
-            "--state-dir",
-            state_dir,
-        ]
+        # El helper fija internamente las rutas canónicas: nunca recibe rutas
+        # controladas por el invocador.
+        helper = [zankouria_bin, "profile", "_commit"]
         if request.get("accept_mixed"):
             helper.append("--accept-mixed")
         if request.get("accept_proprietary"):
             helper.append("--accept-proprietary")
-        for name in request.get("include_optional", []):
-            helper.extend(["--include-optional", str(name)])
+        for name in include_optional:
+            helper.extend(["--include-optional", name])
         helper.append("--")
-        helper.extend(str(pid) for pid in request.get("profile_ids", []))
-        pkexec = shutil.which("pkexec")
+        helper.extend(profile_ids)
+        pkexec = _trusted_privileged_binary(shutil.which("pkexec"))
         graphical = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
         if pkexec and graphical:
             return [pkexec, *helper]
-        sudo = shutil.which("sudo")
+        sudo = _trusted_privileged_binary(shutil.which("sudo"))
         if sudo:
             return [sudo, "--", *helper]
         return None
+
+    def _run_privileged(self, cmd: list[str]) -> tuple[int, int | None]:
+        """Ejecuta el helper privilegiado y devuelve (rc, señal recibida)."""
+        if self._privilege_runner is not None:
+            with TransactionSignalGuard() as guard:
+                try:
+                    rc = int(self._privilege_runner(cmd))
+                except TransactionInterrupt as exc:
+                    return 128 + exc.signum, exc.signum
+                except KeyboardInterrupt:
+                    return 128 + signal.SIGINT, signal.SIGINT
+                except (OSError, ValueError) as exc:
+                    raise ProfileError(
+                        "PRIVILEGE_REQUIRED",
+                        f"no se pudo solicitar elevación de privilegios: {exc}",
+                    ) from exc
+            return rc, guard.signum
+        try:
+            proc = subprocess.Popen(cmd, shell=False)
+        except OSError as exc:
+            raise ProfileError(
+                "PRIVILEGE_REQUIRED",
+                f"no se pudo solicitar elevación de privilegios: {exc}",
+            ) from exc
+        signum = None
+        with TransactionSignalGuard() as guard:
+            try:
+                rc = int(proc.wait())
+            except TransactionInterrupt as exc:
+                signum = exc.signum
+            except KeyboardInterrupt:
+                signum = signal.SIGINT
+            except OSError as exc:
+                raise ProfileError(
+                    "PRIVILEGE_REQUIRED",
+                    f"no se pudo completar la elevación de privilegios: {exc}",
+                ) from exc
+            if signum is not None:
+                try:
+                    proc.send_signal(signum)
+                except OSError:
+                    pass
+                try:
+                    with guard.defer_raise():
+                        rc = int(proc.wait(timeout=PACMAN_SIGNAL_WAIT))
+                except subprocess.TimeoutExpired:
+                    # No matar helper/pacman: su estado real se consulta abajo.
+                    rc = int(proc.returncode) if proc.returncode is not None else 128 + signum
+            else:
+                rc = int(rc)
+        if guard.signum is not None and signum is None:
+            signum = guard.signum
+        return rc, signum
+
+    def _privileged_failure(
+        self,
+        request: dict,
+        state_file: Path,
+        before: int | None,
+        rc: int,
+        signum: int | None = None,
+        state_error: str = "",
+    ) -> dict:
+        transaction = None
+        transaction_interrupted = bool(signum is not None)
+        state_changed = False
+        read_error = state_error
+        try:
+            if state_file.is_file():
+                after = state_file.stat().st_mtime_ns
+                state_changed = before is None or after != before
+                v = load_validator(request.get("root"))
+                doc = v.read_state(state_file)
+                for pid in request.get("profile_ids", []):
+                    rec = doc.get("profiles", {}).get(pid)
+                    if rec:
+                        transaction = rec.get("transaction", {})
+                        if transaction.get("status") == "interrupted":
+                            transaction_interrupted = True
+        except ProfileError as exc:
+            read_error = exc.message
+        except Exception:
+            pass
+        if transaction is None:
+            if read_error and not state_changed and signum is None:
+                raise ProfileError("STATE_INVALID", read_error)
+            if state_changed or read_error:
+                return {
+                    "ok": False,
+                    "applied": True,
+                    "mode": "pacman",
+                    "backend": self.name,
+                    "returncode": rc,
+                    "exit_code": 5,
+                    "error_code": "TRANSACTION_INTERRUPTED" if signum is not None else "STATE_INVALID",
+                    "error_message": (
+                        read_error
+                        or "la transacción privilegiada modificó el estado sin registro legible; "
+                        "revisa `zankouria profile installed`"
+                    ),
+                    "privileged": True,
+                }
+            raise ProfileError(
+                "PRIVILEGE_REQUIRED",
+                "la elevación de privilegios fue cancelada o falló; no se modificó el sistema",
+            )
+        code = "TRANSACTION_INTERRUPTED" if transaction_interrupted else "PACMAN_FAILED"
+        message = (
+            transaction.get("error")
+            or (
+                f"transacción interrumpida por señal {signal_name(signum)}"
+                if signum is not None
+                else f"la transacción pacman falló (código {rc})"
+            )
+        )
+        return {
+            "ok": False,
+            "applied": True,
+            "mode": "pacman",
+            "backend": self.name,
+            "returncode": transaction.get("returncode", rc),
+            "exit_code": 5,
+            "error_code": code,
+            "error_message": message,
+            "privileged": True,
+        }
 
     def _execute_privileged(self, request: dict) -> dict:
         cmd = self._privileged_command(request)
@@ -713,18 +1426,8 @@ class PacmanTransactionBackend:
                 before = state_file.stat().st_mtime_ns
         except OSError:
             before = None
-        try:
-            if self._privilege_runner is not None:
-                rc = int(self._privilege_runner(cmd))
-            else:
-                completed = subprocess.run(cmd, check=False)
-                rc = int(completed.returncode)
-        except (OSError, ValueError) as exc:
-            raise ProfileError(
-                "PRIVILEGE_REQUIRED",
-                f"no se pudo solicitar elevación de privilegios: {exc}",
-            ) from exc
-        if rc == 0:
+        rc, signum = self._run_privileged(cmd)
+        if rc == 0 and signum is None:
             return {
                 "ok": True,
                 "applied": True,
@@ -736,49 +1439,9 @@ class PacmanTransactionBackend:
                 "error_message": "",
                 "privileged": True,
             }
-        # Si el helper llegó a escribir estado/transacción, reflejar su error real.
-        transaction = None
-        transaction_interrupted = False
-        try:
-            if state_file.is_file():
-                after = state_file.stat().st_mtime_ns
-                v = load_validator(request.get("root"))
-                doc = v.read_state(state_file)
-                for pid in request.get("profile_ids", []):
-                    rec = doc.get("profiles", {}).get(pid)
-                    if rec:
-                        transaction = rec.get("transaction", {})
-                        transaction_interrupted = transaction.get("status") == "interrupted"
-                if after == before and transaction is None:
-                    raise ProfileError(
-                        "PRIVILEGE_REQUIRED",
-                        "la elevación de privilegios fue cancelada o falló; no se modificó el sistema",
-                    )
-        except ProfileError:
-            raise
-        except Exception:
-            pass
-        if transaction is None:
-            raise ProfileError(
-                "PRIVILEGE_REQUIRED",
-                "la elevación de privilegios no completó la transacción; no se modificó el sistema",
-            )
-        code = "TRANSACTION_INTERRUPTED" if transaction_interrupted else "PACMAN_FAILED"
-        message = (
-            transaction.get("error")
-            or f"la transacción pacman falló (código {rc})"
+        return self._privileged_failure(
+            request, state_file, before, rc, signum=signum
         )
-        return {
-            "ok": False,
-            "applied": True,
-            "mode": "pacman",
-            "backend": self.name,
-            "returncode": transaction.get("returncode", rc),
-            "exit_code": 5,
-            "error_code": code,
-            "error_message": message,
-            "privileged": True,
-        }
 
 
 def transaction_backend():
@@ -858,12 +1521,16 @@ def _updated_record(
     }
     rc = result.get("returncode")
     interrupted = bool(result.get("interrupted"))
+    signum = result.get("signal")
     stderr = str(result.get("stderr", "") or "")
     stdout = str(result.get("stdout", "") or "")
     error = ""
     if interrupted:
         tstatus = "interrupted"
-        error = "transacción interrumpida por señal"
+        if isinstance(signum, int) and not isinstance(signum, bool):
+            error = f"transacción interrumpida por señal {signal_name(signum)} ({signum})"
+        else:
+            error = "transacción interrumpida por señal"
     elif installed_after is None:
         tstatus = "failed"
         error = "no se pudo consultar pacman -Qq para verificar el estado final"
@@ -893,216 +1560,275 @@ def _updated_record(
     return updated
 
 
-def commit_install(request: dict, *, pacman_runner) -> dict:
+def commit_install(
+    request: dict, *, pacman_runner, enforce_canonical: bool | None = None
+) -> dict:
     """Revalida catálogo/manifiestos/plan, registra pending y ejecuta pacman.
 
     Orden seguro: validar → escribir estado `pending` atómico → ejecutar
     pacman → verificar con pacman -Qq → escribir estado final atómico.
-    La interrupción conserva el registro pending/parcial real; no hay rollback
-    automático.
+    SIGINT/SIGTERM se registran: si llegan antes de pacman no se lanza pacman;
+    si llegan durante pacman se reenvían al hijo y se espera su salida sin
+    matarlo ni retirar locks. La verificación real manda sobre el registro;
+    no hay rollback automático.
+
+    H-06: cuando el proceso es root y ejecuta el backend real (o el helper
+    privilegiado lo pide explícitamente), solo se admiten raíces canónicas
+    root-owned y el entorno/cwd se sanitizan antes de cargar el validador o
+    lanzar pacman. Tests con `pacman_runner` inyectado (fake root) conservan
+    sus fixtures sin tocar el sistema real.
     """
-    root_path = profiles_root(request.get("root"))
-    v, pdir, catalog, profiles = load_assets(root_path)
-    info = system.collect()
-    repo_data = repo_summary()
-    installed_before = _installed_package_names()
-    plan = _wrap(
-        v,
-        v.build_plan,
-        catalog,
-        profiles,
-        list(request.get("profile_ids", [])),
-        system_info=info,
-        repo_data=repo_data,
-        include_optional=list(request.get("include_optional", [])),
-        installed_packages=installed_before,
-    )
-    if not plan["ok"]:
-        issues = "; ".join(
-            f"{item['code']}: {item['message']}"
-            for item in plan["issues"]
-            if item.get("severity", "error") == "error"
+    if enforce_canonical is None:
+        runner_is_real = pacman_runner is PacmanTransactionBackend._run_pacman_subprocess
+        enforce_canonical = bool(
+            _FORCE_CANONICAL_COMMIT.get()
+            or (_is_privileged_process() and runner_is_real)
         )
-        raise ProfileError("PLAN_INVALID", f"plan inválido en revalidación: {issues}")
-    mixed_present = bool(plan.get("mixed_packages"))
-    proprietary_present = bool(plan.get("proprietary_packages"))
-    if plan.get("requires_explicit_consent"):
-        if mixed_present and not request.get("accept_mixed"):
-            raise ProfileError(
-                "CONSENT_REQUIRED",
-                "el plan contiene paquetes Mixed y no se aceptó explícitamente (--accept-mixed / prompt)",
+    if enforce_canonical:
+        with sanitized_privileged_environment():
+            return _commit_install_inner(
+                request, pacman_runner=pacman_runner, enforce_canonical=True
             )
-        if proprietary_present and not request.get("accept_proprietary"):
-            raise ProfileError(
-                "CONSENT_REQUIRED",
-                "el plan contiene paquetes Proprietary y no se aceptó explícitamente "
-                "(--accept-proprietary / prompt)",
-            )
-
-    state_path = state_file_path(request.get("state_dir"))
-    try:
-        state = v.read_state(state_path)
-    except v.ProfileError as exc:
-        raise ProfileError(exc.code, exc.message) from exc
-    now = v.utc_now()
-    requested_ids = list(dict.fromkeys(request.get("profile_ids", [])))
-    for pid in requested_ids:
-        if pid not in profiles:
-            raise ProfileError("UNKNOWN_PROFILE", f"perfil desconocido {pid!r}")
-    nonfree_accepted = sorted(
-        (plan.get("mixed_packages", []) if request.get("accept_mixed") else [])
-        + (plan.get("proprietary_packages", []) if request.get("accept_proprietary") else [])
+    return _commit_install_inner(
+        request, pacman_runner=pacman_runner, enforce_canonical=False
     )
-    consent = {
-        "plan_confirmed": True,
-        "mixed_accepted": bool(request.get("accept_mixed")) and mixed_present,
-        "proprietary_accepted": bool(request.get("accept_proprietary")) and proprietary_present,
-        "accepted_at": now,
-        "packages": nonfree_accepted,
-    }
-    new_state = json.loads(json.dumps(state))
-    new_state["updated_at"] = now
-    for pid in requested_ids:
-        new_state["profiles"][pid] = _record_for_plan(
-            pid,
-            plan,
-            include_optional=request.get("include_optional", []),
-            consent=consent,
-            now=now,
-            existing=state.get("profiles", {}).get(pid),
-        )
-    try:
-        v.write_state(state_path, new_state)
-    except v.ProfileError as exc:
-        raise ProfileError(exc.code, exc.message) from exc
 
-    packages = list(plan.get("to_install", []))
-    result = None
-    try:
-        result = pacman_runner(packages)
-    except KeyboardInterrupt:
-        result = {
-            "returncode": 130,
-            "stdout": "",
-            "stderr": "",
-            "interrupted": True,
-            "command": [],
-            "skipped": False,
-        }
-    except ProfileError as exc:
-        # Errores internos de invocación (p.ej. nombre inválido) tras pending:
-        # registrar fallo real antes de propagar.
-        now_fail = v.utc_now()
-        fail_state = json.loads(json.dumps(new_state))
-        fail_state["updated_at"] = now_fail
-        for pid in requested_ids:
-            rec = json.loads(json.dumps(fail_state["profiles"][pid]))
-            rec["status"] = "failed"
-            rec["updated_at"] = now_fail
-            rec["transaction"].update(
-                {
-                    "status": "failed",
-                    "returncode": None,
-                    "finished_at": now_fail,
-                    "error": f"{exc.code}: {exc.message}"[:500],
+
+def _commit_install_inner(
+    request: dict, *, pacman_runner, enforce_canonical: bool
+) -> dict:
+    with TransactionSignalGuard() as guard:
+        with guard.defer_raise():
+            root_input = profiles_root(request.get("root"))
+            state_input = state_dir_path(request.get("state_dir"))
+            if enforce_canonical:
+                root_path, state_dir_value = validate_privileged_paths(
+                    root_input,
+                    state_input,
+                    expected_uid=TRUSTED_UID,
+                    create_state=True,
+                )
+            else:
+                root_path, state_dir_value = root_input, state_input
+            v, pdir, catalog, profiles = load_assets(
+                root_path, require_trusted=enforce_canonical
+            )
+            info = system.collect()
+            repo_data = repo_summary()
+            installed_before = _installed_package_names()
+            plan = _wrap(
+                v,
+                v.build_plan,
+                catalog,
+                profiles,
+                list(request.get("profile_ids", [])),
+                system_info=info,
+                repo_data=repo_data,
+                include_optional=list(request.get("include_optional", [])),
+                installed_packages=installed_before,
+            )
+            if not plan["ok"]:
+                issues = "; ".join(
+                    f"{item['code']}: {item['message']}"
+                    for item in plan["issues"]
+                    if item.get("severity", "error") == "error"
+                )
+                raise ProfileError("PLAN_INVALID", f"plan inválido en revalidación: {issues}")
+            if not plan.get("installed_known"):
+                raise ProfileError(
+                    "PACKAGE_QUERY_UNAVAILABLE",
+                    "no se pudo consultar pacman -Qq para verificar el estado real; "
+                    "no se escribió estado ni se ejecutó pacman",
+                )
+            mixed_present = bool(plan.get("mixed_packages"))
+            proprietary_present = bool(plan.get("proprietary_packages"))
+            if plan.get("requires_explicit_consent"):
+                if mixed_present and not request.get("accept_mixed"):
+                    raise ProfileError(
+                        "CONSENT_REQUIRED",
+                        "el plan contiene paquetes Mixed y no se aceptó explícitamente (--accept-mixed / prompt)",
+                    )
+                if proprietary_present and not request.get("accept_proprietary"):
+                    raise ProfileError(
+                        "CONSENT_REQUIRED",
+                        "el plan contiene paquetes Proprietary y no se aceptó explícitamente "
+                        "(--accept-proprietary / prompt)",
+                    )
+
+            state_path = Path(state_dir_value) / "state.json"
+            try:
+                state = v.read_state(state_path)
+            except v.ProfileError as exc:
+                raise ProfileError(exc.code, exc.message) from exc
+            now = v.utc_now()
+            requested_ids = list(dict.fromkeys(request.get("profile_ids", [])))
+            for pid in requested_ids:
+                if pid not in profiles:
+                    raise ProfileError("UNKNOWN_PROFILE", f"perfil desconocido {pid!r}")
+            nonfree_accepted = sorted(
+                (plan.get("mixed_packages", []) if request.get("accept_mixed") else [])
+                + (plan.get("proprietary_packages", []) if request.get("accept_proprietary") else [])
+            )
+            consent = {
+                "plan_confirmed": True,
+                "mixed_accepted": bool(request.get("accept_mixed")) and mixed_present,
+                "proprietary_accepted": bool(request.get("accept_proprietary")) and proprietary_present,
+                "accepted_at": now,
+                "packages": nonfree_accepted,
+            }
+            new_state = json.loads(json.dumps(state))
+            new_state["updated_at"] = now
+            for pid in requested_ids:
+                new_state["profiles"][pid] = _record_for_plan(
+                    pid,
+                    plan,
+                    include_optional=request.get("include_optional", []),
+                    consent=consent,
+                    now=now,
+                    existing=state.get("profiles", {}).get(pid),
+                )
+            try:
+                v.write_state(state_path, new_state)
+            except v.ProfileError as exc:
+                raise ProfileError(exc.code, exc.message) from exc
+
+        packages = list(plan.get("to_install", []))
+        runner_error_code = ""
+        if guard.interrupted:
+            # Señal recibida antes de lanzar pacman: no se ejecuta la
+            # transacción; se registra intención interrumpida y estado real.
+            result = _interrupted_result(guard.signum)
+        else:
+            try:
+                result = pacman_runner(packages)
+            except TransactionInterrupt as exc:
+                result = _interrupted_result(exc.signum)
+            except KeyboardInterrupt:
+                result = _interrupted_result(signal.SIGINT)
+            except ProfileError as exc:
+                # Error interno tras pending (p. ej. nombre inválido): se
+                # registra fallo verificado con el estado real, nunca completed.
+                runner_error_code = exc.code
+                result = {
+                    "returncode": 1,
+                    "stdout": "",
+                    "stderr": f"{exc.code}: {exc.message}",
+                    "interrupted": False,
+                    "command": [],
+                    "skipped": False,
                 }
-            )
-            fail_state["profiles"][pid] = rec
-        try:
-            v.write_state(state_path, fail_state)
-        except v.ProfileError:
-            pass
-        raise
-    if not isinstance(result, dict):
-        result = {
-            "returncode": 1,
-            "stdout": "",
-            "stderr": "backend no devolvió resultado válido",
-            "interrupted": False,
-            "command": [],
-        }
-    installed_after = _installed_package_names()
-    now_final = v.utc_now()
-    final_state = json.loads(json.dumps(new_state))
-    final_state["updated_at"] = now_final
-    for pid in requested_ids:
-        final_state["profiles"][pid] = _updated_record(
-            new_state["profiles"][pid], plan, result, installed_after, now_final
-        )
-    try:
-        v.write_state(state_path, final_state)
-    except v.ProfileError as exc:
-        return {
-            "ok": False,
-            "applied": True,
-            "mode": "pacman",
-            "backend": "pacman",
-            "returncode": result.get("returncode"),
-            "exit_code": 5,
-            "error_code": exc.code,
-            "error_message": f"transacción ejecutada pero no se pudo escribir estado final: {exc.message}",
-            "stdout": result.get("stdout", ""),
-            "stderr": result.get("stderr", ""),
-            "interrupted": bool(result.get("interrupted")),
-            "rollback": "none",
-            "records": final_state["profiles"],
-        }
-    missing = [
-        name
-        for pid in requested_ids
-        for name in final_state["profiles"][pid]["verification"]["missing"]
-    ]
-    interrupted = bool(result.get("interrupted"))
-    rc = result.get("returncode")
-    if interrupted:
-        ok = False
-        code = "TRANSACTION_INTERRUPTED"
-        exit_code = 5
-        message = "transacción interrumpida; estado parcial registrado"
-    elif installed_after is None:
-        ok = False
-        code = "PACKAGE_QUERY_UNAVAILABLE"
-        exit_code = 5
-        message = "transacción ejecutada pero pacman -Qq no disponible para verificar"
-    elif rc != 0:
-        ok = False
-        code = "PACMAN_FAILED"
-        exit_code = 5
-        message = "pacman falló; " + (
-            str(result.get("stderr", "")).strip()
-            or str(result.get("stdout", "")).strip()
-            or f"código {rc}"
-        )
-    elif missing:
-        ok = False
-        code = "VERIFICATION_FAILED"
-        exit_code = 5
-        message = f"verificación final: faltan paquetes {', '.join(missing)}"
-    else:
-        ok = True
-        code = ""
-        exit_code = 0
-        message = "transacción completada y verificada con pacman -Qq"
-    return {
-        "ok": ok,
-        "applied": True,
-        "mode": "pacman",
-        "backend": "pacman",
-        "returncode": rc,
-        "exit_code": exit_code,
-        "error_code": code,
-        "error_message": message,
-        "stdout": result.get("stdout", ""),
-        "stderr": result.get("stderr", ""),
-        "interrupted": interrupted,
-        "command": result.get("command", []),
-        "skipped": bool(result.get("skipped")),
-        "rollback": "none",
-        "missing": missing,
-        "records": {
-            pid: final_state["profiles"][pid] for pid in requested_ids
-        },
-    }
+            except Exception as exc:
+                runner_error_code = "PACMAN_FAILED"
+                result = {
+                    "returncode": 1,
+                    "stdout": "",
+                    "stderr": f"backend de transacción falló: {type(exc).__name__}: {exc}",
+                    "interrupted": False,
+                    "command": [],
+                    "skipped": False,
+                }
+        if not isinstance(result, dict):
+            result = {
+                "returncode": 1,
+                "stdout": "",
+                "stderr": "backend no devolvió resultado válido",
+                "interrupted": False,
+                "command": [],
+                "skipped": False,
+            }
+        with guard.defer_raise():
+            installed_after = _installed_package_names()
+            now_final = v.utc_now()
+            final_state = json.loads(json.dumps(new_state))
+            final_state["updated_at"] = now_final
+            for pid in requested_ids:
+                final_state["profiles"][pid] = _updated_record(
+                    new_state["profiles"][pid], plan, result, installed_after, now_final
+                )
+            try:
+                v.write_state(state_path, final_state)
+            except v.ProfileError as exc:
+                return {
+                    "ok": False,
+                    "applied": True,
+                    "mode": "pacman",
+                    "backend": "pacman",
+                    "returncode": result.get("returncode"),
+                    "exit_code": 5,
+                    "error_code": exc.code,
+                    "error_message": f"transacción ejecutada pero no se pudo escribir estado final: {exc.message}",
+                    "stdout": result.get("stdout", ""),
+                    "stderr": result.get("stderr", ""),
+                    "interrupted": bool(result.get("interrupted")),
+                    "command": result.get("command", []),
+                    "rollback": "none",
+                    "records": final_state["profiles"],
+                }
+            missing = [
+                name
+                for pid in requested_ids
+                for name in final_state["profiles"][pid]["verification"]["missing"]
+            ]
+            interrupted = bool(result.get("interrupted"))
+            rc = result.get("returncode")
+            if interrupted:
+                ok = False
+                code = "TRANSACTION_INTERRUPTED"
+                exit_code = 5
+                message = (
+                    "transacción interrumpida"
+                    + (
+                        f" por señal {signal_name(result['signal'])}"
+                        if isinstance(result.get("signal"), int)
+                        else ""
+                    )
+                    + "; estado real registrado (sin reversión automática)"
+                )
+            elif installed_after is None:
+                ok = False
+                code = "PACKAGE_QUERY_UNAVAILABLE"
+                exit_code = 5
+                message = "transacción ejecutada pero pacman -Qq no disponible para verificar"
+            elif rc != 0:
+                ok = False
+                code = runner_error_code or "PACMAN_FAILED"
+                exit_code = 5
+                message = "pacman falló; " + (
+                    str(result.get("stderr", "")).strip()
+                    or str(result.get("stdout", "")).strip()
+                    or f"código {rc}"
+                )
+            elif missing:
+                ok = False
+                code = "VERIFICATION_FAILED"
+                exit_code = 5
+                message = f"verificación final: faltan paquetes {', '.join(missing)}"
+            else:
+                ok = True
+                code = ""
+                exit_code = 0
+                message = "transacción completada y verificada con pacman -Qq"
+            return {
+                "ok": ok,
+                "applied": True,
+                "mode": "pacman",
+                "backend": "pacman",
+                "returncode": rc,
+                "exit_code": exit_code,
+                "error_code": code,
+                "error_message": message,
+                "stdout": result.get("stdout", ""),
+                "stderr": result.get("stderr", ""),
+                "interrupted": interrupted,
+                "signal": result.get("signal"),
+                "command": result.get("command", []),
+                "skipped": bool(result.get("skipped")),
+                "rollback": "none",
+                "missing": missing,
+                "records": {
+                    pid: final_state["profiles"][pid] for pid in requested_ids
+                },
+            }
 
 
 # ---------------------------------------------------------------------------
@@ -1510,6 +2236,14 @@ def format_installed_report(
         )
         if item.get("detail"):
             lines.append(f"  {item['detail']}")
+        tx = item.get("transaction") or {}
+        if isinstance(tx, dict) and tx.get("status") and tx.get("status") != "completed":
+            detail = f"  Transacción: {tx.get('status')}"
+            if tx.get("returncode") is not None:
+                detail += f" · rc={tx.get('returncode')}"
+            if tx.get("error"):
+                detail += f" · {tx.get('error')}"
+            lines.append(detail)
         if item.get("missing"):
             lines.append("  Paquetes faltantes: " + ", ".join(item["missing"]))
         if item.get("corrective"):
