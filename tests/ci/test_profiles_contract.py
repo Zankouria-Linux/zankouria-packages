@@ -222,6 +222,24 @@ class TestRealProfiles(unittest.TestCase):
         self.assertFalse(profiles["amd-gpu-compute"]["gpu_addon"]["requires_explicit_consent"])
         self.assertFalse(profiles["intel-gpu-compute"]["gpu_addon"]["requires_explicit_consent"])
 
+    def test_composition_diagnostics_helpers_fail_closed(self):
+        catalog, profiles = vp.validate_all(PROFILES, CATALOG_PATH)
+        counts = vp.catalog_composition(catalog)
+        self.assertEqual(sum(counts.values()), len(catalog))
+        self.assertEqual(counts["Unknown"], 0)
+        self.assertTrue(vp.license_composition(profiles["base"], catalog)["foss_only"])
+        for pid in ("ai-ml", "gaming", "nvidia-gpu-compute"):
+            comp = vp.license_composition(profiles[pid], catalog)
+            self.assertFalse(comp["foss_only"], pid)
+            self.assertNotEqual(comp["classification"], "FOSS-only", pid)
+            self.assertTrue(comp["has_nonfree"], pid)
+        unknown = vp.license_composition(
+            {"packages": [{"name": "sin-catalogo", "role": "required"}]}, None
+        )
+        self.assertEqual(unknown["counts"]["Unknown"], 1)
+        self.assertFalse(unknown["foss_only"])
+        self.assertEqual(unknown["classification"], "Unknown")
+
     def test_composition_real_addons_dedup_and_licenses(self):
         catalog, profiles = vp.validate_all(PROFILES, CATALOG_PATH)
         plan = vp.resolve_profiles(

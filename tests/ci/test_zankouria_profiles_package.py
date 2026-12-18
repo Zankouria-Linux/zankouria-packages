@@ -44,10 +44,11 @@ TARBALL_TOP = "zankouria-profiles-0.1.0"
 INSTALL_ROOT = Path("usr/share/zankouria/profiles")
 LICENSE_FILE = Path("usr/share/licenses/zankouria-profiles/NOTICE")
 
-# Hash final de profiles/validate_profiles.py del head de Agente 8
-# 2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d (estado honesto QEMU + Welcome).
+# Hash final del validador empaquetado en snapshot-manifest.json
+# (ciclo product-maturity-2026-12-17, rama next/system-doctor-pacman-diagnostics;
+# base previa 2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d).
 EXPECTED_AGENT8_VALIDATOR_SHA256 = (
-    "9f8003f50cebc1bcb1bc9744fcbea2bdd0af4aa31cf2a29c6b258762622a61f4"
+    "cd760de0e636873ac0d8c661c44cc61d7fe1f1f6de4dfa2d8230ef437d459850"
 )
 EXPECTED_PROFILES = {
     "base",

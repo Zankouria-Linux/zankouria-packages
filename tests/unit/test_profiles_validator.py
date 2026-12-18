@@ -939,5 +939,130 @@ class TestStatePendingAndInstalledStatus(ValidatorFixtureMixin, unittest.TestCas
             self.assertEqual(loaded["profiles"], ["development"])
 
 
+class TestLicenseCompositionDiagnostics(unittest.TestCase):
+    def test_real_profiles_composition_never_labels_nonfree_as_foss_only(self):
+        catalog, profiles = vp.load_installed_system(ROOT / "profiles")
+        base = vp.license_composition(profiles["base"], catalog)
+        self.assertTrue(base["foss_only"])
+        self.assertEqual(base["classification"], "FOSS-only")
+        self.assertEqual(base["counts"]["Mixed"], 0)
+        self.assertEqual(base["counts"]["Proprietary"], 0)
+        self.assertEqual(base["counts"]["Unknown"], 0)
+        self.assertEqual(base["total"], len(profiles["base"]["packages"]))
+
+        ai_ml = vp.license_composition(profiles["ai-ml"], catalog)
+        self.assertFalse(ai_ml["foss_only"])
+        self.assertTrue(ai_ml["has_nonfree"])
+        self.assertEqual(ai_ml["counts"]["Mixed"], 2)
+        self.assertEqual(ai_ml["classification"], "Mixed")
+        self.assertIn(
+            "python-pytorch",
+            {item["name"] for item in ai_ml["nonfree_packages"]},
+        )
+
+        nvidia = vp.license_composition(profiles["nvidia-gpu-compute"], catalog)
+        self.assertFalse(nvidia["foss_only"])
+        self.assertGreater(nvidia["counts"]["Mixed"], 0)
+        self.assertGreater(nvidia["counts"]["Proprietary"], 0)
+        self.assertEqual(nvidia["classification"], "Mixed/Proprietary")
+        self.assertIn("nvidia-utils", {item["name"] for item in nvidia["nonfree_packages"]})
+
+        gaming = vp.license_composition(profiles["gaming"], catalog)
+        self.assertFalse(gaming["foss_only"])
+        self.assertEqual(gaming["classification"], "Proprietary")
+        self.assertGreater(gaming["counts"]["Proprietary"], 0)
+
+        for pid, profile in sorted(profiles.items()):
+            with self.subTest(profile=pid):
+                comp = vp.license_composition(profile, catalog)
+                self.assertEqual(comp["total"], len(profile["packages"]))
+                self.assertEqual(sum(comp["counts"].values()), comp["total"])
+                expected_foss_only = (
+                    comp["total"] > 0
+                    and comp["counts"]["Mixed"] == 0
+                    and comp["counts"]["Proprietary"] == 0
+                    and comp["counts"]["Unknown"] == 0
+                )
+                self.assertEqual(comp["foss_only"], expected_foss_only)
+                self.assertEqual(
+                    comp["classification"] == "FOSS-only", expected_foss_only
+                )
+                self.assertEqual(
+                    sum(comp["counts"].values()),
+                    sum(comp["default_counts"].values())
+                    + sum(
+                        1
+                        for pkg in profile["packages"]
+                        if pkg["role"] == "optional"
+                    ),
+                )
+
+    def test_composition_unknown_fallback_and_catalog_precedence(self):
+        catalog = {
+            "good": {"license_class": "Mixed"},
+            "bad": {"license_class": "NoExiste"},
+        }
+        profile = {
+            "packages": [
+                {"name": "good", "source": "extra", "license_class": "FOSS", "role": "required"},
+                {"name": "missing", "source": "extra", "license_class": "FOSS", "role": "optional"},
+                {"name": "missing2", "source": "extra", "role": "optional"},
+                {"name": "bad", "source": "extra", "license_class": "Proprietary", "role": "recommended"},
+            ]
+        }
+        comp = vp.license_composition(profile, catalog)
+        self.assertEqual(
+            comp["counts"],
+            {"FOSS": 1, "Mixed": 1, "Proprietary": 1, "Unknown": 1},
+        )
+        self.assertEqual(
+            comp["default_counts"],
+            {"FOSS": 0, "Mixed": 1, "Proprietary": 1, "Unknown": 0},
+        )
+        self.assertEqual(comp["unknown_packages"], ["missing2"])
+        self.assertEqual(
+            {item["name"] for item in comp["nonfree_packages"]},
+            {"good", "bad"},
+        )
+        self.assertFalse(comp["foss_only"])
+        self.assertEqual(comp["classification"], "Mixed/Proprietary/Unknown")
+
+        empty = vp.license_composition({"packages": []}, catalog)
+        self.assertEqual(empty["total"], 0)
+        self.assertFalse(empty["foss_only"])
+        self.assertEqual(empty["classification"], "Unknown")
+        malformed = vp.license_composition({"packages": "no-lista"}, None)
+        self.assertEqual(malformed["total"], 0)
+        self.assertFalse(malformed["foss_only"])
+
+        unknown = vp.license_composition(
+            {"packages": [{"name": "x", "role": "required"}]}, None
+        )
+        self.assertEqual(unknown["counts"]["Unknown"], 1)
+        self.assertFalse(unknown["foss_only"])
+        self.assertEqual(unknown["classification"], "Unknown")
+        self.assertEqual(unknown["unknown_packages"], ["x"])
+
+    def test_catalog_composition_real_and_invalid_entries_unknown(self):
+        catalog, _ = vp.load_installed_system(ROOT / "profiles")
+        counts = vp.catalog_composition(catalog)
+        self.assertEqual(sum(counts.values()), len(catalog))
+        self.assertEqual(counts["Unknown"], 0)
+        self.assertGreater(counts["FOSS"], 0)
+        self.assertGreater(counts["Mixed"], 0)
+        self.assertGreater(counts["Proprietary"], 0)
+        mixed = vp.catalog_composition(
+            {
+                "a": {"license_class": "FOSS"},
+                "b": {"license_class": "Nope"},
+                "c": None,
+                "d": {"license_class": "Unknown"},
+            }
+        )
+        self.assertEqual(
+            mixed, {"FOSS": 1, "Mixed": 0, "Proprietary": 0, "Unknown": 3}
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
