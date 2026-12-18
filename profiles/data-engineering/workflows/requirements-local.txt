@@ -1,0 +1,7 @@
+# Versiones observadas en la ejecucion real con Python 3.14.10 (venv aislado, PyPI)
+# El perfil Arch usa python-duckdb/python-pandas/python-polars/python-pyarrow de pacman;
+# no mezclar estas wheels en el mismo interprete que paquetes del sistema.
+duckdb==2.0.1
+polars==2.2.0
+pyarrow==26.0.1
+pandas==3.1.2

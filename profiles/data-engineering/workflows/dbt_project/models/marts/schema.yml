@@ -1,0 +1,33 @@
+version: 2
+
+models:
+  - name: stg_sales
+    columns:
+      - name: order_id
+        tests:
+          - unique
+          - not_null
+      - name: customer_id
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_customers')
+                field: customer_id
+      - name: revenue
+        tests:
+          - not_null
+  - name: daily_region_revenue
+    columns:
+      - name: order_date
+        tests:
+          - not_null
+      - name: region
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["East", "North", "South"]
+      - name: revenue
+        tests:
+          - not_null

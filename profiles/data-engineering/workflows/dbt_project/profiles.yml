@@ -1,0 +1,7 @@
+zk_data_engineering_demo:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DBT_DUCKDB_PATH', 'zk_de_demo.duckdb') }}"
+      threads: 1

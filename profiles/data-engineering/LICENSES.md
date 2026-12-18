@@ -1,9 +1,20 @@
-# Licencias y procedencia — perfil `data-engineering`
+# Licencias y procedencia - perfil `data-engineering`
 
 Comprobado el **2026-12-17** contra metadatos de Arch Linux oficial, AUR RPC/PKGBUILD,
 PyPI JSON y archivos LICENSE upstream. El perfil activo (`profile.yaml`) solo usa
 paquetes **FOSS** de repos oficiales Arch; no contiene `Unknown` ni paquetes propietarios.
 No se aceptan binarios propietarios en el repositorio.
+
+## Workflows, scripts y fixtures
+
+Los archivos bajo `workflows/` (scripts Python/bash, proyecto dbt y fixtures CSV) son
+material propio del perfil para el proyecto Zankouria. Los fixtures son datos sinteticos
+de 24 ventas, 5 clientes y 5 filas sucias, sin datos personales ni descargas externas; no
+se redistribuye ningun dataset de terceros. Las dependencias que se instalan en venv
+aislado para ejecutarlos (`duckdb`, `polars`, `pyarrow`, `pandas`, `dbt-core`,
+`dbt-duckdb`, `pyspark`/Spark) conservan sus licencias FOSS respectivas (MIT,
+Apache-2.0, BSD-3-Clause) y no se copian al repositorio. `requirements-local.txt` solo
+fija versiones observadas en la validacion local; no empaqueta wheels.
 
 ## Criterio de clasificación
 
@@ -52,8 +63,8 @@ No se aceptan binarios propietarios en el repositorio.
 
 | Entrada | Versión verificada | Licencia | Clase | Notas de redistribución |
 |---|---|---|---|---|
-| `apache-spark` | 4.3.0 | `Apache-2.0` | FOSS | Tarball upstream; conservar LICENSE/NOTICE; AUR `apache-spark` 4.3.0-1 Apache-2.0 no admisible; no se redistribuye en el repo. |
-| `dbt-core` | 1.12.8 (PyPI) / 2.0.15-1 (AUR) | `Apache-2.0` | FOSS | Código OSS Apache-2.0; la distribución comercial dbt Fusion/Cloud tiene licencia de producto aparte y se excluye; usar PyPI en venv. |
+| `apache-spark` | 4.3.0 | `Apache-2.0` | FOSS | Tarball upstream; conservar LICENSE/NOTICE; AUR `apache-spark` 4.3.0-1 Apache-2.0 no admisible; no se redistribuye en el repo; opcional no activo en `upstream_components`, no ejecutado. |
+| `dbt-core` | 1.12.8 (PyPI) / 2.0.15-1 (AUR) | `Apache-2.0` | FOSS | Codigo OSS Apache-2.0; la distribucion comercial dbt Fusion/Cloud tiene licencia de producto aparte y se excluye; usar PyPI en venv (probado con fixture); opcional no activo. |
 | `dbt-duckdb` | 1.12.0 | `Apache-2.0` | FOSS | PyPI; conservar aviso; adaptador local. |
 | `dbt-postgres` | 1.11.0 | `Apache-2.0` | FOSS | Clasificador PyPI Apache Software License; conservar aviso. |
 | `dbt-trino` | 1.12.0 | `Apache-2.0` | FOSS | Clasificador PyPI Apache; requiere servidor Trino local/no incluido. |
