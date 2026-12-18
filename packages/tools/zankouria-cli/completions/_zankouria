@@ -35,6 +35,7 @@ _zankouria() {
     _describe 'profile command' profile_commands
   else
     case $words[2] in
+      doctor) _arguments '--json[salida JSON]' '--help[ayuda]' ;;
       welcome) _arguments "${common_opts[@]}" ;;
       profile)
         case $words[3] in

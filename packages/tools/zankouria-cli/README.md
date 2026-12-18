@@ -20,8 +20,12 @@ worktrees, `cwd`, `$startdir` ni al directorio `profiles/` del repositorio.
 ```text
 zankouria info                       identidad de la distribución
 zankouria system info                información del sistema/hardware/red
-zankouria doctor                     diagnóstico no-root (incluye GPU/driver,
-                                     Plasma, repos, firmas, paquetes y config)
+zankouria doctor [--json]            diagnóstico no-root solo lectura (OS/kernel,
+                                     CPU/memoria/almacenamiento, GPU/driver/Vulkan,
+                                     Wi-Fi/Bluetooth/NetworkManager, microcódigo,
+                                     firmware, repos/firmas/Include/multilib,
+                                     KDE/Plasma/SDDM/servicios, paquetes, perfiles
+                                     y composición real FOSS/Mixed/Proprietary/Unknown)
 zankouria gpu info                   GPUs detectadas y driver vinculado en sysfs
 zankouria repo status                repositorios, Include resuelto y SigLevel
 zankouria welcome [--json]           bienvenida de primer arranque (solo lectura)
@@ -46,6 +50,23 @@ Opciones comunes de perfiles/Welcome:
 - `--selection-file RUTA`: ruta de la selección pendiente
   (`/etc/zankouria/profile-selection.json`; tests:
   `ZANKOURIA_PROFILE_SELECTION_PATH`).
+- **Frontera de privilegios (H-06):** los overrides `--profiles-root`/
+  `--profiles-dir`/`--state-dir`/`--selection-file` y las variables
+  `ZANKOURIA_*` son solo para operaciones no privilegiadas, tests y fixtures.
+  El helper interno `profile _commit` **no acepta** esas flags (argparse las
+  rechaza) ni variables de entorno: usa exclusivamente las rutas canónicas
+  `/usr/share/zankouria/profiles` y `/var/lib/zankouria/profiles`. Si `profile
+  install` necesita elevación con overrides no canónicos, falla cerrado
+  (`PRIVILEGE_REQUIRED`, exit 4) antes de invocar `pkexec`/`sudo`. Si root
+  ejecuta directamente con overrides no canónicos se rechaza
+  (`UNTRUSTED_PATH`) antes de cargar el validador (excepción: backend de tests
+  con `pacman_runner` inyectado que no toca root real). El helper/root valida
+  que raíz de perfiles, `validate_profiles.py`, catálogo, archivos y state-dir
+  sean root-owned, sin symlinks en componentes, sin escritura para
+  grupo/otros, con state-dir 0755/archivo 0644; sanitiza entorno/cwd (`PATH`
+  seguro, sin `PYTHON*`/`ZANKOURIA_*`/`LD_*`) y `zankouria` usa un launcher
+  Python aislado (`/usr/bin/python3 -I`) con validación de
+  `/usr/lib/zankouria` root-owned.
 - `--include-optional PKG`: selección explícita de un paquete opcional
   (repetible). Por defecto **ningún** opcional se instala; se muestran como
   excluidos (`not_selected`). Los `required` + `recommended` son la selección
@@ -108,8 +129,15 @@ Opciones comunes de perfiles/Welcome:
   (`mixed_accepted`/`proprietary_accepted`), transacción (backend, rc, tiempos,
   error) y verificación (`present`/`missing`). El registro `pending` se escribe
   atómicamente antes de pacman y el final (`installed`/`partial`/`failed`) tras
-  capturar rc/señal y verificar con `pacman -Qq`. Los archivos antiguos
-  `<id>.json` se ignoran y nunca convierten un perfil en instalado.
+  capturar rc/señal y verificar con `pacman -Qq`; `transaction.status` distingue
+  `completed`, `failed` e `interrupted` y **nunca** se marca `installed`/
+  `completed` sin verificación real de paquetes. El registro persistente no es
+  fuente de verdad superior a pacman: `profile installed` detecta el estado real
+  (parcial/inconsistente) aunque el registro diga otra cosa; un registro
+  corrupto/inválido falla cerrado (`STATE_INVALID`, exit 1) sin
+  sobrescribirse. Los archivos antiguos `<id>.json` se ignoran y nunca
+  convierten un perfil en instalado. Una transacción interrumpida/parcial se
+  puede reintentar con `profile install` (no es no-op y vuelve a verificar).
 
 ## Plan y compatibilidad
 
@@ -166,33 +194,54 @@ imprime aviso de deprecación):
    Mixed/Proprietary exigen aceptación explícita e individual: prompts
    específicos (`[s/N]`) o flags explícitos `--accept-mixed` /
    `--accept-proprietary` (nunca implícitas por confirmar el plan).
-   Sin consentimiento/confirmación sale 3 (`CONFIRMATION_REQUIRED`/
-   `CONSENT_REQUIRED`) sin tocar el sistema.
+   Sin consentimiento/confirmación (incluidos `n`, EOF y SIGINT/SIGTERM
+   recibidos durante los prompts) sale 3 (`CONFIRMATION_REQUIRED`/
+   `CONSENT_REQUIRED`) sin tocar el sistema. Si ya se confirmó y llega
+   SIGINT/SIGTERM antes de lanzar la transacción, sale 5
+   (`TRANSACTION_INTERRUPTED`) sin ejecutar pacman.
 4. Solo tras confirmación final (`[s/N]`, default No) solicita privilegios
    limitados a la transacción: como root ejecuta el helper interno que
    revalida y llama a `pacman`; como usuario invoca un único `pkexec` (sesión
-   gráfica) o `sudo --` con argv fijo y sin shell. Si no hay elevación
-   disponible sale 4 (`PRIVILEGE_REQUIRED`) sin cambios.
+   gráfica) o `sudo --` con argv fijo, sin shell y **sin rutas
+   `--profiles-root`/`--state-dir`** (el helper fija las canónicas y las
+   valida root-owned/sin symlinks antes de importar `validate_profiles.py` o
+   escribir estado). Los IDs/opcionales del helper se sanitizan contra
+   inyección de opciones; binarios `zankouria`/`pkexec`/`sudo` existentes
+   deben ser root-owned sin escritura ajena. Si no hay elevación disponible,
+   se cancela/interrumpe el prompt o hay overrides no canónicos con elevación,
+   sale 4 (`PRIVILEGE_REQUIRED`) sin cambios ni procesos lanzados.
 5. Backend pacman real aislado: `pacman -S --needed --noconfirm -- <paquetes
    validados>` mediante `subprocess` sin shell; sin `--skipinteg`, sin
    `TrustAll`/deshabilitar firmas, sin AUR, sin scripts remotos, sin fuentes
-   desconocidas. Captura stdout/stderr/rc y señales (SIGINT). Escribe
-   `state.json` `pending` antes de ejecutar y final `installed`/`partial`/
-   `failed` después; interrupción/fallo sale 5 (`TRANSACTION_INTERRUPTED`/
-   `PACMAN_FAILED`/`VERIFICATION_FAILED`) y la verificación final consulta
-   `pacman -Qq`. **No existe reversión automática**; pacman deja el estado real.
+   desconocidas. Captura stdout/stderr/rc y maneja **SIGINT y SIGTERM**: se
+   registra la intención de interrupción, se reenvía la señal al proceso hijo
+   en su propia sesión, se espera su salida sin `kill -9` ni retirar
+   `db.lck`/locks y se verifica el estado real con `pacman -Qq`; un fallo de
+   hijo/backend o rc≠0 también queda registrado. Escribe `state.json`
+   `pending` antes de ejecutar y final `installed`/`partial`/`failed` después;
+   interrupción/fallo sale 5 (`TRANSACTION_INTERRUPTED`/`PACMAN_FAILED`/
+   `VERIFICATION_FAILED`/`PACKAGE_QUERY_UNAVAILABLE`) y la verificación final
+   consulta `pacman -Qq`. **No existe reversión automática**; pacman deja el
+   estado real.
 6. Tests: nunca ejecutan pacman/sudo reales del host; usan
    `PacmanTransactionBackend(pacman_runner=...)` / `transaction_backend`
-   inyectable con fake root/estado temporal.
+   inyectable con fake root/estado temporal, señales inyectadas en tests
+   (`tests/unit/test_cli_transaction_reliability.py`) y pruebas de frontera de
+   privilegios/exploit bloqueado en
+   `tests/unit/test_cli_transaction_security.py`.
 
 Alias `profile apply`: mismo flujo exacto que `install`, con aviso
 `apply está obsoleto; usa install` en stderr. No se documenta en completions;
 se conserva por compatibilidad temporal (M-06).
 
 Códigos de salida: `0` éxito/consulta/plan compatible; `1` error de
-validación/catálogo/plan/estado; `2` uso incorrecto (argparse); `3`
-confirmación/consentimiento cancelado o ausente; `4` privilegios no
-disponibles; `5` transacción interrumpida/fallida/verificación incompleta.
+validación/catálogo/plan/estado (`STATE_INVALID`, `PLAN_INVALID`,
+`PACKAGE_QUERY_UNAVAILABLE` antes de confirmar); `2` uso incorrecto
+(argparse); `3` confirmación/consentimiento cancelado o ausente (incluye `n`,
+EOF y SIGINT/SIGTERM en los prompts); `4` privilegios no disponibles o
+elevación cancelada sin transacción; `5` transacción interrumpida/fallida/
+verificación incompleta (`TRANSACTION_INTERRUPTED`, `PACMAN_FAILED`,
+`VERIFICATION_FAILED`, `PACKAGE_QUERY_UNAVAILABLE` tras ejecutar).
 Errores humanos: `ERROR[<CÓDIGO>]: mensaje` por stderr; con `--json` también
 objeto `{"ok": false, "error": {"code": "...", "message": "..."}}` en stdout.
 
@@ -223,7 +272,22 @@ aviso transitorio.
   `notify-send`, **no** se marca `welcome-seen` y se registra el motivo en
   `~/.local/state/zankouria/autostart.log`; se reintentará en el siguiente
   login. El cierre con botón Aceptar/Cerrar (o `--force`) actualiza el
-  marcador.
+  marcador. **Solo es válido** un archivo regular (no symlink) legible con
+  exactamente una línea `closed_at=<YYYY-MM-DDTHH:MM:SSZ>`; un archivo de
+  0 bytes, vacío/blanco, truncado, corrupto, directorio, symlink o ilegible se
+  ignora (Welcome se vuelve a mostrar y el motivo se registra en
+  `autostart.log`). La escritura es atómica tras confirmación (temporal en el
+  mismo directorio, `fsync` si `sync` está disponible, `mv`; fallback sin
+  seguir symlinks en PATH mínimo) para no dejar un sentinel de 0 bytes ante un
+  apagado forzado.
+- **Diagnóstico JSON:** `zankouria doctor --json` imprime únicamente el JSON
+  de contrato (`schema_version`, `status`, `code`, `summary`, `checks`) desde
+  `doctor.build_report()` con exit 0/1/2; cada check lleva `id` ASCII estable,
+  `name`, `status` (`OK|INFO|WARN|ERROR`) y `detail`. Si el diagnóstico falla
+  de forma catastrófica devuelve JSON `BROKEN`/código 2 con `error`. El
+  diagnóstico es solo lectura, sin root ni comandos destructivos; no
+  certifica hardware/frameworks/GPU por paquetes presentes y no etiqueta
+  `FOSS-only` si hay `Mixed`/`Proprietary`/`Unknown`.
 - **Supresión limpia de Plasma Welcome Center (KDE `plasma-welcome`):** el
   paquete instala la configuración de sistema KConfig
   `/etc/xdg/plasma-welcomerc`:
@@ -269,3 +333,22 @@ ausente o tokens desconocidos se marcan como **INSEGURO** (exit 1 en
 `repo status`; WARN visible en `doctor`), sin debilitar ni modificar nunca
 `pacman.conf`. `Required DatabaseOptional`/`Required` con `TrustedOnly` es la
 política segura esperada.
+
+## Empaquetado reproducible
+
+`zankouria-cli-0.1.0.tar.gz` se regenera de forma determinista y portable con
+`python3 build-tarball.py [SALIDA] [--overlay DIR] [--overlay-rev REV]`
+(desde la raíz del repositorio). Sin overlay empaqueta los archivos de esta
+rama. Con `--overlay` solo admite los módulos de diagnóstico
+`zankourialib/{doctor,system,repo,gpu}.py` y módulos `*.py` nuevos de otro
+checkout de `zankouria-cli` (nunca reemplaza `cli.py`/`profiles.py`/
+`welcome.py`/`util.py` ni sigue symlinks) y añade
+`DIAGNOSTICS-PROVENANCE.json` con SHA-256 por archivo y la revisión de origen.
+El tarball versionado puede incluir ese overlay de diagnóstico; su procedencia
+exacta (revisión y hashes) queda dentro de `DIAGNOSTICS-PROVENANCE.json` y se
+verifica en los tests del paquete.
+Los tests `tests/unit/test_cli_package.py` validan contenido, manifiesto,
+permisos, cabecera gzip fija y reconstrucción byte a byte (por defecto o con
+overlay). Tras regenerar: actualizar `sha256sums` en `PKGBUILD`, regenerar
+`.SRCINFO` con `makepkg --printsrcinfo > .SRCINFO` y ejecutar
+`make test` y `make validate`.
