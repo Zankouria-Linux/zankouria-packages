@@ -1,0 +1,91 @@
+{
+  "name": "firmware_pkg_only",
+  "dirs": [
+    "usr/lib/firmware/amdgpu",
+    "usr/lib/firmware/intel",
+    "usr/lib/firmware/intel/iwlwifi"
+  ],
+  "symlinks": {
+    "sys/bus/pci/devices/0000:0a:00.0/driver": "../../../bus/pci/drivers/amdgpu"
+  },
+  "commands": {
+    "lspci -Dnnk": {
+      "rc": 0,
+      "stdout": "0000:0a:00.0 VGA compatible controller [0300]: Advanced Micro Devices, Inc. [AMD/ATI] Navi 48 [1002:7550]\n\tKernel driver in use: amdgpu\n",
+      "stderr": ""
+    },
+    "lsusb": {
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "systemd-detect-virt": {
+      "rc": 1,
+      "stdout": "none\n",
+      "stderr": ""
+    },
+    "pacman -Q": {
+      "rc": 0,
+      "stdout": "amd-ucode 1:20261124-1\nlinux-firmware 1:20261124-1\nlinux-firmware-amdgpu 1:20261124-1\nlinux-firmware-intel 1:20261124-1\nnetworkmanager 1.58.1-3\n",
+      "stderr": ""
+    },
+    "dmesg": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "dmesg: read kernel buffer failed: Operation not permitted\n"
+    },
+    "systemctl is-active NetworkManager.service": {
+      "rc": 0,
+      "stdout": "active\n",
+      "stderr": ""
+    },
+    "systemctl is-enabled NetworkManager.service": {
+      "rc": 0,
+      "stdout": "enabled\n",
+      "stderr": ""
+    },
+    "systemctl is-active bluetooth.service": {
+      "rc": 3,
+      "stdout": "inactive\n",
+      "stderr": ""
+    },
+    "systemctl is-enabled bluetooth.service": {
+      "rc": 1,
+      "stdout": "disabled\n",
+      "stderr": ""
+    },
+    "systemctl is-active wpa_supplicant.service": {
+      "rc": 3,
+      "stdout": "inactive\n",
+      "stderr": ""
+    },
+    "systemctl is-enabled wpa_supplicant.service": {
+      "rc": 1,
+      "stdout": "disabled\n",
+      "stderr": ""
+    },
+    "systemctl is-active iwd.service": {
+      "rc": 3,
+      "stdout": "inactive\n",
+      "stderr": ""
+    },
+    "systemctl is-enabled iwd.service": {
+      "rc": 1,
+      "stdout": "disabled\n",
+      "stderr": ""
+    }
+  },
+  "files": {
+    "proc/cpuinfo": "processor\t: 0\nvendor_id\t: AuthenticAMD\ncpu family\t: 25\nmodel\t\t: 33\nmodel name\t: AMD Ryzen 9 5950X 16-Core Processor\nmicrocode\t: 0xa201213\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep\n",
+    "proc/sys/kernel/osrelease": "6.17.0-zankouria\n",
+    "etc/os-release": "NAME=\"Zankouria Linux\"\nPRETTY_NAME=\"Zankouria Linux 0.1\"\nID=zankouria\nVERSION_ID=\"0.1\"\n",
+    "etc/hostname": "fixture-host\n",
+    "sys/class/dmi/id/sys_vendor": "ASUS\n",
+    "sys/class/dmi/id/product_name": "System Product Name\n",
+    "sys/class/dmi/id/board_name": "ROG STRIX B550-F GAMING (WI-FI)\n",
+    "sys/class/dmi/id/bios_vendor": "American Megatrends Inc.\n",
+    "sys/bus/pci/devices/0000:0a:00.0/vendor": "0x1002\n",
+    "sys/bus/pci/devices/0000:0a:00.0/device": "0x7550\n",
+    "sys/bus/pci/devices/0000:0a:00.0/class": "0x030000\n"
+  }
+}

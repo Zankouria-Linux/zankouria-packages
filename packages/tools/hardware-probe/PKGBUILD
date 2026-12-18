@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Maintainer: Zankouria Linux contributors <build@zankouria.invalid>
+pkgname=hardware-probe
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Zankouria Linux read-only hardware compatibility diagnostic probe"
+arch=('any')
+url="https://zankouria.example"
+license=('GPL-3.0-or-later')
+depends=('python')
+optdepends=(
+    'pciutils: IDs y drivers PCI (lspci)'
+    'usbutils: listado USB (lsusb)'
+    'bluez-utils: bluetoothctl (versión/estado BlueZ)'
+    'networkmanager: nmcli (estado de red)'
+    'vulkan-tools: vulkaninfo (enumeración Vulkan)'
+    'ethtool: versión de firmware reportada por interfaces de red'
+    'systemd: systemctl y systemd-detect-virt'
+)
+source=(
+    'hardware_probe.py'
+    'README.md'
+    'HARDWARE_MATRIX.md'
+    'NOTICE'
+)
+sha256sums=(
+    'e378c875ffda245bf0f3ba9deeab5b1e32f721595610f581e84a3209f986a7cc'
+    '7512f14ba720cd2546cfaa1aa64b57b12d75da80df8594ce53e7441b6bdab55a'
+    '6dc866a8b5006601a0d7081f78967a5046633fd96f05053acfc3dceeb4bb808f'
+    '11fee6cef327606c4af0a9b059109a7e37ec0c28790738000c9420bf6f6e098a'
+)
+
+package() {
+    install -Dm755 "$srcdir/hardware_probe.py" "$pkgdir/usr/bin/hardware-probe"
+    install -Dm644 "$srcdir/README.md" "$pkgdir/usr/share/doc/hardware-probe/README.md"
+    install -Dm644 "$srcdir/HARDWARE_MATRIX.md" "$pkgdir/usr/share/doc/hardware-probe/HARDWARE_MATRIX.md"
+    install -Dm644 "$srcdir/NOTICE" "$pkgdir/usr/share/licenses/hardware-probe/NOTICE"
+}

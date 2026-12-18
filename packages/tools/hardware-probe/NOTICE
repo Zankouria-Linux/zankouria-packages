@@ -1,0 +1,16 @@
+hardware-probe — Zankouria Linux hardware compatibility diagnostic
+Copyright (C) 2026 Zankouria Linux contributors
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Esta herramienta de diagnóstico es software libre bajo GPL-3.0-or-later. Es de solo
+lectura: no instala paquetes, no carga módulos, no modifica red/Bluetooth/servicios y no
+realiza operaciones destructivas.
+
+No redistribuye firmware, microcódigo ni drivers de terceros. Los paquetes de firmware
+(linux-firmware y splits), microcódigos (intel-ucode, amd-ucode) y drivers GPU propietarios
+son dependencias externas de los repositorios oficiales de Arch Linux y conservan sus
+propias licencias; consulte HARDWARE_COMPATIBILITY.md de zankouria-base y los avisos de
+cada paquete instalado.
+
+Zankouria Linux está basada en Arch Linux y no está afiliada ni patrocinada por el
+proyecto Arch Linux.

@@ -1,0 +1,156 @@
+{
+  "name": "intel_laptop",
+  "dirs": [
+    "sys/bus/usb/devices/1-3/1-3:1.0",
+    "sys/bus/usb/devices/1-3:1.0",
+    "sys/class/bluetooth/hci0",
+    "sys/class/net/wlan0/wireless",
+    "sys/devices/pci0000:00/0000:00:14.3",
+    "usr/lib/firmware/i915",
+    "usr/lib/firmware/intel",
+    "usr/lib/firmware/intel-ucode",
+    "usr/lib/firmware/intel/iwlwifi"
+  ],
+  "symlinks": {
+    "sys/bus/pci/devices/0000:00:02.0/driver": "../../../bus/pci/drivers/i915",
+    "sys/bus/pci/devices/0000:00:14.3/driver": "../../../bus/pci/drivers/iwlwifi",
+    "sys/class/net/wlan0/device": "../../../devices/pci0000:00/0000:00:14.3",
+    "sys/class/net/wlan0/phy80211": "../../ieee80211/phy0",
+    "sys/devices/pci0000:00/0000:00:14.3/driver": "../../../../bus/pci/drivers/iwlwifi",
+    "sys/bus/usb/devices/1-3:1.0/driver": "../../../bus/usb/drivers/btusb",
+    "sys/class/bluetooth/hci0/device": "../../../devices/usb/1-3:1.0"
+  },
+  "commands": {
+    "lspci -Dnnk": {
+      "rc": 0,
+      "stdout": "0000:00:02.0 VGA compatible controller [0300]: Intel Corporation TigerLake-LP GT2 [Iris Xe Graphics] [8086:9a49] (rev 01)\n\tKernel driver in use: i915\n\tKernel modules: i915\n0000:00:14.3 Network controller [0280]: Intel Corporation Wi-Fi 6 AX201 [8086:a0f0]\n\tKernel driver in use: iwlwifi\n\tKernel modules: iwlwifi\n",
+      "stderr": ""
+    },
+    "lsusb": {
+      "rc": 0,
+      "stdout": "Bus 001 Device 003: ID 8087:0026 Intel Corp. AX201 Bluetooth\n",
+      "stderr": ""
+    },
+    "systemd-detect-virt": {
+      "rc": 1,
+      "stdout": "none\n",
+      "stderr": ""
+    },
+    "pacman -Q": {
+      "rc": 0,
+      "stdout": "intel-ucode 20261110-1\nlinux-firmware 20261124-1\nlinux-firmware-intel 20261124-1\nnetworkmanager 1.58.1-3\nwpa_supplicant 2:2.12-2\nbluez 5.88-1\nbluez-utils 5.88-1\nmesa 26.3.2-1\nvulkan-intel 26.3.2-1\n",
+      "stderr": ""
+    },
+    "ethtool -i wlan0": {
+      "rc": 0,
+      "stdout": "driver: iwlwifi\nfirmware-version: 77.563a6e92.0 cc-a0-77.ucode\nbus-info: 0000:00:14.3\n",
+      "stderr": ""
+    },
+    "nmcli --version": {
+      "rc": 0,
+      "stdout": "nmcli tool, version 1.58.1-3\n",
+      "stderr": ""
+    },
+    "nmcli -t general status": {
+      "rc": 0,
+      "stdout": "connected:full:enabled:enabled:enabled:enabled:yes\n",
+      "stderr": ""
+    },
+    "nmcli -t device status": {
+      "rc": 0,
+      "stdout": "wlan0:wifi:connected:FixtureWiFi\n",
+      "stderr": ""
+    },
+    "bluetoothctl --version": {
+      "rc": 0,
+      "stdout": "bluetoothctl: 5.88\n",
+      "stderr": ""
+    },
+    "bluetoothctl show": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "No default controller available\n"
+    },
+    "vulkaninfo --summary": {
+      "rc": 0,
+      "stdout": "Vulkan Instance Version: 1.4.370\n\nDevices:\n========\nGPU0:\n\tapiVersion         = 1.4.363\n\tvendorID           = 0x8086\n\tdeviceID           = 0x9a49\n\tdeviceType         = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU\n\tdeviceName         = Intel(R) Iris(R) Xe Graphics (TGL GT2)\n\tdriverName         = anv\n\tdriverInfo         = Mesa 26.3.2-arch3.2\n",
+      "stderr": ""
+    },
+    "dmesg": {
+      "rc": 0,
+      "stdout": "[    1.000000] i915 0000:00:02.0: firmware: direct-loading firmware i915/tgl_guc_70.bin\n[    2.000000] iwlwifi 0000:00:14.3: loaded firmware version 77.563a6e92.0 cc-a0-77.ucode\n",
+      "stderr": ""
+    },
+    "systemctl is-active NetworkManager.service": {
+      "rc": 0,
+      "stdout": "active\n",
+      "stderr": ""
+    },
+    "systemctl is-enabled NetworkManager.service": {
+      "rc": 0,
+      "stdout": "enabled\n",
+      "stderr": ""
+    },
+    "systemctl is-active bluetooth.service": {
+      "rc": 3,
+      "stdout": "inactive\n",
+      "stderr": ""
+    },
+    "systemctl is-enabled bluetooth.service": {
+      "rc": 1,
+      "stdout": "disabled\n",
+      "stderr": ""
+    },
+    "systemctl is-active wpa_supplicant.service": {
+      "rc": 3,
+      "stdout": "inactive\n",
+      "stderr": ""
+    },
+    "systemctl is-enabled wpa_supplicant.service": {
+      "rc": 1,
+      "stdout": "disabled\n",
+      "stderr": ""
+    },
+    "systemctl is-active iwd.service": {
+      "rc": 3,
+      "stdout": "inactive\n",
+      "stderr": ""
+    },
+    "systemctl is-enabled iwd.service": {
+      "rc": 1,
+      "stdout": "disabled\n",
+      "stderr": ""
+    }
+  },
+  "files": {
+    "proc/cpuinfo": "processor\t: 0\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 140\nmodel name\t: 11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz\nmicrocode\t: 0xb4\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep\n",
+    "proc/sys/kernel/osrelease": "6.17.0-zankouria\n",
+    "etc/os-release": "NAME=\"Zankouria Linux\"\nPRETTY_NAME=\"Zankouria Linux 0.1\"\nID=zankouria\nVERSION_ID=\"0.1\"\n",
+    "etc/hostname": "fixture-host\n",
+    "sys/class/dmi/id/sys_vendor": "LENOVO\n",
+    "sys/class/dmi/id/product_name": "ThinkPad X1 Carbon Gen 9\n",
+    "sys/class/dmi/id/board_name": "20XW\n",
+    "sys/class/dmi/id/bios_vendor": "LENOVO\n",
+    "sys/devices/system/cpu/cpu0/microcode/version": "0xb4\n",
+    "boot/intel-ucode.img": "fixture\n",
+    "proc/modules": "i915 4194304 10 - Live 0x0\niwlwifi 638976 1 iwlmvm, Live 0x0\niwlmvm 733184 0 - Live 0x0\nbtusb 81920 0 - Live 0x0\nbtintel 86016 1 btusb, Live 0x0\nbluetooth 1220608 50 btusb,btintel, Live 0x0\n",
+    "sys/bus/pci/devices/0000:00:02.0/vendor": "0x8086\n",
+    "sys/bus/pci/devices/0000:00:02.0/device": "0x9a49\n",
+    "sys/bus/pci/devices/0000:00:02.0/class": "0x030000\n",
+    "sys/bus/pci/devices/0000:00:14.3/vendor": "0x8086\n",
+    "sys/bus/pci/devices/0000:00:14.3/device": "0xa0f0\n",
+    "sys/bus/pci/devices/0000:00:14.3/class": "0x028000\n",
+    "sys/class/net/wlan0/operstate": "up\n",
+    "sys/class/rfkill/rfkill1/type": "wlan\n",
+    "sys/class/rfkill/rfkill1/name": "phy0\n",
+    "sys/class/rfkill/rfkill1/soft": "0\n",
+    "sys/class/rfkill/rfkill1/hard": "0\n",
+    "sys/bus/usb/devices/1-3/idVendor": "8087\n",
+    "sys/bus/usb/devices/1-3/idProduct": "0026\n",
+    "sys/bus/usb/devices/1-3/busnum": "1\n",
+    "sys/bus/usb/devices/1-3/devnum": "3\n",
+    "sys/bus/usb/devices/1-3/bDeviceClass": "e0\n",
+    "sys/bus/usb/devices/1-3/bDeviceSubClass": "01\n",
+    "sys/bus/usb/devices/1-3/bDeviceProtocol": "01\n"
+  }
+}
