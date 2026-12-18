@@ -1,0 +1,151 @@
+# license-audit — auditoría de licencias y SBOM experimental (M-09 / ZK-022)
+
+Herramienta Python offline de auditoría de licencias FOSS/Mixed/Proprietary/Unknown
+y generación de SBOM **experimental** para Zankouria Linux. No modifica el catálogo
+central (`profiles/catalog/verified-packages.yaml`), perfiles, schema ni el validador
+central; solo los lee. No consulta red ni requiere root. No crea paquetes nuevos ni
+se integra todavía en PKGBUILD/ISO/instalador.
+
+## Requisitos
+
+- Python 3.10+.
+- PyYAML (`python-yaml`), ya usado por el validador central. Si falta, la herramienta
+  falla cerrado con `YAML_UNAVAILABLE`.
+- Para `--pacman-q` (opcional, solo lectura): `pacman` instalado. Los tests usan
+  fixtures y no invocan pacman.
+
+## Uso
+
+Ejecutar desde la raíz del repo `zankouria-packages`:
+
+```bash
+# 1) Auditoría reproducible del catálogo completo (254 paquetes)
+./packages/tools/license-audit/license-audit audit-catalog \
+  --catalog profiles/catalog/verified-packages.yaml \
+  --output /tmp/catalogo-audit.json \
+  --matrix-tsv /tmp/catalogo-licencias.tsv
+
+# 2) Composición declarada (perfiles) + instalada real o fixture
+./packages/tools/license-audit/license-audit composition \
+  --profile base \
+  --installed-file packages/tools/license-audit/fixtures/installed-example.json \
+  --output /tmp/composicion.json
+# Salida 3 = composición bloqueada fail-closed (Unknown/dependencia sin resolver).
+
+# 2b) Instalación real (solo lectura: pacman -Q y pacman -Qi)
+./packages/tools/license-audit/license-audit composition \
+  --profile base --pacman-q --output /tmp/composicion-host.json
+
+# 3) SBOM experimental (CycloneDX 1.5/1.6 o SPDX 2.3)
+./packages/tools/license-audit/license-audit sbom \
+  --profile base \
+  --installed-file packages/tools/license-audit/fixtures/installed-example.json \
+  --format cyclonedx-1.5 \
+  --timestamp 2026-12-17T00:00:00Z \
+  --output /tmp/sbom.cdx.json
+
+./packages/tools/license-audit/license-audit sbom ... --format spdx-2.3 --output /tmp/sbom.spdx.json
+
+# 4) Tests propios (offline)
+python3 -m unittest tests/ci/test_license_audit_sbom.py -v
+```
+
+Formatos SBOM aceptados: `cyclonedx-1.5`, `cyclonedx-1.6`, `spdx-2.3`.
+`--timestamp` fija el timestamp UTC (`YYYY-MM-DDTHH:MM:SSZ`); alternativa
+reproducible: variable `SOURCE_DATE_EPOCH`. Sin ninguna de las dos se usa la hora
+UTC actual.
+
+Entradas para `composition`/`sbom`:
+
+- `--catalog` (por defecto `profiles/catalog/verified-packages.yaml`).
+- `--profiles-root` (por defecto `profiles`) y `--profile ID` repetible. Si se
+  pide algún perfil, se añade `base` implícitamente y se expande `depends_on`
+  con detección de ciclos. Sin `--profile` se puede auditar solo lo instalado.
+- `--installed-file FILE`: fixture JSON (`{"packages": [...]}` o lista). Campos por
+  paquete: `name` (obligatorio), `version`, `source`, `depends`/`dependencies`,
+  `license_raw`, `license_class`, `hashes: [{"algorithm","value"}]` o `sha256`.
+- `--pacman-q`: consulta real de solo lectura `pacman -Q` + `pacman -Qi`
+  (dependencias directas); no instala, no pide root, no modifica el sistema.
+- `--extra-catalog FILE` repetible: catálogos locales de perfil u otros YAML con
+  `packages[].dependencies`; solo aportan aristas de dependencia/versión
+  informativas. **No** convierten un paquete fuera del catálogo central en FOSS.
+
+El catálogo central también admite un campo opcional `dependencies` por entrada si
+se añade en el futuro; la herramienta lo usa como aristas declaradas por catálogo.
+
+## Reglas de clasificación (fail-closed)
+
+- Se interpreta **solo** `license_raw` (tokens explícitos) y la clase declarada en
+  catálogo/perfil. Nunca se infiere licencia por nombre de paquete, repositorio ni
+  URL.
+- Tokens FOSS conocidos (lista explícita en `license_audit/classify.py`: MIT,
+  Apache-2.0, GPL/LGPL/AGPL, BSD, ISC, MPL, CC0, OFL, PSF, etc., con expresiones
+  `AND`/`OR`/`WITH <excepción FOSS>`).
+- Tokens propietarios reconocidos por token (`LicenseRef-NVIDIA*`,
+  `LicenseRef-Intel-EULA*`, `LicenseRef-Intel-Simplified`, `LicenseRef-steam*`).
+- Cualquier otro token (`custom`, `LicenseRef-*` no reconocido, `None`, vacío,
+  tipo inválido) ⇒ `Unknown`.
+- Clase efectiva de catálogo: `Unknown` si `license_class` o `license_raw` son
+  `Unknown`; si `catalog_license_class=FOSS` y `license_raw` es propietario/mixto
+  (contradicción) ⇒ `Unknown`; en otro caso unión conservadora
+  `FOSS < Mixed < Proprietary`. La clase declarada del catálogo no se modifica en
+  la matriz, solo se reporta la anomalía.
+- En composición, un paquete que no está en el catálogo central (aunque aparezca
+  instalado o con `license_raw: [MIT]` en un fixture/catálogo local) ⇒ `Unknown`.
+- La clase de cierre (`closure_license_class`) propaga Mixed/Proprietary/Unknown
+  de dependencias transitivas; `Unknown` domina, luego `Proprietary`, `Mixed`, `FOSS`.
+- `overall.status`:
+  - `blocked` (CLI exit 3): cualquier componente/dependencia `Unknown`, sin
+    resolver o con metadatos de perfil divergentes. `auto_include_allowed=false`.
+  - `requires_explicit_consent` (CLI exit 0): sin bloqueos Unknown, pero hay
+    Mixed/Proprietary; compatible FOSS-only = false; requiere consentimiento.
+  - `allowed_foss` (CLI exit 0): todo FOSS y sin bloqueos.
+- `composition` devuelve exit 1 para catálogo/manifiesto/fixture inválido o
+  ausente, y exit 3 para composición bloqueada fail-closed. `sbom` devuelve 0 si
+  genera y valida estructuralmente el documento (aunque la composición esté
+  bloqueada; el SBOM representa el estado real con Unknown explícito).
+
+## Salidas
+
+`audit-catalog` JSON: metadatos del catálogo (ruta, SHA-256, `checked_at`),
+estadísticas por clase de catálogo/raw/efectiva, anomalías, lista de paquetes con
+`name`, `source`, `version`, `url`, `license_raw`, `catalog_license_class`,
+`raw_license_class`, `effective_license_class`, `ambiguous_tokens`, `anomalies`,
+`notes_mention_verification`, `requires_manual_verification`,
+`fail_closed_unknown`, y limitaciones. `--matrix-tsv` produce la matriz plana.
+
+`composition` JSON: `overall` (estado, bloqueos, consentimiento, clase global),
+`statistics` (presencia instalado/declarado/transitivo, clases, listas
+`installed_not_declared`, `declared_not_installed`, `transitive_only`,
+`unknown_components`, etc.) y `components` con versión instalada/catálogo,
+procedencia, fuente, URL, hashes disponibles, licencia raw/clases, dependencias,
+cierre transitivo, presencia, perfiles declarantes, anomalías y detalle.
+
+SBOM: CycloneDX 1.5/1.6 (`bomFormat`, `specVersion`, `serialNumber`, componentes
+`type=library`, `bom-ref=pkg:<nombre>`, `licenses` con `name` crudo solo si la
+clase efectiva no es Unknown, hashes si existen, `externalReferences` a la URL de
+catálogo y `properties zankouria:*` con presencia, estado de catálogo, clases,
+raw, perfiles y anomalías; grafo `dependencies`) y SPDX 2.3 JSON (`spdxVersion`,
+`SPDXID`, paquetes `filesAnalyzed:false`, `licenseConcluded`/`licenseDeclared`
+con expresión SPDX conservadora o `NOASSERTION`, metadatos en `comment` JSON,
+`DESCRIBES`/`CONTAINS`/`DEPENDS_ON`). Ambos son **experimentales y no certificados**;
+la validación es estructural propia (`sbom.validate_sbom_structure`), no contra
+los esquemas oficiales completos.
+
+## Limitaciones conocidas
+
+- El catálogo central actual (254 paquetes) no contiene dependencias; la auditoría
+  de catálogo solo puede marcar `Mixed` como cierre no derivable de `license_raw`.
+  El cierre se resuelve en composición con `dependencies` de perfiles, fixture
+  instalado, `pacman -Qi` o `--extra-catalog`.
+- `pacman -Q` no entrega hashes ni licencias; la consulta real deja
+  `hashes=[]` y `license_raw` solo si está en catálogo. El fixture de ejemplo
+  contiene hashes sintéticos marcados como tales.
+- `custom`/`LicenseRef-*` verificados solo en `notes` del catálogo quedan como
+  `Unknown` fail-closed; no se automatiza su aceptación.
+- El catálogo es Arch rolling; `version_checked`/`checked_at` son del catálogo,
+  no una verificación en vivo.
+- Sin verificación de firmas, sin hashes de artefactos oficiales, sin sustituir
+  al validador central ni al flujo de consentimiento.
+- Esbozo de decisión de formato en `docs/SBOM_DECISION.md`; no hay formato
+  definitivo aprobado ni ADR.
