@@ -1,0 +1,2 @@
+# Herramientas de desarrollo/pruebas dentro del venv del proyecto.
+pytest==9.2.0

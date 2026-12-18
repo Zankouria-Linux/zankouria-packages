@@ -1,0 +1,5 @@
+# Dependencias de ejecucion del proyecto (pines exactos para reproducibilidad).
+# Anadir aqui solo dependencias necesarias; instalarlas con:
+#   .venv/bin/python -m pip install -r requirements.txt
+# o con uv:
+#   uv pip install --python .venv/bin/python -r requirements.txt

@@ -1,8 +1,10 @@
 # Compatibilidad AI/ML, Python y GPU Computing
 
 Fecha de consulta: **2026-12-17 (UTC)**. No se verifico empiricamente en
-hardware GPU; esta ficha se basa en metadatos de paquetes, fuentes oficiales y
-documentacion upstream enlazada en `agent-05-evidence/`.
+hardware GPU la ejecucion de frameworks (PyTorch/TensorFlow/CuPy); esta ficha se
+basa en metadatos de paquetes, fuentes oficiales, documentacion upstream y una
+sonda **read-only** de ROCm en el host de pruebas (ver seccion). Evidencia en
+`agent-05-evidence/`.
 
 ## Fuentes consultadas
 
@@ -25,9 +27,10 @@ documentacion upstream enlazada en `agent-05-evidence/`.
   - ROCm compatibility matrix y system requirements (ROCm 10.2.0).
   - Intel compute-runtime README (plataformas soportadas y legado).
   - JAX installation docs (CPU, `jax[cuda13]`, `jax[rocm7-local]`, Intel oneAPI).
-  - TensorFlow pip install docs (Python 3.9-3.12; CUDA 12.3 y driver >= 525.60.13
-    en la documentacion de pip consultada).
-  - LICENSES upstream de NumPy, PyTorch y JupyterLab.
+  - PyPI JSON API (`https://pypi.org/pypi/{torch,tensorflow,...}/json`) e indice
+    CPU oficial de PyTorch (`https://download.pytorch.org/whl/cpu/`) consultados el
+    2026-12-17; metadatos guardados en `agent-05-evidence/python-pypi-metadata.json`.
+  - LICENSES upstream de NumPy, PyTorch, TensorFlow y JupyterLab.
 
 ## Python base y aislamiento de entornos
 
@@ -36,10 +39,11 @@ documentacion upstream enlazada en `agent-05-evidence/`.
   sistema y su ABI; instalarlos con `pacman` es seguro para `pacman`. No se debe
   ejecutar `pip install` como root ni sobre el Python del sistema fuera de un
   entorno aislado.
-- Flujos recomendados para proyectos:
-  - `python-virtualenv` o `uv venv` para proyectos con wheels PyPI (no mezclar
-    paquetes pip con paquetes `pacman` en el mismo entorno salvo
-    `--system-site-packages` de forma deliberada).
+- Flujos recomendados para proyectos (implementados y probados en
+  `profiles/ai-ml/workflows/`, ver su `README.md`):
+  - `python -m venv .venv` (stdlib, por defecto) o `uv venv .venv` (opt-in) para
+    proyectos con wheels PyPI; no mezclar paquetes pip con paquetes `pacman` en
+    el mismo entorno salvo `--system-site-packages` de forma deliberada.
   - `pixi` (oficial, BSD-3-Clause) o contenedores para reproducibilidad y
     toolchains conda/conda-forge.
   - `uv` (oficial, MIT/Apache-2.0) para resolver/instalar entornos rapido.
@@ -55,9 +59,9 @@ documentacion upstream enlazada en `agent-05-evidence/`.
 |---|---|---|---|
 | NumPy | `python-numpy 2.5.5-1` extra | FOSS (Arch `custom`; upstream BSD-3-Clause) | Python 3.14; depende `cblas` y `lapack`; `blas-openblas` acelera |
 | SciPy / Pandas / Scikit-learn | `python-scipy 1.18.1-1`, `python-pandas 2.3.3-7`, `python-scikit-learn 1.10.0-1` extra | FOSS BSD-3-Clause | Python 3.14; CPU |
-| PyTorch | `python-pytorch 2.15.0-5`, `python-pytorch-opt`, `-cuda`, `-opt-cuda`, `-rocm`, `-opt-rocm`, `-xpu`, `-opt-xpu` extra | Mixed (paquete BSD-3-Clause-Modification; dependencias obligatorias `intel-oneapi-mkl`/`intel-oneapi-openmp` propietarias; variantes CUDA anaden `cuda`/`cudnn`) | Paquetes oficiales recompilados para Python 3.14; ROCm valida PyTorch 2.15.0 con Python 3.14/3.13/3.12/3.11; CUDA 13.5 en Arch |
+| PyTorch | `python-pytorch 2.15.0-5`, `python-pytorch-opt`, `-cuda`, `-opt-cuda`, `-rocm`, `-opt-rocm`, `-xpu`, `-opt-xpu` extra | Mixed (paquete BSD-3-Clause-Modification; dependencias obligatorias `intel-oneapi-mkl`/`intel-oneapi-openmp` propietarias; variantes CUDA anaden `cuda`/`cudnn`) | Paquetes oficiales recompilados para Python 3.14. PyPI `torch 2.16.0` (`requires_python >=3.11`) publica wheels `cp314`, pero el wheel Linux por defecto declara `cuda-toolkit[cudart,...]`/`nvidia-*` (propietarios, multi-GiB); el indice CPU oficial ofrece `2.16.0+cpu`. ROCm valida PyTorch 2.15.0 con Python 3.14/3.13/3.12/3.11; CUDA 13.5 en Arch |
 | TorchVision | `python-torchvision 0.29.2-1`, `python-torchvision-cuda 0.29.2-1` extra | Mixed (BSD-3-Clause; arrastra PyTorch/MKL) | Misma version/ABI que PyTorch; conflictua variantes entre si |
-| TensorFlow | `python-tensorflow 2.22.0-4`, `python-tensorflow-opt`, `-cuda`, `-opt-cuda` extra | Mixed (Apache-2.0; dependencias `intel-oneapi-openmp` y runtime/compilador con EULA propietaria; variante CUDA anade CUDA/cuDNN via `python-pycuda`) | Paquete Arch para Python 3.14; la doc oficial de pip de TensorFlow declara Python 3.9-3.12 para wheels upstream; usar contenedor/entorno con Python soportado si se usan wheels pip |
+| TensorFlow | `python-tensorflow 2.22.0-4`, `python-tensorflow-opt`, `-cuda`, `-opt-cuda` extra | Mixed (Apache-2.0; dependencias `intel-oneapi-openmp` y runtime/compilador con EULA propietaria; variante CUDA anade CUDA/cuDNN via `python-pycuda`) | Paquete Arch reconstruido para Python 3.14.10. PyPI `tensorflow 2.22.0` (`requires_python >=3.10`) publica wheel Linux `cp314`; las dependencias CUDA/NVIDIA (`and-cuda`) son extra opcional (`nvidia-*-cu12`), no del wheel base CPU |
 | Keras | `python-keras 3.16.0-1` extra | Mixed (Apache-2.0; depende `python-tensorflow`, por tanto oneAPI) | Depende de TensorFlow; `python-pytorch` como optdep |
 | JAX | No existe paquete oficial Arch en el snapshot | AUR `python-jax 0.12.1-1`, `python-jaxlib 0.12.1-1`, `python-jaxlib-cuda 0.12.1-1`, `python-jax-rocm 0.10.2-1`, `python-flax 0.12.12-1`, `python-optax 0.2.9-1` (Apache-2.0, AUR no auditado/build no probado) | Upstream recomienda wheels `pip install jax` (CPU), `jax[cuda13]` o `jax[rocm7-local]`/`jax[rocm10]`; no incluido en subperfiles activos; pendiente de revision/AUR o uso en venv/contenedor |
 | ONNX / ONNX Runtime | `python-onnx 1:1.23.2-3`, `python-onnxruntime-cpu 1.32.0-1`, `-cuda`, `-rocm`, `-opt-cuda`, `-opt-rocm` extra | FOSS MIT salvo variante `-cuda` Mixed (depende CUDA/cuDNN) | CPU y ROCm FOSS; variantes CUDA con consentimiento; conflictuan entre variantes |
@@ -78,6 +82,58 @@ Arch publica variantes `python-pytorch-opt`, `python-pytorch-opt-cuda`,
 las variantes no `opt`; no se instalan juntas. El perfil solo referencia las
 variantes base; las `opt` se documentan como alternativas manuales para CPU con
 AVX2.
+
+
+## PyTorch/TensorFlow: verificacion actual de compatibilidad (2026-12-17)
+
+- **Arch oficial (catalogo central):** `python-pytorch 2.15.0-5` y
+  `python-tensorflow 2.22.0-4` estan construidos contra Python 3.14.10; ambos son
+  `Mixed` por dependencias obligatorias propietarias de Intel oneAPI (MKL/OpenMP/
+  runtime), por lo que siguen siendo `optional` en `profile.yaml`, se agrupan en
+  el subperfil `deep-learning` y exigen consentimiento explicito. No se
+  instalaron en el host de pruebas para no modificar el sistema ni descargar
+  varios GiB sin consentimiento.
+- **PyPI (consulta 2026-12-17):** `torch 2.16.0` requiere Python >=3.11 y ofrece
+  wheels `cp314`; en Linux el wheel por defecto declara `cuda-toolkit[...]
+  ==13.2.2`, `nvidia-cublas==13.4.3.11`, `nvidia-cudnn-cu13`,
+  `nvidia-nccl-cu13`, `nvidia-nvshmem-cu13` y `triton~=3.9.0` (propietarios/
+  Mixed, varios GiB). Para CPU-only usar el indice oficial
+  `https://download.pytorch.org/whl/cpu` (listado observado: `2.16.0+cpu` para
+  `cp314`) o el paquete Arch. `tensorflow 2.22.0` requiere Python >=3.10 y ofrece
+  wheel `cp314`; su wheel base CPU depende de NumPy/Keras/protobuf/etc. y las
+  dependencias NVIDIA CUDA 12 (`nvidia-*-cu12`) estan en el extra `and-cuda`.
+- **Prueba real CPU en venv temporal (2026-12-17):** se instalo explicitamente
+  `torch 2.16.0+cpu` desde `requirements-torch-cpu.txt` en un `.venv` temporal
+  del proyecto PyTorch: `import torch` OK, `torch.cuda.is_available() == False`
+  (wheel CPU, sin CUDA), `TinyMLP` forward shape `(2, 3)`, `train_one_step`
+  loss `1.1085`, y `pytest -q` de la plantilla `2 passed`. No se probo
+  ejecucion en GPU ni TensorFlow; evidencia en
+  `agent-05-evidence/pytorch-cpu-temp-venv-test.log`.
+- **Consecuencia practica:** la plantilla `profiles/ai-ml/workflows/pytorch-project/`
+  no instala `torch` automaticamente; documenta ambas rutas explicitas y mantiene
+  el test de forward en skip si torch no esta instalado. Cualquier uso de
+  TensorFlow/PyTorch con GPU (CUDA/ROCm/XPU) requiere add-on GPU separado,
+  hardware/driver compatible, consentimiento y **no** se afirma funcionamiento
+  sin prueba real en GPU.
+
+## Sonda read-only de GPU en el host de pruebas (2026-12-17)
+
+El host de trabajo del ciclo es CachyOS Linux (base Arch, `python 3.14.10-4`,
+CPU AMD Ryzen 9 5950X) con una GPU **AMD Radeon RX 9070 XT** (PCI `1002:7550`,
+`gfx1201`) y nodos `/dev/kfd` y `/dev/dri/renderD128`. Se ejecutaron solo
+comandos de lectura, sin instalar drivers/firmware/paquetes ni ejecutar
+frameworks GPU:
+
+- `rocminfo` (ROCm runtime 10.2 del host, `rocm-core`/`hip-runtime-amd`/
+  `rocminfo 10.2`): modulo `ROCk` cargado, agente CPU Ryzen 9 5950X y agente GPU
+  AMD.
+- `rocm-smi --showproductname --showid`: `AMD Radeon RX 9070 XT`, Device ID
+  `0x7550`, `GFX Version: gfx1201` (la propia herramienta avisa que rocm-smi
+  esta deprecado en ROCm 10.1+ a favor de amdsmi).
+- Limitacion: esto solo demuestra visibilidad del runtime ROCm/GPU en el host;
+  **no** valida `import torch`, CUDA, ROCm PyTorch, CuPy, TensorFlow ni ningun
+  add-on GPU. No habia GPU NVIDIA/Intel en el host para sondear. Evidencia:
+  `agent-05-evidence/gpu-readonly-probe.log`.
 
 ## GPU Computing
 
@@ -172,8 +228,9 @@ AVX2.
 
 ## Matriz de hardware y limitaciones
 
-- No se ejecutaron pruebas en GPU real ni se comprobo `import torch`/CUDA/ROCm
-  en un equipo; la evidencia es de disponibilidad, licencias y documentacion.
+- No se ejecutaron frameworks (`import torch`, CUDA, ROCm PyTorch, TensorFlow,
+  CuPy) en GPU ni se midio rendimiento; solo hubo sonda read-only de ROCm en el
+  host (gfx1201) y revision de disponibilidad, licencias y documentacion.
 - La presencia de un paquete no garantiza compatibilidad con una GPU concreta:
   verificar generacion/arquitectura (`gfx` AMD, compute capability NVIDIA,
   plataforma Intel) y version de driver antes de activar un add-on.
@@ -185,13 +242,15 @@ AVX2.
 ## Cobertura del catalogo verificado central (2026-12-17)
 
 El catalogo verificado de Agente 1 (`profiles/catalog/verified-packages.yaml`,
-252 paquetes, `checked_at: 2026-12-17`) contiene los 42 paquetes activos de
+254 paquetes, `checked_at: 2026-12-17`) contiene los 42 paquetes activos de
 `profiles/ai-ml/profile.yaml` con la misma fuente y clase de licencia
 (40 `FOSS`, 2 `Mixed`: `python-pytorch` y `python-tensorflow`).
 
 Existen en los repos oficiales Arch del snapshot, pero **no estaban en el
-catalogo verificado** al 2026-12-17 y por ello no se activan en el perfil
-(se recomienda su incorporacion en seguimiento):
+catalogo verificado** al 2026-12-17 y por ello no se activan en el perfil. El
+detalle de versiones/licencias/estado (incluidos AUR no admisibles y metapaquetes
+LicenseRef-None) esta en `profiles/ai-ml/PENDING_CATALOG.md`, con propuesta de
+incorporacion en seguimiento:
 
 - Cientifico/entornos: `python-joblib`, `python-threadpoolctl`, `python-onnx`,
   `python-datasets`, `python-xarray`, `python-scikit-image`, `python-plotly`,

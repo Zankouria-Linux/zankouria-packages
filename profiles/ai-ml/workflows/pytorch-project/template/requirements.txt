@@ -1,0 +1,3 @@
+# Dependencias de ejecucion del proyecto (sin PyTorch).
+# PyTorch se instala de forma explicita y separada; ver README.md y requirements-torch-cpu.txt.
+numpy==2.5.5

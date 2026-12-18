@@ -1,0 +1,7 @@
+{
+  "seed": 42,
+  "samples": 200,
+  "epochs": 80,
+  "learning_rate": 0.05,
+  "noise_std": 0.2
+}

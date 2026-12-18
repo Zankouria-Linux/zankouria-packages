@@ -1,0 +1,684 @@
+schema_version: '1.0'
+profile: ai-ml
+contract_schema_version: '1.0'
+checked_at: '2026-12-17'
+default_enabled: false
+depends_on:
+- base
+conflicts_with: []
+notes:
+- El contrato central 1.0 define profile.yaml plano con additionalProperties:false; no admite subperfiles
+  dentro del schema. Este archivo es la propuesta modular del perfil AI/ML (presets documentados, no consumidos
+  por el instalador central) y se valida con tests/ci/test_profile_ai_ml.py.
+- Todos los subperfiles tienen default_enabled:false y seleccion explicita; los CPU usan exclusivamente
+  paquetes verificados del catalogo central ya presentes en profile.yaml.
+- 'Cada paquete activo de profile.yaml aparece exactamente en un subperfil CPU (sin duplicados); los subperfiles
+  GPU no declaran paquetes activos: referencian add-ons separados kind gpu-compute sin drivers automaticos.'
+- Los paquetes Arch oficial fuera del catalogo central se proponen en pending_catalog_packages y PENDING_CATALOG.md;
+  nunca se activan en profile.yaml. No se incluyen pesos de modelos, datasets ni binarios.
+subprofiles:
+- id: ai-base-cpu
+  name: AI/ML CPU Base
+  kind: cpu
+  description: 'Base minima CPU para desarrollo Python y AI/ML: interprete, entornos virtuales aislados
+    (venv/uv), pruebas, empaquetado y toolchain nativo opcional; sin paquetes GPU.'
+  default_enabled: false
+  depends_on: []
+  conflicts_with: []
+  packages:
+  - name: python
+    role: required
+    dependencies: []
+    hardware_conditions: []
+    justification: Interprete Python 3.14 del sistema; base del stack AI/ML y de los entornos aislados.
+  - name: python-pip
+    role: required
+    dependencies:
+    - python
+    hardware_conditions: []
+    justification: Gestor de paquetes pip para instalar dentro de entornos virtuales aislados, no en el
+      Python del sistema.
+  - name: python-virtualenv
+    role: required
+    dependencies:
+    - python
+    hardware_conditions: []
+    justification: Creacion de entornos virtuales aislados para proyectos Python y wheels PyPI.
+  - name: uv
+    role: recommended
+    dependencies: []
+    hardware_conditions: []
+    justification: Gestor de entornos y paquetes Python rapido y FOSS (MIT/Apache-2.0); alternativa a
+      pip/venv.
+  - name: python-pytest
+    role: recommended
+    dependencies:
+    - python
+    hardware_conditions: []
+    justification: Framework de pruebas para validar codigo y entornos ML.
+  - name: python-build
+    role: optional
+    dependencies:
+    - python
+    hardware_conditions: []
+    justification: Construccion de paquetes Python (sdist/wheel) en entornos aislados.
+  - name: python-wheel
+    role: optional
+    dependencies:
+    - python
+    hardware_conditions: []
+    justification: Soporte de ruedas Python para empaquetado local.
+  - name: python-setuptools
+    role: optional
+    dependencies:
+    - python
+    hardware_conditions: []
+    justification: Herramienta de empaquetado Python para proyectos que la requieran.
+  - name: ruff
+    role: optional
+    dependencies: []
+    hardware_conditions: []
+    justification: Linter y formateador Python rapido, FOSS.
+  - name: cmake
+    role: optional
+    dependencies:
+    - ninja
+    hardware_conditions: []
+    justification: Sistema de build para extensiones nativas y proyectos C/C++.
+  - name: ninja
+    role: optional
+    dependencies: []
+    hardware_conditions: []
+    justification: Backend de build rapido para CMake.
+  - name: gcc
+    role: optional
+    dependencies: []
+    hardware_conditions: []
+    justification: Compilador C/C++ base para extensiones nativas.
+  - name: clang
+    role: optional
+    dependencies: []
+    hardware_conditions: []
+    justification: Compilador LLVM alternativo para extensiones nativas.
+  - name: gdb
+    role: optional
+    dependencies: []
+    hardware_conditions: []
+    justification: Depurador para extensiones C/C++ de Python y frameworks.
+  - name: valgrind
+    role: optional
+    dependencies: []
+    hardware_conditions: []
+    justification: Deteccion de fugas/memoria en codigo nativo de extensiones ML.
+  hardware_requirements:
+    architectures:
+    - x86_64
+    min_ram_gb: 2
+    min_disk_gb: 6
+    requires_gpu: false
+    gpu_vendors: []
+    notes:
+    - Python del sistema 3.14.10; los proyectos deben usar venv/uv y no instalar pip sobre el Python del
+      sistema.
+    - Toolchain nativo (gcc/clang/cmake/ninja/gdb/valgrind) pesa ~700 MiB instalado; marcar como opcional
+      al construir entornos ligeros.
+  warnings:
+  - No instalar paquetes con pip sobre el Python del sistema; crear entornos por proyecto con venv o uv.
+  documentation: &id001
+  - profiles/ai-ml/README.md
+  - profiles/ai-ml/COMPATIBILITY.md
+  - profiles/ai-ml/LICENSES.md
+  - profiles/ai-ml/subprofiles.yaml
+- id: scientific-python
+  name: Scientific Python
+  kind: cpu
+  description: 'Stack cientifico CPU: computo numerico, analisis tabular, estadistica, visualizacion y
+    procesamiento paralelo local; sin frameworks GUI ni GPU.'
+  default_enabled: false
+  depends_on:
+  - ai-base-cpu
+  conflicts_with: []
+  packages:
+  - name: python-numpy
+    role: required
+    dependencies:
+    - python
+    hardware_conditions: []
+    justification: Computo numerico de arreglos; base de SciPy, Pandas, scikit-learn y frameworks.
+  - name: python-scipy
+    role: required
+    dependencies:
+    - python-numpy
+    hardware_conditions: []
+    justification: Algoritmos cientificos y numericos sobre NumPy.
+  - name: python-pandas
+    role: required
+    dependencies:
+    - python-numpy
+    hardware_conditions: []
+    justification: Analisis y manipulacion de datos tabulares en CPU.
+  - name: python-statsmodels
+    role: recommended
+    dependencies:
+    - python-numpy
+    - python-scipy
+    - python-pandas
+    hardware_conditions: []
+    justification: Estadistica y modelos econometricos en CPU.
+  - name: python-sympy
+    role: recommended
+    dependencies:
+    - python
+    hardware_conditions: []
+    justification: Matematica simbolica para investigacion y validacion.
+  - name: python-numba
+    role: recommended
+    dependencies:
+    - python-numpy
+    - python-llvmlite
+    hardware_conditions: []
+    justification: JIT de NumPy para acelerar codigo numerico en CPU.
+  - name: python-matplotlib
+    role: recommended
+    dependencies:
+    - python-numpy
+    hardware_conditions: []
+    justification: Graficacion cientifica base para notebooks y scripts.
+  - name: python-seaborn
+    role: recommended
+    dependencies:
+    - python-matplotlib
+    - python-pandas
+    hardware_conditions: []
+    justification: Visualizacion estadistica sobre Matplotlib/Pandas.
+  - name: python-pillow
+    role: recommended
+    dependencies:
+    - python
+    hardware_conditions: []
+    justification: Manipulacion de imagenes usada por datasets y vision.
+  - name: python-pyarrow
+    role: recommended
+    dependencies:
+    - python-numpy
+    hardware_conditions: []
+    justification: Interoperabilidad columnar Arrow con Pandas/Polars/Datasets.
+  - name: python-polars
+    role: recommended
+    dependencies:
+    - python-numpy
+    hardware_conditions: []
+    justification: DataFrames rapidos en CPU, alternativa FOSS a Pandas.
+  - name: python-networkx
+    role: recommended
+    dependencies:
+    - python-numpy
+    - python-scipy
+    hardware_conditions: []
+    justification: Analisis de grafos y redes para investigacion y modelos.
+  - name: python-dask
+    role: optional
+    dependencies:
+    - python-numpy
+    - python-pandas
+    hardware_conditions: []
+    justification: Computo paralelo en CPU para datasets grandes.
+  - name: python-distributed
+    role: optional
+    dependencies:
+    - python-dask
+    hardware_conditions: []
+    justification: Cluster Dask para computo distribuido en CPU.
+  - name: python-opencv
+    role: optional
+    dependencies:
+    - python-numpy
+    hardware_conditions: []
+    justification: Vision por computador clasica en CPU; opcional en investigacion.
+  hardware_requirements:
+    architectures:
+    - x86_64
+    min_ram_gb: 4
+    min_disk_gb: 8
+    requires_gpu: false
+    gpu_vendors: []
+    notes:
+    - NumPy/SciPy/Pandas/Matplotlib/PyArrow usan binarios x86_64 y BLAS/LAPACK del sistema Arch; ~1 GiB
+      instalado directo mas dependencias.
+    - Dask/distributed y OpenCV son opcionales; no requieren Java ni servicios cloud.
+  warnings: []
+  documentation: *id001
+- id: traditional-ml
+  name: Traditional ML
+  kind: cpu
+  description: 'Aprendizaje automatico clasico en CPU: scikit-learn e inferencia ONNX Runtime CPU, FOSS
+    y liviano.'
+  default_enabled: false
+  depends_on:
+  - scientific-python
+  conflicts_with: []
+  packages:
+  - name: python-scikit-learn
+    role: required
+    dependencies:
+    - python-numpy
+    - python-scipy
+    hardware_conditions: []
+    justification: Aprendizaje automatico clasico en CPU, FOSS.
+  - name: python-onnxruntime-cpu
+    role: recommended
+    dependencies:
+    - python-numpy
+    - python-scipy
+    hardware_conditions: []
+    justification: Inferencia ONNX en CPU; FOSS sin dependencias GPU.
+  hardware_requirements:
+    architectures:
+    - x86_64
+    min_ram_gb: 4
+    min_disk_gb: 6
+    requires_gpu: false
+    gpu_vendors: []
+    notes:
+    - scikit-learn y onnxruntime-cpu trabajan en CPU; no instalan aceleracion GPU.
+    - Usar semillas fijas y conjuntos sinteticos/pequenos en ejemplos y pruebas; no descargar datasets
+      grandes.
+  warnings: []
+  documentation: *id001
+- id: deep-learning
+  name: Deep Learning (CPU opt-in)
+  kind: cpu
+  description: Frameworks opcionales de aprendizaje profundo en CPU (PyTorch/TensorFlow) con soporte FOSS
+    de tensores y tokenizacion; Mixed por dependencias Intel oneAPI obligatorias y consentimiento explicito;
+    GPU requiere add-on separado.
+  default_enabled: false
+  depends_on:
+  - scientific-python
+  conflicts_with: []
+  packages:
+  - name: python-pytorch
+    role: optional
+    dependencies:
+    - python-numpy
+    - intel-oneapi-mkl
+    - intel-oneapi-openmp
+    hardware_conditions: []
+    justification: 'Subperfil Deep Learning opt-in: framework PyTorch CPU; Mixed por dependencias obligatorias
+      intel-oneapi-mkl/intel-oneapi-openmp propietarias; para GPU usar add-on GPU separado.'
+  - name: python-tensorflow
+    role: optional
+    dependencies:
+    - python-numpy
+    - intel-oneapi-openmp
+    - intel-oneapi-compiler-shared-runtime-libs
+    hardware_conditions: []
+    justification: 'Subperfil Deep Learning opt-in: framework TensorFlow CPU; Mixed por dependencias obligatorias
+      intel-oneapi-openmp/intel-oneapi-compiler-shared-runtime-libs propietarias; para GPU usar add-on
+      GPU separado.'
+  - name: tensorboard
+    role: optional
+    dependencies:
+    - python-numpy
+    hardware_conditions: []
+    justification: 'Subperfil Deep Learning opt-in: visualizacion de entrenamiento TensorBoard; FOSS.'
+  - name: python-safetensors
+    role: recommended
+    dependencies:
+    - python-numpy
+    hardware_conditions: []
+    justification: Formato seguro de tensores; no incluye pesos de modelos.
+  - name: python-huggingface-hub
+    role: recommended
+    dependencies:
+    - python-numpy
+    hardware_conditions: []
+    justification: Cliente FOSS del Hub para descargar modelos/datasets que el usuario elija (no se incluyen
+      pesos).
+  - name: python-sentencepiece
+    role: recommended
+    dependencies: []
+    hardware_conditions: []
+    justification: Tokenizacion de texto para modelos; FOSS.
+  hardware_requirements:
+    architectures:
+    - x86_64
+    min_ram_gb: 8
+    min_disk_gb: 16
+    requires_gpu: false
+    gpu_vendors: []
+    notes:
+    - python-pytorch 2.15.0-5 y python-tensorflow 2.22.0-4 son paquetes Arch recompilados para Python
+      3.14; el cierre completo ocupa varios GiB.
+    - No incluye CUDA/ROCm/oneAPI-XPU ni drivers; para aceleracion usar add-on GPU separado con seleccion
+      y consentimiento explicitos.
+    - Compatibilidad GPU no validada en hardware por el proyecto; no afirmar que PyTorch/TensorFlow funcionen
+      en GPU sin pruebas.
+  warnings:
+  - 'Paquetes Mixed (python-pytorch, python-tensorflow): dependen obligatoriamente de intel-oneapi-mkl/openmp/compiler-shared-runtime-libs
+    propietarios (LicenseRef-Intel-Simplified / LicenseRef-Intel-EULA-Developer-Tools); requieren consentimiento
+    explicito del inventario no libre.'
+  - Subperfil opt-in y pesado (varios GiB); verificar RAM/disco antes de instalar. No se incluyen pesos
+    de modelos, datasets ni checkpoints.
+  - 'GPU: no se instalan drivers ni frameworks CUDA/ROCm/XPU; no hay validacion de ejecucion en GPU. Usar
+    add-ons GPU separados solo con hardware compatible y consentimiento.'
+  documentation: *id001
+- id: jupyter-research
+  name: Jupyter/Research
+  kind: cpu
+  description: 'Entorno de notebooks local e investigacion reproducible: JupyterLab, kernel IPython, Notebook
+    clasico y exportacion nbconvert; limitado a localhost por defecto.'
+  default_enabled: false
+  depends_on:
+  - scientific-python
+  conflicts_with: []
+  packages:
+  - name: jupyterlab
+    role: recommended
+    dependencies:
+    - python-ipykernel
+    hardware_conditions: []
+    justification: Entorno interactivo JupyterLab para investigacion; upstream BSD-3-Clause (Arch LicenseRef-JupyterLab).
+  - name: python-ipykernel
+    role: recommended
+    dependencies:
+    - python
+    hardware_conditions: []
+    justification: Kernel IPython para Jupyter.
+  - name: jupyter-notebook
+    role: recommended
+    dependencies:
+    - jupyterlab
+    hardware_conditions: []
+    justification: Interfaz clasica de notebooks; depende de JupyterLab en Arch.
+  - name: jupyter-nbconvert
+    role: optional
+    dependencies:
+    - jupyterlab
+    hardware_conditions: []
+    justification: Exportacion de notebooks a HTML/PDF/scripts.
+  hardware_requirements:
+    architectures:
+    - x86_64
+    min_ram_gb: 4
+    min_disk_gb: 6
+    requires_gpu: false
+    gpu_vendors: []
+    notes:
+    - JupyterLab/Notebook sirven interfaz local; no abrir a todas las interfaces sin TLS y autenticacion.
+    - Los proyectos deben registrar su propio venv como kernel (ipykernel) en lugar de instalar paquetes
+      en el Python del sistema.
+  warnings:
+  - JupyterLab escucha en localhost por defecto; no exponer el servidor a la red sin TLS y autenticacion.
+    No incluye kernels GPU.
+  documentation: *id001
+- id: gpu-amd
+  name: GPU AMD (ROCm add-on)
+  kind: gpu-addon
+  description: Referencia al add-on GPU separado amd-gpu-compute (ROCm FOSS) para computo AMD; no instala
+    drivers, firmware ni frameworks desde ai-ml. Frameworks ROCm pendientes de catálogo central y validacion
+    en GPU.
+  default_enabled: false
+  explicit_selection_required: true
+  depends_on: []
+  conflicts_with: []
+  external_addon: amd-gpu-compute
+  compute_stack: rocm
+  vendor: amd
+  driver_auto_install: false
+  requires_explicit_consent: false
+  requires_hardware_validation: true
+  packages: []
+  external_addon_packages:
+  - hip-runtime-amd
+  - rocminfo
+  - rocm-opencl-runtime
+  - hipblas
+  - amdsmi
+  - rocm-smi-lib
+  pending_catalog_packages:
+  - name: python-pytorch-rocm
+    source: extra
+    license_class: Mixed
+    reason: Frameworks ROCm oficial Arch; pendiente de catálogo central y de validación de ejecución en
+      GPU (gfx soportado).
+  - name: python-onnxruntime-rocm
+    source: extra
+    license_class: FOSS
+    reason: Inferencia ONNX ROCm oficial Arch; pendiente de catálogo central y validación en hardware.
+  - name: python-cupy-rocm-gfx9
+    source: extra
+    license_class: FOSS
+    reason: CuPy ROCm por objetivo gfx9; pendiente de catálogo central y selección según GPU.
+  - name: python-cupy-rocm-gfx10
+    source: extra
+    license_class: FOSS
+    reason: CuPy ROCm por objetivo gfx10; pendiente de catálogo central y selección según GPU.
+  - name: python-cupy-rocm-gfx11
+    source: extra
+    license_class: FOSS
+    reason: CuPy ROCm por objetivo gfx11; pendiente de catálogo central y selección según GPU.
+  - name: python-cupy-rocm-gfx12
+    source: extra
+    license_class: FOSS
+    reason: CuPy ROCm por objetivo gfx12; pendiente de catálogo central y selección según GPU.
+  - name: rocm-hip-sdk
+    source: extra
+    license_class: Unknown
+    reason: Metapaquete Arch con LicenseRef-None (paquete vacío); no admisible hasta verificación de licencia/cierre;
+      excluido del add-on.
+  - name: rocm-ml-sdk
+    source: extra
+    license_class: Unknown
+    reason: Metapaquete Arch con LicenseRef-None; no admisible hasta verificación de licencia/cierre;
+      excluido del add-on.
+  hardware_requirements:
+    architectures:
+    - x86_64
+    min_ram_gb: 8
+    min_disk_gb: 20
+    requires_gpu: true
+    gpu_vendors:
+    - amd
+    notes:
+    - Requiere GPU compatible y driver/firmware instalados manualmente por el usuario; no se instalan
+      automaticamente.
+    - El add-on externo es profiles/addons/amd-gpu-compute/profile.yaml (kind gpu-compute) y ai-ml no
+      duplica sus paquetes.
+    - Validacion de frameworks GPU pendiente; solo se ha comprobado disponibilidad/licencia documental.
+  warnings:
+  - 'Add-on GPU separado (kind gpu-compute): no se selecciona automaticamente por detectar GPU; requiere
+    seleccion explicita.'
+  - 'No instala drivers ni firmware automaticamente: el driver amdgpu del kernel y linux-firmware-amdgpu
+    son prerrequisito manual del usuario; verificar gfx con rocminfo y la matriz ROCm 10.2.'
+  - Frameworks GPU (python-pytorch-rocm, python-onnxruntime-rocm, CuPy ROCm) no estan en el catalogo central
+    ni validados en hardware por el proyecto; python-pytorch-rocm es Mixed por dependencias Intel oneAPI
+    y requiere consentimiento si se habilita.
+  documentation:
+  - profiles/ai-ml/README.md
+  - profiles/ai-ml/COMPATIBILITY.md
+  - profiles/ai-ml/LICENSES.md
+  - profiles/ai-ml/PENDING_CATALOG.md
+- id: gpu-nvidia
+  name: GPU NVIDIA (CUDA add-on)
+  kind: gpu-addon
+  description: Referencia al add-on GPU separado nvidia-gpu-compute (CUDA Toolkit/cuDNN/NCCL Mixed/Proprietary)
+    para computo NVIDIA; requiere consentimiento explicito y driver manual; no instala drivers desde ai-ml.
+  default_enabled: false
+  explicit_selection_required: true
+  depends_on: []
+  conflicts_with: []
+  external_addon: nvidia-gpu-compute
+  compute_stack: cuda
+  vendor: nvidia
+  driver_auto_install: false
+  requires_explicit_consent: true
+  requires_hardware_validation: true
+  packages: []
+  external_addon_packages:
+  - linux-headers
+  - nvidia-open-dkms
+  - nvidia-utils
+  - cuda
+  - cudnn
+  - nccl
+  - nvidia-settings
+  - nvidia-container-toolkit
+  pending_catalog_packages:
+  - name: python-pytorch-cuda
+    source: extra
+    license_class: Mixed
+    reason: Wheel/paquete Arch CUDA oficial; pendiente de catálogo central, consentimiento NVIDIA y validación
+      en GPU Turing+.
+  - name: python-torchvision-cuda
+    source: extra
+    license_class: Mixed
+    reason: TorchVision CUDA oficial; pendiente de catálogo central y validación en GPU.
+  - name: python-tensorflow-cuda
+    source: extra
+    license_class: Mixed
+    reason: TensorFlow CUDA oficial; pendiente de catálogo central y validación en GPU.
+  - name: python-onnxruntime-cuda
+    source: extra
+    license_class: Mixed
+    reason: ONNX Runtime CUDA oficial; pendiente de catálogo central y validación en GPU.
+  - name: python-cupy
+    source: extra
+    license_class: Mixed
+    reason: CuPy CUDA oficial; pendiente de catálogo central y validación en GPU.
+  - name: python-pycuda
+    source: extra
+    license_class: Mixed
+    reason: PyCUDA oficial; pendiente de catálogo central y validación en GPU.
+  - name: python-numba-cuda
+    source: extra
+    license_class: Mixed
+    reason: Numba CUDA oficial; pendiente de catálogo central y validación en GPU.
+  - name: nsight-compute
+    source: extra
+    license_class: Proprietary
+    reason: Perfilado NVIDIA propietario (EULA); pendiente de catálogo central y consentimiento; no necesario
+      para ejecutar frameworks.
+  - name: nsight-systems
+    source: extra
+    license_class: Proprietary
+    reason: Perfilado NVIDIA propietario (EULA); pendiente de catálogo central y consentimiento; no necesario
+      para ejecutar frameworks.
+  - name: linux-firmware-nvidia
+    source: extra
+    license_class: Mixed
+    reason: Firmware GPU redistribuible con blobs vendor; prerrequisito manual de hardware, no instalado
+      automáticamente; pendiente de catálogo central.
+  hardware_requirements:
+    architectures:
+    - x86_64
+    min_ram_gb: 8
+    min_disk_gb: 20
+    requires_gpu: true
+    gpu_vendors:
+    - nvidia
+    notes:
+    - Requiere GPU compatible y driver/firmware instalados manualmente por el usuario; no se instalan
+      automaticamente.
+    - El add-on externo es profiles/addons/nvidia-gpu-compute/profile.yaml (kind gpu-compute) y ai-ml
+      no duplica sus paquetes.
+    - Validacion de frameworks GPU pendiente; solo se ha comprobado disponibilidad/licencia documental.
+  warnings:
+  - 'ADVERTENCIA DE LICENCIAS: add-on separado con paquetes Mixed/Proprietary (nvidia-utils, cuda, cudnn,
+    nvidia-open-dkms); requiere consentimiento explicito y no es apto para FOSS-only.'
+  - 'No instala drivers automaticamente: driver NVIDIA (nvidia-open-dkms + nvidia-utils) y firmware son
+    prerrequisito manual; no apto para GPUs anteriores a Turing con modulos abiertos.'
+  - Frameworks GPU (python-pytorch-cuda, python-tensorflow-cuda, python-torchvision-cuda, CuPy, ONNX Runtime
+    CUDA) no estan en el catalogo central ni validados en hardware por el proyecto; no afirmar funcionamiento
+    GPU sin pruebas.
+  documentation:
+  - profiles/ai-ml/README.md
+  - profiles/ai-ml/COMPATIBILITY.md
+  - profiles/ai-ml/LICENSES.md
+  - profiles/ai-ml/PENDING_CATALOG.md
+- id: gpu-intel
+  name: GPU Intel (oneAPI/Level Zero add-on)
+  kind: gpu-addon
+  description: Referencia al add-on GPU separado intel-gpu-compute (compute-runtime/Level Zero FOSS) para
+    computo Intel; no instala drivers, firmware ni frameworks oneAPI desde ai-ml. XPU/oneAPI pendiente
+    de catalogo y validacion.
+  default_enabled: false
+  explicit_selection_required: true
+  depends_on: []
+  conflicts_with: []
+  external_addon: intel-gpu-compute
+  compute_stack: oneapi
+  vendor: intel
+  driver_auto_install: false
+  requires_explicit_consent: false
+  requires_hardware_validation: true
+  packages: []
+  external_addon_packages:
+  - intel-compute-runtime
+  - level-zero-loader
+  - level-zero-headers
+  - intel-gpu-tools
+  pending_catalog_packages:
+  - name: python-pytorch-xpu
+    source: extra
+    license_class: Mixed
+    reason: PyTorch XPU oficial Arch; depende de oneAPI/MKL propietario; pendiente de catálogo central
+      y validación en GPU Intel.
+  - name: intel-oneapi-toolkit
+    source: extra
+    license_class: Proprietary
+    reason: Toolkit oneAPI propietario EULA; no necesario para base FOSS; pendiente de catálogo central
+      y consentimiento si se propone.
+  - name: intel-graphics-compiler
+    source: extra
+    license_class: FOSS
+    reason: Dependencia oficial de intel-compute-runtime; pendiente de catálogo central.
+  - name: intel-gmmlib
+    source: extra
+    license_class: FOSS
+    reason: Dependencia oficial de intel-compute-runtime; pendiente de catálogo central.
+  - name: igsc
+    source: extra
+    license_class: FOSS
+    reason: Herramienta/librería de gestion Intel; pendiente de catálogo central.
+  - name: intel-media-driver
+    source: extra
+    license_class: FOSS
+    reason: Driver multimedia Intel; prerrequisito de hardware, no instalado automáticamente; pendiente
+      de catálogo central.
+  - name: vpl-gpu-rt
+    source: extra
+    license_class: FOSS
+    reason: Runtime oneVPL Intel; prerrequisito de hardware, no instalado automáticamente; pendiente de
+      catálogo central.
+  - name: linux-firmware-intel
+    source: extra
+    license_class: Mixed
+    reason: Firmware GPU/SoC con blobs vendor; prerrequisito manual de hardware, no instalado automáticamente;
+      pendiente de catálogo central.
+  hardware_requirements:
+    architectures:
+    - x86_64
+    min_ram_gb: 8
+    min_disk_gb: 20
+    requires_gpu: true
+    gpu_vendors:
+    - intel
+    notes:
+    - Requiere GPU compatible y driver/firmware instalados manualmente por el usuario; no se instalan
+      automaticamente.
+    - El add-on externo es profiles/addons/intel-gpu-compute/profile.yaml (kind gpu-compute) y ai-ml no
+      duplica sus paquetes.
+    - Validacion de frameworks GPU pendiente; solo se ha comprobado disponibilidad/licencia documental.
+  warnings:
+  - 'Add-on GPU separado (kind gpu-compute): seleccion explicita; no se activa automaticamente por detectar
+    GPU Intel.'
+  - 'No instala drivers ni firmware automaticamente: kernel i915/xe y linux-firmware-intel son prerrequisito
+    manual; plataformas legacy Gen8/9/11 no cubiertas por el paquete principal.'
+  - Frameworks GPU (PyTorch XPU, oneAPI) no estan en el catalogo central ni validados en hardware; PyTorch
+    XPU y oneAPI son Mixed/Proprietary y requieren consentimiento si se habilitan. No hay paquete oficial
+    Arch verificado de TensorFlow/JAX para GPU Intel.
+  documentation:
+  - profiles/ai-ml/README.md
+  - profiles/ai-ml/COMPATIBILITY.md
+  - profiles/ai-ml/LICENSES.md
+  - profiles/ai-ml/PENDING_CATALOG.md
