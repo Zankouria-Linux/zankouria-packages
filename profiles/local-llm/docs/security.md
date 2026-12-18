@@ -12,10 +12,20 @@
   `127.0.0.1` y `0.0.0.0`, lo que no debe confundirse con autenticacion.
   Evidencia: `agent-07-evidence/ollama-faq.html`.
 - **llama.cpp (`llama-server`)**: la opcion upstream `--host` tiene por defecto
-  `127.0.0.1` (documentacion de `tools/server/README.md` de la version
-  empaquetada), pero se debe pasar `--host 127.0.0.1` explicitamente al
-  arrancar para no depender del valor por defecto. El puerto por defecto
-  documentado es `8080`; verificar/ajustar con `--port`.
+  `127.0.0.1` (documentacion de `tools/server/README.md` de v1.1.1), pero se
+  debe pasar `--host 127.0.0.1` explicitamente al arrancar para no depender del
+  valor por defecto. El README de v1.1.1 indica puerto por defecto `9931`; el
+  perfil fija explicitamente `127.0.0.1:8080` en
+  [`../config/llama-server-loopback.env`](../config/llama-server-loopback.env)
+  y en los flags `--host 127.0.0.1 --port 8080`.
+- Plantillas de entorno loopback revisables en [`../config/`](../config/README.md):
+  `ollama-loopback.env` (`OLLAMA_HOST=127.0.0.1:11434`) y
+  `llama-server-loopback.env` (`LLAMA_ARG_HOST=127.0.0.1`,
+  `LLAMA_ARG_PORT=8080`). No son unidades systemd, no se instalan ni inician
+  servicios y no abren puertos de firewall.
+- [`../tools/local-api-check.py`](../tools/local-api-check.py) solo acepta URLs
+  con IP de loopback literal (`127.0.0.0/8` o `::1`), rechaza redirecciones y
+  no arranca servicios; util para comprobar `/health` manualmente.
 - **Open WebUI** (solo AUR, no incluido): si el usuario decide instalarla por
   su cuenta, debe fijar bind `127.0.0.1`, activar autenticacion y no publicar
   el puerto en la red local sin TLS/proxy inverso. No forma parte del perfil.
@@ -54,9 +64,19 @@
 
 - **Sin pesos incluidos**: el perfil no contiene archivos de modelos, no los
   descarga y no ejecuta descargas silenciosas ni scripts remotos.
-- Antes de descargar, revisar tamano, origen, formato, licencia, revision y
-  SHA-256 segun [`models.md`](models.md) y el esquema
+- Antes de descargar, revisar tamano, origen, formato, cuantizacion, licencia,
+  revision, hardware recomendado y SHA-256 con
+  [`../tools/model-manager.py`](../tools/model-manager.py) (`list`/`show` no
+  usan red), segun [`models.md`](models.md) y el esquema
   [`../models/model-metadata.schema.json`](../models/model-metadata.schema.json).
+- Un modelo sin fuente oficial verificada (`available: false`) se presenta como
+  **NO DISPONIBLE** y el gestor bloquea la descarga; no hay URLs ficticias ni
+  pesos en el catalogo de ejemplo (solo un fixture de metadatos).
+- `model-manager.py download` valida URL HTTPS sin credenciales, sin dominios
+  reservados/ficticios ni IPs literales, licencia conocida (rechaza
+  `Unknown`), hash SHA-256 y tamano; exige confirmacion explicita
+  (`descargar <id>` en terminal o `--confirm-download`) y elimina el archivo
+  `.part` si el hash/tamano no coincide. No se ejecuta al instalar el perfil.
 - La descarga (por ejemplo un `ollama pull` explicito o descarga manual desde
   el origen oficial) es una accion consciente del usuario; verificar el
   SHA-256 tras la descarga y rechazar discrepancias.

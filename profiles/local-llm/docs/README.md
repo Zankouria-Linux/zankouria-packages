@@ -62,10 +62,19 @@ add-on `gpu-compute` correspondiente y drivers manuales.
 4. Arranca el runtime manualmente en primer plano y con bind loopback
    (`--host 127.0.0.1` o `OLLAMA_HOST=127.0.0.1:11434`). Ver
    [`execution.md`](execution.md).
-5. Antes de descargar un modelo, completa y revisa los metadatos descritos en
-   [`models.md`](models.md) y [`../models/model-metadata.schema.json`](../models/model-metadata.schema.json).
-   La descarga y la aceptacion de la licencia del modelo son acciones
-   explicitas del usuario.
+5. Antes de descargar un modelo, revisa los metadatos con
+   [`../tools/model-manager.py`](../tools/model-manager.py) (`list`/`show` no
+   usan red) segun [`models.md`](models.md) y
+   [`../models/model-metadata.schema.json`](../models/model-metadata.schema.json).
+   Un modelo sin fuente oficial verificada se muestra como **NO DISPONIBLE** y
+   no se puede descargar; la descarga de un modelo disponible exige
+   confirmacion explicita (`download`), valida licencia/URL/hash SHA-256 y no
+   se ejecuta al instalar el perfil. Guia en
+   [`model-manager.md`](model-manager.md).
+6. Las plantillas de entorno loopback estan en [`../config/`](../config/README.md);
+   comprobar el endpoint manualmente con
+   [`../tools/local-api-check.py`](../tools/local-api-check.py). No se habilitan
+   servicios systemd ni se abren puertos de firewall.
 
 ## Documentos
 
@@ -77,4 +86,20 @@ add-on `gpu-compute` correspondiente y drivers manuales.
 - [`execution.md`](execution.md): ejecucion manual, cuantizacion y evaluacion.
 - [`models.md`](models.md): metadatos previos de modelos, sin pesos ni descargas
   silenciosas.
+- [`model-manager.md`](model-manager.md): gestor verificable de metadatos,
+  disponibilidad, confirmacion explicita y SHA-256.
+- [`../config/README.md`](../config/README.md): plantillas loopback manuales.
+- [`../PENDING_CATALOG.md`](../PENDING_CATALOG.md): propuesta de backends GPU
+  ausentes del catalogo central (no activos en `profile.yaml`).
 - [`aur-evaluated.md`](aur-evaluated.md): AUR evaluado y excluido.
+
+## Pruebas y limitaciones de este ciclo
+
+- Pruebas del contrato, del gestor de modelos (metadatos incompletos, licencia
+  `Unknown`, hash/URL invalidos, no disponibilidad, confirmacion y rechazo) y de
+  integracion con backend simulado en `127.0.0.1` (fixture de texto).
+- **Inferencia real en CPU pendiente**: no se incluyen pesos ni se descargo un
+  modelo fixture redistribuible (no hay fuente oficial verificada en el
+  perfil); no se afirman resultados de inferencia real.
+- **GPU real pendiente**: no se probo hardware GPU; la compatibilidad CUDA,
+  ROCm, Vulkan y SYCL es documental segun paquetes oficiales de Arch.

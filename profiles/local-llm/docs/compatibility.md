@@ -92,4 +92,13 @@ practicas de planificacion (no son garantias de rendimiento):
   fuera de fecha (*flagged out-of-date*) en la API de Arch el 2026-12-16;
   revisar actualizaciones antes de fijar una version en un despliegue.
 - **No se probo en GPU real ni con modelos reales** en este ciclo: la
-  verificacion fue de metadatos de paquetes y documentacion oficial.
+  verificacion fue de metadatos de paquetes y documentacion oficial. La prueba
+  de integracion disponible usa un backend simulado en `127.0.0.1` que devuelve
+  texto fixture; la inferencia real en CPU con un modelo redistribuible queda
+  pendiente porque no hay pesos incluidos ni fuente oficial verificada en el
+  perfil.
+- Los paquetes de backend GPU (`ggml-cuda`, `ollama-cuda`, `ggml-hip`,
+  `ollama-rocm`, `ggml-vulkan`, `ollama-vulkan`, `ggml-sycl`) existen en
+  `extra` pero no estan en el catalogo verificado central al 2026-12-17; se
+  proponen en [`../PENDING_CATALOG.md`](../PENDING_CATALOG.md) y no se activan
+  en `profile.yaml`.
