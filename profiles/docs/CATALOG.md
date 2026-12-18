@@ -4,10 +4,10 @@
 
 ## Metodología y fuentes
 
-- **Fuente principal Arch:** API oficial `https://archlinux.org/packages/search/json/` consultada el 2026-12-17; evidencia cruda en `agent-01-evidence/arch-packages-2026-12-17.json` (repositorios oficiales Arch `core`, `extra`, `multilib`).
-- **Fuente Zankouria:** PKGBUILDs locales de los clones `zankouria-packages` (main `2f6aa02f9eb18165c922d38d20fa11cf8331304b`) y `zankouria-branding` (main `5e2d9e1bcc8a682345ac0365b412a5e726a4509a`).
+- **Fuente principal Arch:** API oficial `https://archlinux.org/packages/search/json/` consultada el 2026-12-17; evidencia cruda de la consulta del ciclo (repositorios oficiales Arch `core`, `extra`, `multilib`).
+- **Fuente Zankouria:** PKGBUILDs locales de los repositorios `zankouria-packages` (main de referencia `5ea69455d2b12e06dc7cd2cdbc0d6fbdeb517785`) y `zankouria-branding` (main de referencia `cdc6cde316c9371fb8bc1df8c8d1be3fed9524e6`).
 - **Licencias:** `license_raw` es el campo `licenses` de la API Arch o `license=` del PKGBUILD sin retoques. La clasificación `FOSS`/`Mixed`/`Proprietary` se apoya en la licencia propia verificada y, donde es conocido, en el cierre obligatorio según `docs/FOSS_POLICY.md` (p. ej. `python-pytorch`/`tensorflow` arrastran `intel-oneapi-*` propietario; `nvidia-open-dkms` depende de `nvidia-utils`). Para tokens `custom`/`LicenseRef` se verificó la licencia upstream (sudo ISC-style, NumPy BSD-3-Clause, JupyterLab BSD-3-Clause, OpenJDK GPLv2+CE, ReShade BSD-3-Clause) y se anotó en `profiles/catalog/verified-packages.yaml`. La auditoría completa de cierre/SBOM (ZK-022) sigue pendiente y puede endurecer clases; este catálogo no certifica licencias.
-- **Solo catálogo verificado:** `profiles/catalog/verified-packages.yaml` contiene únicamente paquetes reales de repos oficiales Arch o Zankouria con `license_raw` exacta y clase `FOSS`/`Mixed`/`Proprietary` (sin `Unknown`, sin AUR, sin `LicenseRef-None`, sin upstream). Los perfiles de Agentes 4–8 deben usar solo entradas de ese catálogo; los paquetes de esta matriz marcados como propuestas no admitidas no están en el catálogo.
+- **Solo catálogo verificado:** `profiles/catalog/verified-packages.yaml` contiene únicamente paquetes reales de repos oficiales Arch o Zankouria con `license_raw` exacta y clase `FOSS`/`Mixed`/`Proprietary` (sin `Unknown`, sin AUR, sin `LicenseRef-None`, sin upstream). Todos los perfiles y add-ons deben usar solo entradas de ese catálogo; los paquetes de esta matriz marcados como propuestas no admitidas no están en el catálogo.
 - **Tamaño:** `installed_size_bytes` de la API Arch (tamaño de instalación aproximado, no incluye dependencias transitivas ni datos/modelos). Zankouria: no medido (paquete fuente).
 - **Mantenimiento:** maintainers de la API Arch el 2026-12-17 y `flag_date` si el paquete está marcado out-of-date. Un flag es señal de revisión, no prueba de inseguridad (`PACKAGE_POLICY`).
 - **Arquitectura:** `arch` de la API Arch (`x86_64` o `any`), o `any` para Zankouria; el producto asume `x86_64`.
@@ -16,9 +16,9 @@
 ## Resumen
 
 - Paquetes verificados en catálogo: **254** — FOSS: 231, Mixed: 8, Proprietary: 15.
-- Perfiles de contrato entregados por Agente 1: `base` (default, FOSS, 9 paquetes), `amd-gpu-compute`, `nvidia-gpu-compute`, `intel-gpu-compute` (add-ons opcionales, `default_enabled: false`, `driver_auto_install: false`). Perfiles Development/AI-ML/Data Engineering/Local LLM/Gaming: propiedad de Agentes 4–8, no incluidos en esta rama.
+- Perfiles y add-ons integrados en `main`: `base` (default, FOSS, 9 paquetes), `development`, `ai-ml`, `data-engineering`, `local-llm`, `gaming` (opcionales, `default_enabled: false`) y add-ons `amd-gpu-compute`, `nvidia-gpu-compute`, `intel-gpu-compute` (`kind: gpu-compute`, `default_enabled: false`, `driver_auto_install: false`). `zankouria-profiles` los instala en `/usr/share/zankouria/profiles/` y la CLI los descubre desde ahí.
 - **H-04 verificado:** `rocm-hip-sdk`, `rocm-hip-libraries`, `rocm-language-runtime`, `rocm-hip-runtime` declaran `LicenseRef-None` en Arch → Unknown/no verificado → **excluidos** del catálogo y de add-ons; `nvidia-580xx-dkms`/`nvidia-580xx-utils` no existen en repos oficiales Arch (solo AUR, prohibido); `llama.cpp`, `vllm`, `open-webui` no son paquetes oficiales Arch. `llama-cpp` (con guion) sí es `extra` MIT verificado.
-- **H-03:** no se modifica ADR-0017/ZK-046/backlog; los perfiles especializados siguen fuera de 0.1 y 0.1 no se declara finalizada.
+- **Alcance:** no se modifica ADR-0017 ni el backlog; los perfiles son contrato experimental de producto y 0.1 no se declara finalizada.
 
 ## Base
 
@@ -36,10 +36,10 @@
 
 | Paquete | Perfil recomendado | Fuente / repo | Versión | Licencia raw | Clase | Tamaño instalado | Mantenimiento (2026-12-17) | Dependencias directas | Arch | GPU | Notas |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `zankouria-base` | Base | zankouria | 0.1.0-1 | GPL-3.0-or-later | FOSS | no medido | Zankouria Linux contributors | — | any | No | PKGBUILD real de identidad/defaults; sin binarios versionados. |
+| `zankouria-base` | Base | zankouria | 0.1.0-2 | GPL-3.0-or-later | FOSS | no medido | Zankouria Linux contributors | `networkmanager`, `wpa_supplicant`, `bluez`, `bluez-utils`, `plasma-nm`, `bluedevil`, `linux-firmware` | any | No | PKGBUILD real de identidad/defaults, hardware base y helpers de microcódigo; sin binarios versionados. |
 | `zankouria-branding` | Base | zankouria | 0.1.0-1 | CC-BY-SA-4.0 | FOSS | no medido | Zankouria Linux contributors | `breeze`, `sddm`, `plasma-desktop`, `hicolor-icon-theme` | any | No | PKGBUILD real de marca/SDDM; depende de plasma-desktop/sddm/breeze. |
-| `zankouria-cli` | Base | zankouria | 0.1.0-1 | GPL-3.0-or-later | FOSS | no medido | Zankouria Linux contributors | `python` | any | No | PKGBUILD real de CLI Python stdlib (doctor/system/gpu/repo). |
-| `zankouria-kde-theme` | Base | zankouria | 0.1.0-1 | CC-BY-SA-4.0 | FOSS | no medido | Zankouria Linux contributors | `plasma-desktop`, `breeze`, `plasma-workspace`, `glib2`, `libplasma` | any | No | PKGBUILD real de tema KDE; depende de plasma-desktop/breeze/plasma-workspace. |
+| `zankouria-cli` | Base | zankouria | 0.1.0-1 | GPL-3.0-or-later | FOSS | no medido | Zankouria Linux contributors | `python`, `python-yaml`, `zankouria-profiles`, `kdialog` | any | No | PKGBUILD real de CLI (`welcome`, `profile list/show/check/plan/install/installed` con alias temporal `apply`, `doctor`, `system info`, `gpu info`, `repo status`); instala autostart de Welcome y `plasma-welcomerc`. |
+| `zankouria-kde-theme` | Base | zankouria | 0.1.0-1 | CC-BY-SA-4.0 | FOSS | no medido | Zankouria Linux contributors | `plasma-desktop`, `breeze`, `plasma-workspace`, `glib2`, `libplasma`, `kconfig`, `zankouria-wallpapers`, `zankouria-branding` | any | No | PKGBUILD real de esquemas Dark/Light y tema global; depende de plasma-desktop/breeze/plasma-workspace. |
 | `zankouria-wallpapers` | Base | zankouria | 0.1.0-1 | CC-BY-SA-4.0 | FOSS | no medido | Zankouria Linux contributors | — | any | No | PKGBUILD real de fondos; sin depends. |
 
 ## Sistema / escritorio por defecto
@@ -336,7 +336,7 @@
 
 ## Propuestas no admitidas en perfiles activos (AUR / upstream / no oficiales / Unknown)
 
-Estas herramientas aparecen en discusiones/roadmap pero **no** están en `verified-packages.yaml` ni pueden usarse en `profile.yaml` en esta fase. Se documentan para que Agentes 4–8 no las inventen y para futura evaluación; `AUR revisado` está prohibido por `docs/PACKAGE_POLICY.md` en perfiles de distribución. Si en el futuro se verifica una fuente upstream real y se aprueba su incorporación al catálogo, solo podría ser `source: upstream`, `role: recommended`/`optional`, nunca `required`, con aviso de instalación vía venv/upstream.
+Estas herramientas aparecen en discusiones/roadmap pero **no** están en `verified-packages.yaml` ni pueden usarse en `profile.yaml` en esta fase. Se documentan para evitar inventarlas en perfiles y para futura evaluación; `AUR revisado` está prohibido por la política de paquetes de `zankouria-linux` (`docs/PACKAGE_POLICY.md`) en perfiles de distribución. Si en el futuro se verifica una fuente upstream real y se aprueba su incorporación al catálogo, solo podría ser `source: upstream`, `role: recommended`/`optional`, nunca `required`, con aviso de instalación vía venv/upstream.
 
 | Herramienta / paquete | Estado real verificado (2026-12-17) | Licencia declarada / clase | Motivo de no admisión | Propuesta |
 |---|---|---|---|---|

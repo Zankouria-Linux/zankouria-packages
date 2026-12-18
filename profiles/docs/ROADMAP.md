@@ -1,11 +1,11 @@
 # Hoja de ruta funcional de perfiles
 
-**Aviso de alcance (H-03):** esta hoja de ruta es arquitectura/experimental y
+**Aviso de alcance:** esta hoja de ruta es contrato experimental de producto y
 no cambia el alcance formal de Zankouria 0.1 definido por ADR-0017 ni el
-backlog. Los perfiles especializados (AI/ML, Development, Gaming, etc.)
-permanecen fuera de 0.1 y en M4/ZK-046 como trabajo futuro; **0.1 no está
-finalizada** y nada de esto promete disponibilidad o implementación verificada.
-No se modifican ADR aprobadas ni `docs/TASK_BACKLOG.md`.
+backlog. Los perfiles están integrados como datos en `main`, pero no se
+instalan automáticamente ni prometen disponibilidad o implementación verificada;
+**0.1 no está finalizada**. No se modifican ADR aprobadas ni el backlog de
+`zankouria-linux`.
 
 ## Estado actual del contrato (experimental)
 
@@ -16,25 +16,27 @@ No se modifican ADR aprobadas ni `docs/TASK_BACKLOG.md`.
 | Add-ons GPU AMD/NVIDIA/Intel (`kind: gpu-compute`) | Manifiestos experimentales, opcionales, `default_enabled: false` | `profiles/addons/*/profile.yaml` |
 | Catálogo verificado Arch/Zankouria (2026-12-17) | Entregado localmente; solo oficial/Zankouria, sin Unknown/AUR | `profiles/catalog/verified-packages.yaml`, `docs/CATALOG.md` |
 | Matriz de software y propuestas no admitidas | Entregada localmente | `profiles/docs/CATALOG.md` |
-| Perfiles Development, AI/ML, Data Engineering, Local LLM, Gaming | Propiedad de Agentes 4–8; en progreso en sus ramas; no incluidos en esta rama | Handoff `agent-01-evidence/profile-contract-handoff.md` |
-| Consumo por CLI/instalador (`archinstall`) | No implementado en esta rama; solo contrato de plan JSON documentado | `docs/ARCHITECTURE.md` |
-| Integración real con hardware/modelos/consentimiento/SBOM | No iniciado; fuera de 0.1 | Pendiente |
+| Perfiles Development, AI/ML, Data Engineering, Local LLM, Gaming | Integrados como datos en `main`; opcionales y `default_enabled: false` | `profiles/*/profile.yaml` y docs de cada perfil |
+| Consumo por CLI/instalador | Implementado en `zankouria-cli` (`welcome`, `profile list/show/check/plan/install/installed`, alias temporal `apply`) con validador central; instaladores escriben selección pendiente `status: "empty"` en `/etc/zankouria/profile-selection.json` y estado en `/var/lib/zankouria/profiles/state.json` | `docs/ARCHITECTURE.md`, `packages/tools/zankouria-cli/README.md` |
+| Integración real con hardware/modelos/consentimiento/SBOM | Parcial: consentimiento explícito en CLI/plan; detección GPU y auditoría SBOM/licencias pendientes | Pendiente |
 
 ## Secuencia funcional propuesta (fuera del alcance formal de 0.1)
 
-1. **Contrato y catálogo (esta fase):** schema v1.0, Base, add-ons GPU,
-   catálogo verificado, validador/resolutor y pruebas; revisión de perfiles de
-   Agentes 4–8 contra schema/validador y composición.
+1. **Contrato y catálogo:** schema v1.0, Base, add-ons GPU, catálogo
+   verificado, validador/resolutor y pruebas; revisión continua de perfiles
+   contra schema/validador y composición.
 2. **Perfiles de dominio como datos:** Development, AI/ML (CPU), Data
    Engineering, Local LLM y Gaming usando solo el catálogo verificado; cada
-   uno opcional, sin drivers GPU, con advertencias de Mixed/Proprietary/
-   multilib/upstream y documentación. La integración de sus PRs dependerá de
-   revisión (no de esta fase).
-3. **Consumo por CLI/instalador:** wrapper/lector del plan JSON en el flujo de
-   `archinstall` (instalación por perfil, selección múltiple, deduplicación,
-   avisos y consentimiento explícito para Mixed/Proprietary). Requiere cambios
-   posteriores en `zankouria-linux`/CLI y pruebas de instalación; no se hace
-   aquí ni se declara hecho.
+   uno opcional, sin drivers GPU automáticos, con advertencias de
+   Mixed/Proprietary/multilib/upstream y documentación. Cualquier cambio de
+   manifiesto requiere validación y regeneración del snapshot de
+   `zankouria-profiles`.
+3. **Consumo por CLI/instalador:** la CLI `zankouria` ya consume el plan JSON
+   en `/usr/share/zankouria/profiles/` (list/show/check/plan/install/installed,
+   deduplicación, avisos, consentimiento explícito, estado real con pacman);
+   los instaladores Archinstall/Calamares escriben la selección pendiente vacía
+   y no instalan perfiles automáticamente. Las pruebas QEMU de instalación y
+   la lectura de selección pendiente por CLI/instalador siguen pendientes.
 4. **Madurez de GPU:** detección PCI ID/base versionada (ADR-0009), doble
    kernel y headers (ADR-0007), transición/rollback y consentimiento NVIDIA
    (ADR-0010, ADR-0013, ADR-0014, ZK-113/ZK-114/ZK-118), validación en hardware
@@ -62,11 +64,11 @@ No se modifican ADR aprobadas ni `docs/TASK_BACKLOG.md`.
    de release; antes de eso no hay promesa de disponibilidad ni de instalación
    reproducible de perfiles.
 
-## Dependencias con otros agentes (ciclo `distribution-features-2026-12-17`)
+## Dependencias de producto
 
-- **Agentes 4–8 (perfiles):** aportan `profiles/{development,ai-ml,data-engineering,local-llm,gaming}/profile.yaml` usando el esquema v1.0 y solo paquetes de `profiles/catalog/verified-packages.yaml`; Agent 1 revisará validez, composición y catálogo en seguimiento.
-- **Agentes 2–3 (branding/instalador):** el instalador 0.1 mantiene KDE Plasma por defecto (`archinstall`), fuera del Base ligero; no se modifica aquí. La futura lectura del plan de perfiles es trabajo posterior separado.
-- **Agente 9 (auditoría R2):** hallazgos H-03/H-04 incorporados en handoff v1.1, catálogo, docs y pruebas; pendiente nueva verificación independiente.
+- **Perfiles de dominio (Development, AI/ML, Data Engineering, Local LLM, Gaming):** datos validados en `profiles/{development,ai-ml,data-engineering,local-llm,gaming}/profile.yaml`; usan solo el esquema v1.0 y paquetes de `profiles/catalog/verified-packages.yaml`. Cualquier cambio requiere validación, pruebas y regeneración del snapshot `zankouria-profiles`.
+- **Instaladores:** Archinstall 4.5 es la ruta de referencia y Calamares 3.4.3 la ruta gráfica experimental (`zankouria-calamares` 3.4.3-1 + `zankouria-calamares-config`); ambos escriben `/etc/zankouria/profile-selection.json` con `status: "empty"` y no instalan perfiles. La futura selección de perfiles desde instalador es trabajo posterior.
+- **CLI:** `zankouria-cli` depende de `zankouria-profiles` y `python-yaml` y falla cerrado si falta el catálogo/validador; el registro de estado es `/var/lib/zankouria/profiles/state.json`.
 - **Producto/backlog:** cualquier conversión de perfiles en alcance de release requiere decisión futura explícita; este documento no la toma ni altera ADR/backlog.
 
 ## Criterios de parada / honestidad
