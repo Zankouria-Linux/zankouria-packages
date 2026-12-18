@@ -8,6 +8,8 @@ _complete_zankouria() {
   esac
   if [[ ${COMP_CWORD} -eq 1 ]]; then
     COMPREPLY=( $(compgen -W "info system doctor gpu repo welcome profile" -- "$cur") )
+  elif [[ ${COMP_WORDS[1]} == "doctor" ]]; then
+    COMPREPLY=( $(compgen -W "--json" -- "$cur") )
   elif [[ ${COMP_WORDS[1]} == "welcome" ]]; then
     COMPREPLY=( $(compgen -W "--json --profiles-root --profiles-dir --state-dir" -- "$cur") )
   elif [[ ${COMP_WORDS[1]} == "profile" && ${COMP_CWORD} -eq 2 ]]; then

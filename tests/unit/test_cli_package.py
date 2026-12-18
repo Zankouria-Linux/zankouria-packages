@@ -4,6 +4,7 @@
 import hashlib
 import importlib.util
 import io
+import json
 import os
 import re
 import shutil
@@ -32,11 +33,21 @@ EXPECTED_MEMBERS = {
     "zankouria-cli-0.1.0/plasma-welcomerc",
     "zankouria-cli-0.1.0/completions/zankouria.bash",
     "zankouria-cli-0.1.0/completions/_zankouria",
-    "zankouria-cli-0.1.0/zankourialib/cli.py",
-    "zankouria-cli-0.1.0/zankourialib/profiles.py",
-    "zankourialib-pycache",  # centinela negativo, se elimina abajo
+    *{
+        f"zankouria-cli-0.1.0/zankourialib/{name}"
+        for name in (
+            "__init__.py",
+            "cli.py",
+            "profiles.py",
+            "doctor.py",
+            "system.py",
+            "repo.py",
+            "gpu.py",
+            "util.py",
+            "welcome.py",
+        )
+    },
 }
-EXPECTED_MEMBERS.discard("zankourialib-pycache")
 
 
 GENERATOR = PKG / "build-tarball.py"
@@ -45,8 +56,12 @@ _GEN = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_GEN)
 
 
-def build_tarball(out_path: Path) -> None:
-    out_path.write_bytes(_GEN.build_tarball_bytes())
+def build_tarball(out_path: Path, overlay_dir=None, overlay_revision=None) -> None:
+    out_path.write_bytes(
+        _GEN.build_tarball_bytes(
+            overlay_dir=overlay_dir, overlay_revision=overlay_revision
+        )
+    )
 
 
 class PackageTest(unittest.TestCase):
@@ -78,6 +93,11 @@ class PackageTest(unittest.TestCase):
             script = archive.extractfile(
                 "zankouria-cli-0.1.0/zankouria-welcome-autostart"
             ).read().decode("utf-8")
+            launcher = archive.extractfile(
+                "zankouria-cli-0.1.0/zankouria"
+            ).read().decode("utf-8")
+        self.assertTrue(launcher.startswith("#!/usr/bin/python3 -I\n"))
+        self.assertNotIn("/usr/bin/env python3", launcher)
         self.assertTrue(EXPECTED_MEMBERS <= set(members))
         self.assertIn('kdialog --title "Zankouria Welcome" --msgbox "$text"', script)
         self.assertNotIn("kdialog --msgbox --title", script)
@@ -106,21 +126,96 @@ class PackageTest(unittest.TestCase):
         )
         self.assertTrue(GENERATOR.is_file())
         self.assertNotIn("zankouria-cli-0.1.0/build-tarball.py", members)
+        provenance_name = "zankouria-cli-0.1.0/DIAGNOSTICS-PROVENANCE.json"
         with tempfile.TemporaryDirectory() as tmp:
-            rebuilt = Path(tmp) / "rebuilt.tar.gz"
-            build_tarball(rebuilt)
-            # Dos regeneraciones distintas y el tarball versionado deben ser
-            # idénticos byte a byte sin depender de tar/gzip/zlib del sistema.
-            second = Path(tmp) / "rebuilt2.tar.gz"
-            build_tarball(second)
-            self.assertEqual(TARBALL.read_bytes(), rebuilt.read_bytes())
-            self.assertEqual(rebuilt.read_bytes(), second.read_bytes())
-            self.assertEqual(
-                hashlib.sha256(TARBALL.read_bytes()).hexdigest(),
-                hashlib.sha256(rebuilt.read_bytes()).hexdigest(),
-            )
+            if provenance_name not in members:
+                rebuilt = Path(tmp) / "rebuilt.tar.gz"
+                build_tarball(rebuilt)
+                # Dos regeneraciones distintas y el tarball versionado deben ser
+                # idénticos byte a byte sin depender de tar/gzip/zlib del sistema.
+                second = Path(tmp) / "rebuilt2.tar.gz"
+                build_tarball(second)
+                self.assertEqual(TARBALL.read_bytes(), rebuilt.read_bytes())
+                self.assertEqual(rebuilt.read_bytes(), second.read_bytes())
+                self.assertEqual(
+                    hashlib.sha256(TARBALL.read_bytes()).hexdigest(),
+                    hashlib.sha256(rebuilt.read_bytes()).hexdigest(),
+                )
+                check_path = rebuilt
+            else:
+                # Integración cruzada: el tarball incorpora módulos de
+                # diagnóstico de Agent 3 vía overlay sin editar esas fuentes en
+                # esta rama. Se valida el manifiesto cerrado, los hashes y que
+                # una regeneración determinista con el overlay reconstruya el
+                # mismo tarball byte a byte.
+                with tarfile.open(TARBALL, "r:gz") as archive:
+                    manifest = json.loads(
+                        archive.extractfile(provenance_name).read().decode("ascii")
+                    )
+                    packaged_doctor = archive.extractfile(
+                        "zankouria-cli-0.1.0/zankourialib/doctor.py"
+                    ).read()
+                self.assertIn(b"def build_report(", packaged_doctor)
+                self.assertIn(b"def checks(", packaged_doctor)
+                self.assertEqual(manifest["schema_version"], "1.0")
+                self.assertEqual(
+                    manifest["kind"], "zankouria.cli.diagnostics-overlay"
+                )
+                self.assertTrue(manifest["source_revision"])
+                self.assertTrue(manifest["files"])
+                overlay_tmp = Path(tmp) / "overlay"
+                allowed_reserved = {
+                    "cli.py",
+                    "profiles.py",
+                    "welcome.py",
+                    "util.py",
+                    "__init__.py",
+                }
+                allowed_owned = {
+                    "zankourialib/doctor.py",
+                    "zankourialib/system.py",
+                    "zankourialib/repo.py",
+                    "zankourialib/gpu.py",
+                }
+                with tarfile.open(TARBALL, "r:gz") as archive:
+                    for entry in manifest["files"]:
+                        rel = entry["path"]
+                        self.assertRegex(
+                            rel, r"^zankourialib/[a-z_][a-z0-9_]*\.py$"
+                        )
+                        self.assertNotIn(rel.split("/")[-1], allowed_reserved)
+                        if rel not in allowed_owned:
+                            self.assertFalse(
+                                (PKG / rel).exists(),
+                                "el overlay no puede sobrescribir módulos existentes",
+                            )
+                        member_name = f"zankouria-cli-0.1.0/{rel}"
+                        self.assertIn(member_name, members)
+                        data = archive.extractfile(member_name).read()
+                        self.assertEqual(
+                            hashlib.sha256(data).hexdigest(), entry["sha256"]
+                        )
+                        self.assertEqual(len(data), entry["size"])
+                        target = overlay_tmp / rel
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_bytes(data)
+                rebuilt = Path(tmp) / "rebuilt.tar.gz"
+                build_tarball(
+                    rebuilt,
+                    overlay_dir=overlay_tmp,
+                    overlay_revision=manifest["source_revision"],
+                )
+                second = Path(tmp) / "rebuilt2.tar.gz"
+                build_tarball(
+                    second,
+                    overlay_dir=overlay_tmp,
+                    overlay_revision=manifest["source_revision"],
+                )
+                self.assertEqual(TARBALL.read_bytes(), rebuilt.read_bytes())
+                self.assertEqual(rebuilt.read_bytes(), second.read_bytes())
+                check_path = rebuilt
             # El gzip almacenado es válido y extraíble por tarfile estándar.
-            with tarfile.open(rebuilt, "r:gz") as archive:
+            with tarfile.open(check_path, "r:gz") as archive:
                 extracted = archive.extractfile("zankouria-cli-0.1.0/zankouria")
                 self.assertIsNotNone(extracted)
                 self.assertEqual(
@@ -130,6 +225,64 @@ class PackageTest(unittest.TestCase):
                 self.assertEqual(
                     archive.getmember("zankouria-cli-0.1.0").mtime, 1767225600
                 )
+
+    def test_overlay_includes_only_diagnostics_and_new_modules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            overlay = Path(tmp) / "overlay-pkg"
+            shutil.copytree(PKG, overlay, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            (overlay / "zankourialib" / "doctor.py").write_text(
+                "# doctor overlay\n", encoding="utf-8"
+            )
+            (overlay / "zankourialib" / "ban.py").write_text(
+                "# nuevo módulo diagnóstico\n", encoding="utf-8"
+            )
+            # Módulos de Agent 2 en el overlay no deben entrar ni sobrescribir.
+            (overlay / "zankourialib" / "cli.py").write_text(
+                "# no debe empaquetarse\n", encoding="utf-8"
+            )
+            out = Path(tmp) / "with-overlay.tar.gz"
+            build_tarball(out, overlay_dir=overlay, overlay_revision="abc1234")
+            with tarfile.open(out, "r:gz") as archive:
+                members = {m.name: m for m in archive.getmembers() if m.isfile()}
+                doctor = archive.extractfile(
+                    "zankouria-cli-0.1.0/zankourialib/doctor.py"
+                ).read().decode("utf-8")
+                new_module = archive.extractfile(
+                    "zankouria-cli-0.1.0/zankourialib/ban.py"
+                ).read().decode("utf-8")
+                cli_text = archive.extractfile(
+                    "zankouria-cli-0.1.0/zankourialib/cli.py"
+                ).read().decode("utf-8")
+                manifest = json.loads(
+                    archive.extractfile(
+                        "zankouria-cli-0.1.0/DIAGNOSTICS-PROVENANCE.json"
+                    ).read().decode("ascii")
+                )
+            self.assertEqual(doctor, "# doctor overlay\n")
+            self.assertEqual(new_module, "# nuevo módulo diagnóstico\n")
+            self.assertEqual(cli_text, (PKG / "zankourialib" / "cli.py").read_text(encoding="utf-8"))
+            self.assertIn("zankouria-cli-0.1.0/zankourialib/ban.py", members)
+            self.assertEqual(manifest["source_revision"], "abc1234")
+            self.assertEqual(
+                {item["path"] for item in manifest["files"]},
+                {
+                    "zankourialib/doctor.py",
+                    "zankourialib/system.py",
+                    "zankourialib/repo.py",
+                    "zankourialib/gpu.py",
+                    "zankourialib/ban.py",
+                },
+            )
+            second = Path(tmp) / "with-overlay2.tar.gz"
+            build_tarball(second, overlay_dir=overlay, overlay_revision="abc1234")
+            self.assertEqual(out.read_bytes(), second.read_bytes())
+            # Symlink en overlay se rechaza (seguridad de empaquetado).
+            bad = Path(tmp) / "bad-overlay"
+            shutil.copytree(overlay, bad)
+            (bad / "zankourialib" / "gpu.py").unlink()
+            (bad / "zankourialib" / "gpu.py").symlink_to("/etc/passwd")
+            with self.assertRaises((FileNotFoundError, ValueError)):
+                build_tarball(Path(tmp) / "bad.tar.gz", overlay_dir=bad)
 
     def test_srcinfo_matches_makepkg_when_available(self):
         if shutil.which("makepkg") is None:
