@@ -939,5 +939,226 @@ class TestStatePendingAndInstalledStatus(ValidatorFixtureMixin, unittest.TestCas
             self.assertEqual(loaded["profiles"], ["development"])
 
 
+class TestLicenseCompositionDiagnostics(unittest.TestCase):
+    def test_real_profiles_composition_never_labels_nonfree_as_foss_only(self):
+        catalog, profiles = vp.load_installed_system(ROOT / "profiles")
+        base = vp.license_composition(profiles["base"], catalog)
+        # M-11: Base declara 9 FOSS en manifiesto, pero zankouria-base aporta
+        # linux-firmware/deps de sistema fuera del catálogo -> no es FOSS-only efectivo.
+        self.assertTrue(base["manifest_foss_only"])
+        self.assertFalse(base["foss_only"])
+        self.assertNotEqual(base["classification"], "FOSS-only")
+        self.assertIn("excepción de firmware/sistema", base["classification"])
+        self.assertTrue(base["caveats"])
+        caveat = " ".join(base["caveats"])
+        self.assertIn("zankouria-base", caveat)
+        self.assertIn("linux-firmware", caveat)
+        self.assertIn("FOSS_POLICY", caveat)
+        self.assertIn("microcódigo", caveat.lower())
+        self.assertEqual(base["scope"], "manifest-declared")
+        self.assertTrue(base["declared_only"])
+        self.assertFalse(base["includes_system_dependencies"])
+        self.assertFalse(base["includes_firmware_microcode"])
+        self.assertIn("linux-firmware", base["scope_note"])
+        self.assertIn("FOSS_POLICY", base["scope_note"])
+        self.assertIn("microcódigo", base["scope_note"].lower())
+        self.assertEqual(base["counts"]["Mixed"], 0)
+        self.assertEqual(base["counts"]["Proprietary"], 0)
+        self.assertEqual(base["counts"]["Unknown"], 0)
+        self.assertEqual(base["total"], len(profiles["base"]["packages"]))
+
+        ai_ml = vp.license_composition(profiles["ai-ml"], catalog)
+        self.assertFalse(ai_ml["foss_only"])
+        self.assertTrue(ai_ml["has_nonfree"])
+        self.assertEqual(ai_ml["counts"]["Mixed"], 2)
+        self.assertEqual(ai_ml["classification"], "Mixed")
+        self.assertIn(
+            "python-pytorch",
+            {item["name"] for item in ai_ml["nonfree_packages"]},
+        )
+
+        nvidia = vp.license_composition(profiles["nvidia-gpu-compute"], catalog)
+        self.assertFalse(nvidia["foss_only"])
+        self.assertGreater(nvidia["counts"]["Mixed"], 0)
+        self.assertGreater(nvidia["counts"]["Proprietary"], 0)
+        self.assertEqual(nvidia["classification"], "Mixed/Proprietary")
+        self.assertIn("nvidia-utils", {item["name"] for item in nvidia["nonfree_packages"]})
+
+        gaming = vp.license_composition(profiles["gaming"], catalog)
+        self.assertFalse(gaming["foss_only"])
+        self.assertEqual(gaming["classification"], "Proprietary")
+        self.assertGreater(gaming["counts"]["Proprietary"], 0)
+
+        for pid, profile in sorted(profiles.items()):
+            with self.subTest(profile=pid):
+                comp = vp.license_composition(profile, catalog)
+                self.assertEqual(comp["total"], len(profile["packages"]))
+                self.assertEqual(sum(comp["counts"].values()), comp["total"])
+                expected_manifest_foss_only = (
+                    comp["total"] > 0
+                    and comp["counts"]["Mixed"] == 0
+                    and comp["counts"]["Proprietary"] == 0
+                    and comp["counts"]["Unknown"] == 0
+                )
+                self.assertEqual(
+                    comp["manifest_foss_only"], expected_manifest_foss_only
+                )
+                expected_foss_only = expected_manifest_foss_only and pid != "base"
+                self.assertEqual(comp["foss_only"], expected_foss_only)
+                self.assertEqual(
+                    comp["classification"] == "FOSS-only",
+                    expected_foss_only and pid != "base",
+                )
+                if pid == "base":
+                    self.assertFalse(comp["foss_only"])
+                    self.assertTrue(comp["caveats"])
+                    self.assertNotEqual(comp["classification"], "FOSS-only")
+                else:
+                    self.assertEqual(comp["caveats"], [])
+                self.assertFalse(comp["includes_system_dependencies"])
+                self.assertFalse(comp["includes_firmware_microcode"])
+                self.assertIn("linux-firmware", comp["scope_note"])
+                self.assertEqual(
+                    sum(comp["counts"].values()),
+                    sum(comp["default_counts"].values())
+                    + sum(
+                        1
+                        for pkg in profile["packages"]
+                        if pkg["role"] == "optional"
+                    ),
+                )
+
+    def test_base_scope_caveat_and_manifest_field_are_explicit(self):
+        catalog, profiles = vp.load_installed_system(ROOT / "profiles")
+        base = vp.license_composition(profiles["base"], catalog)
+        self.assertEqual(base["counts"]["FOSS"], 9)
+        self.assertEqual(base["caveats"], [vp.BASE_COMPOSITION_CAVEAT])
+        self.assertIn("linux-firmware", vp.BASE_COMPOSITION_CAVEAT)
+        self.assertIn("zankouria-base", vp.BASE_COMPOSITION_CAVEAT)
+        self.assertIn("FOSS_POLICY", vp.BASE_COMPOSITION_CAVEAT)
+        self.assertIn("microcódigo", vp.BASE_COMPOSITION_CAVEAT.lower())
+        self.assertEqual(vp.composition_scope_note(), vp.COMPOSITION_SCOPE_NOTE)
+        self.assertIn("no incluye dependencias del sistema", vp.COMPOSITION_SCOPE_NOTE)
+        # Un perfil sintético no-Base todo FOSS conserva FOSS-only de manifiesto
+        # pero mantiene la nota de alcance (no cubre firmware/microcódigo).
+        synthetic = {
+            "kind": "development",
+            "id": "synthetic",
+            "packages": [
+                {"name": "a", "license_class": "FOSS", "role": "required"},
+                {"name": "b", "license_class": "FOSS", "role": "recommended"},
+            ],
+        }
+        comp = vp.license_composition(synthetic, None)
+        self.assertTrue(comp["foss_only"])
+        self.assertEqual(comp["classification"], "FOSS-only")
+        self.assertEqual(comp["caveats"], [])
+        self.assertIn("FOSS_POLICY", comp["scope_note"])
+        # Base sintética sin paquetes nonfree también lleva excepción de firmware.
+        synthetic_base = dict(synthetic, kind="base", id="base")
+        base_comp = vp.license_composition(synthetic_base, None)
+        self.assertTrue(base_comp["manifest_foss_only"])
+        self.assertFalse(base_comp["foss_only"])
+        self.assertNotEqual(base_comp["classification"], "FOSS-only")
+        self.assertTrue(base_comp["caveats"])
+
+    def test_base_profile_manifest_corrects_firmware_contradiction(self):
+        catalog, profiles = vp.load_installed_system(ROOT / "profiles")
+        base = profiles["base"]
+        self.assertTrue(base["default_enabled"])
+        self.assertEqual(base["kind"], "base")
+        self.assertEqual(len(base["packages"]), 9)
+        self.assertTrue(all(pkg["license_class"] == "FOSS" for pkg in base["packages"]))
+        doc = yaml.safe_load(
+            (ROOT / "profiles" / "base" / "profile.yaml").read_text(encoding="utf-8")
+        )
+        self.assertEqual(doc["id"], "base")
+        blob = " ".join(
+            [
+                doc["description"],
+                *[pkg["justification"] for pkg in doc["packages"]],
+                *doc["hardware_requirements"]["notes"],
+            ]
+        )
+        self.assertNotIn("No incluye linux-firmware", blob)
+        self.assertNotIn("no incluye linux-firmware", blob.lower())
+        self.assertIn("linux-firmware", blob)
+        self.assertIn("zankouria-base", blob)
+        self.assertIn("FOSS_POLICY", blob)
+        self.assertIn("microcódigo", blob.lower())
+        self.assertIn("9 paquetes FOSS", blob)
+        vp.validate_profile_document(doc, directory_name="base")
+        self.assertEqual(vp.catalog_composition(catalog)["Unknown"], 0)
+
+    def test_composition_unknown_fallback_and_catalog_precedence(self):
+        catalog = {
+            "good": {"license_class": "Mixed"},
+            "bad": {"license_class": "NoExiste"},
+        }
+        profile = {
+            "packages": [
+                {"name": "good", "source": "extra", "license_class": "FOSS", "role": "required"},
+                {"name": "missing", "source": "extra", "license_class": "FOSS", "role": "optional"},
+                {"name": "missing2", "source": "extra", "role": "optional"},
+                {"name": "bad", "source": "extra", "license_class": "Proprietary", "role": "recommended"},
+            ]
+        }
+        comp = vp.license_composition(profile, catalog)
+        self.assertEqual(
+            comp["counts"],
+            {"FOSS": 1, "Mixed": 1, "Proprietary": 1, "Unknown": 1},
+        )
+        self.assertEqual(
+            comp["default_counts"],
+            {"FOSS": 0, "Mixed": 1, "Proprietary": 1, "Unknown": 0},
+        )
+        self.assertEqual(comp["unknown_packages"], ["missing2"])
+        self.assertEqual(
+            {item["name"] for item in comp["nonfree_packages"]},
+            {"good", "bad"},
+        )
+        self.assertFalse(comp["foss_only"])
+        self.assertEqual(comp["classification"], "Mixed/Proprietary/Unknown")
+
+        empty = vp.license_composition({"packages": []}, catalog)
+        self.assertEqual(empty["total"], 0)
+        self.assertFalse(empty["foss_only"])
+        self.assertEqual(empty["classification"], "Unknown")
+        malformed = vp.license_composition({"packages": "no-lista"}, None)
+        self.assertEqual(malformed["total"], 0)
+        self.assertFalse(malformed["foss_only"])
+
+        unknown = vp.license_composition(
+            {"packages": [{"name": "x", "role": "required"}]}, None
+        )
+        self.assertEqual(unknown["counts"]["Unknown"], 1)
+        self.assertFalse(unknown["foss_only"])
+        self.assertEqual(unknown["classification"], "Unknown")
+        self.assertEqual(unknown["unknown_packages"], ["x"])
+        self.assertEqual(unknown["scope"], "manifest-declared")
+        self.assertTrue(unknown["declared_only"])
+        self.assertIn("linux-firmware", unknown["scope_note"])
+
+    def test_catalog_composition_real_and_invalid_entries_unknown(self):
+        catalog, _ = vp.load_installed_system(ROOT / "profiles")
+        counts = vp.catalog_composition(catalog)
+        self.assertEqual(sum(counts.values()), len(catalog))
+        self.assertEqual(counts["Unknown"], 0)
+        self.assertGreater(counts["FOSS"], 0)
+        self.assertGreater(counts["Mixed"], 0)
+        self.assertGreater(counts["Proprietary"], 0)
+        mixed = vp.catalog_composition(
+            {
+                "a": {"license_class": "FOSS"},
+                "b": {"license_class": "Nope"},
+                "c": None,
+                "d": {"license_class": "Unknown"},
+            }
+        )
+        self.assertEqual(
+            mixed, {"FOSS": 1, "Mixed": 0, "Proprietary": 0, "Unknown": 3}
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -3,17 +3,1018 @@
   "package": "zankouria-profiles",
   "pkgver": "0.1.0",
   "tarball": "zankouria-profiles-0.1.0.tar.gz",
-  "tarball_sha256": "e6e9b33cff9665325a5bb4db8cb005245382f604e908d022f61ccea22e451e41",
+  "tarball_sha256": "e4357fd88e633bf123916e4eb470caf008801fafc1a3f3c0a5574ad1cd770876",
   "validator": {
     "path": "validate_profiles.py",
     "mode": "0755",
-    "sha256": "9f8003f50cebc1bcb1bc9744fcbea2bdd0af4aa31cf2a29c6b258762622a61f4"
+    "sha256": "dfd4a413be18b2dbea0fe9766492e88b92f7884125fd56c541e0fbc466770502"
+  },
+  "combined_tree_sha256": "0b43454b51beff1ad9fc34289bf8b9d9f0f6f960a5018a113e6feca0aa225689",
+  "provenance": {
+    "base_commit": "5ea69455d2b12e06dc7cd2cdbc0d6fbdeb517785",
+    "external_changes": {
+      "README.md": {
+        "agent": "04",
+        "base_sha256": "e4deb90feb9fb7b0bd297a13c661fe135e8478c4e041f6d73e0d380777665808",
+        "change": "modified",
+        "commit": "3775adc7a49bcce0dc9975e6010b95aad1f43ce7",
+        "snapshot_sha256": "6c9413e349c5124ad9b545790fe3b13fcc357eae821c5b2837b45aa8f1e5278b"
+      },
+      "ai-ml/COMPATIBILITY.md": {
+        "agent": "05",
+        "base_sha256": "296102bba224d21c6e29d3bbc40600226ee5a47dc83a2df49224000205c6f39c",
+        "change": "modified",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "a4f0511eedded7a4f12ee1a0db930c2a45fc6178d1288e7649b21f8ebcef5d06"
+      },
+      "ai-ml/LICENSES.md": {
+        "agent": "05",
+        "base_sha256": "99d4827a3fab31637feb3465d46bb2a7dc833f147442a532d6004501212eb315",
+        "change": "modified",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "5aa5358fe7d2ff4ae43a14c95fec2a0332d71b74acf5232f99e64e5fee4c1d23"
+      },
+      "ai-ml/PENDING_CATALOG.md": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "723caa11051fb7818ecc3d3d057f711eed399af37f5a39ed9d761f7eed64f5cf"
+      },
+      "ai-ml/README.md": {
+        "agent": "05",
+        "base_sha256": "ef2916550aeeb1ceb0963d3ada8fcb76e9835450075a3c797f9c17463d5dbdb6",
+        "change": "modified",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "2d48054412235d5d7ff073130ce8aad7bb9ef38e649b812887c489e5dc945e42"
+      },
+      "ai-ml/profile.yaml": {
+        "agent": "05",
+        "base_sha256": "a547a9552c797e25749a15efcef5fb6ea8ded822681410eca39460dde944c63b",
+        "change": "modified",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "ed3a1082ab365ef8b5ae212e0e9da5c4ad2efe8e8ab6f904c36db10a8875057a"
+      },
+      "ai-ml/subprofiles.yaml": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "560497c4c14977a15747ba6cf22145eb5de0f70097d82a1eea83cbea78f2c6f2"
+      },
+      "ai-ml/workflows/README.md": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "d5b0b7b5f5066f000d618b1413db44425325e7ffbf1484f366671fae32baf0dc"
+      },
+      "ai-ml/workflows/jupyter-notebook/create.sh": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "bb260417ae06162a50c4c6b3bac632926ddb52e4d8ea6ab9cbc365e684e8b6bb"
+      },
+      "ai-ml/workflows/jupyter-notebook/template/.gitignore": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "68e25de0cd2e3c2ce9a279af798cb2486c8684e3234a4172b9684c566b038fc3"
+      },
+      "ai-ml/workflows/jupyter-notebook/template/README.md": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "1d771241cd04cc88b03ea461161205381085c0c729bd0acb5963981047389c1b"
+      },
+      "ai-ml/workflows/jupyter-notebook/template/notebook.ipynb": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "8ca9f50eb4473aeb71e7b4c4ce8f5fa146ae56146fc17de2eb179e19fdf9bea2"
+      },
+      "ai-ml/workflows/jupyter-notebook/template/requirements-dev.txt": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "8049628b6e7ddebec28c8839e55af3b78efc31d66ad849d5d1291e19ded1d013"
+      },
+      "ai-ml/workflows/jupyter-notebook/template/requirements.txt": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "e577223395ae16e8e3c297190426aab8573028f7681b71bcb8daf4bc13d8dbc9"
+      },
+      "ai-ml/workflows/lib/common.sh": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "d11e600f4a6dd67e9ef17801c9ac6bc0535748bdddabd834be8844eda15993fa"
+      },
+      "ai-ml/workflows/ml-experiment/create.sh": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "5ed5402a6d1ac5b3b7b75df3168f63fd3aa3fd0dd22dbe618369cf48ef80f708"
+      },
+      "ai-ml/workflows/ml-experiment/template/.gitignore": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "90627605aa467b250713cd8caf2fd74e1670b2657fbb06af13af84c76bd97f1a"
+      },
+      "ai-ml/workflows/ml-experiment/template/README.md": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "813f136c657f980040922a7c6da455a932d6f229b8936dd46c077fc13e0b28bd"
+      },
+      "ai-ml/workflows/ml-experiment/template/configs/experiment.json": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "b405ac3b6f279b3c11ac204da47225506db4767d1edaa4a0f81a5a79875753e8"
+      },
+      "ai-ml/workflows/ml-experiment/template/pyproject.toml": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "b1604ac51981bde1393bbc599496af3720ecb1430b21a43d28b4839be6b94cf4"
+      },
+      "ai-ml/workflows/ml-experiment/template/requirements-dev.txt": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "543a97dbbb696f6cc90304e2b2a3140e70ec7bb2b9545949c612578e789e0b39"
+      },
+      "ai-ml/workflows/ml-experiment/template/requirements.txt": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "5a8d3833b2b42935f0982047d3cc21e1273831e15f235c5f0ecace9c8e1be329"
+      },
+      "ai-ml/workflows/ml-experiment/template/src/ml_experiment/__init__.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "7d2be90de4b834c8915ded903a3850731f50495515de9bab40339d882c4d2956"
+      },
+      "ai-ml/workflows/ml-experiment/template/src/ml_experiment/__main__.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "554f8b7213c6212748e01b23467b7539aa7b14827dc2bfa4ba0982369a4b69fb"
+      },
+      "ai-ml/workflows/ml-experiment/template/src/ml_experiment/run.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "2d82670007effd160ed7344fa4afb736f201c30efe3d72c46a05c4a4ad6811aa"
+      },
+      "ai-ml/workflows/ml-experiment/template/tests/test_experiment.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "be2984986fe743de5e108df893a79fa9f4fecb89a66240e1b6d0a8f80362b79f"
+      },
+      "ai-ml/workflows/python-project/create.sh": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "684d78ad12d2f66d7228b3e7b06b9f478811c7f52d1e79f19c6d949c5f861407"
+      },
+      "ai-ml/workflows/python-project/template/.gitignore": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "109fa0fbade6e7a3598bd385825947f47aa314719eac19cc3560de4976e0e1ad"
+      },
+      "ai-ml/workflows/python-project/template/README.md": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "cf7f4baeb293d40004d4fe7284e42b89ea09b2c196ddcaafbe806dccac9e5a12"
+      },
+      "ai-ml/workflows/python-project/template/pyproject.toml": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "2a9f281af57d0f7d99749d3f8c012eeaa878cda20b8bf2f3b1c46cde82bf96ba"
+      },
+      "ai-ml/workflows/python-project/template/requirements-dev.txt": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "ce5c469c00ca21a292e9d10c7ef4d919a3287073728d8b240eaf8e26b75f04b3"
+      },
+      "ai-ml/workflows/python-project/template/requirements.txt": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "9018f1f0bcc1c88d230f95381b1dc37abcc9bd5df056a9dcdd133b3f2bc2d99d"
+      },
+      "ai-ml/workflows/python-project/template/src/example_project/__init__.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "f434efb7dc4f20a1f305bfad3e44fa1447166fa84b0fc880157e9de3b44c9f65"
+      },
+      "ai-ml/workflows/python-project/template/src/example_project/core.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "d1c5c2777ec202a9a02de6daf32a496c87b66dbc2740e5277e77390a7d7b5e39"
+      },
+      "ai-ml/workflows/python-project/template/tests/test_example.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "26cd9504829c709c5e52eb51ce981bc87812acea0fd4a136919efe2d106d9789"
+      },
+      "ai-ml/workflows/pytorch-project/create.sh": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "916e2b09edee91cdb38ea28444f4a69f060b9e4a7156ae16434a4ee072595870"
+      },
+      "ai-ml/workflows/pytorch-project/template/.gitignore": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "0fdd650efdc2a5979271d638f6583f9e9cfbfc066c0ce4e85ffc979b99f2bed2"
+      },
+      "ai-ml/workflows/pytorch-project/template/README.md": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "d4015eefb754738a229ff0a6734fad37d17d37aeacb5103f6701c05276ca16bc"
+      },
+      "ai-ml/workflows/pytorch-project/template/pyproject.toml": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "dc404bfae56b059f6c7cc1f7dc5e90164691fa9b0368c1df8ada550aa3793664"
+      },
+      "ai-ml/workflows/pytorch-project/template/requirements-dev.txt": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "543a97dbbb696f6cc90304e2b2a3140e70ec7bb2b9545949c612578e789e0b39"
+      },
+      "ai-ml/workflows/pytorch-project/template/requirements-torch-cpu.txt": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "ee6536fc6efbff99e07ae5436def7f1b035ea0cfda075e6a125065fe214fe356"
+      },
+      "ai-ml/workflows/pytorch-project/template/requirements.txt": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "e6ed2ee7c372603382026bbcbd9e0f73bc4c8936ee76d6617d2db562eddc8dfa"
+      },
+      "ai-ml/workflows/pytorch-project/template/src/pytorch_project/__init__.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "c9ff311d7c1f9e5ff482b9373103899718632e4b260118523a3915a3c4c71111"
+      },
+      "ai-ml/workflows/pytorch-project/template/src/pytorch_project/model.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "1908a8d29e187bd042926899f02bc5cebe7b58643d8ed2d0b63ee3484b8eaa13"
+      },
+      "ai-ml/workflows/pytorch-project/template/tests/test_smoke.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "581a22b09a3f4e6852029a364384cba9c60976d9ef942f04a92bd226f1d7be98"
+      },
+      "ai-ml/workflows/sklearn-project/create.sh": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "adb5e1692b089f6b51840eb4030150ad41e033cdb75a9e7e7444ebc6ac3b50ba"
+      },
+      "ai-ml/workflows/sklearn-project/template/.gitignore": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "2d68bd1548b2638c1a9bd0f34b6ec5ded20d8f76b78f18252a5e7746b257f8cd"
+      },
+      "ai-ml/workflows/sklearn-project/template/README.md": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "0ce26dfaaa3696e7170c089e8ac3395a9e5ce022ab9cf73f1bcf92d64807fded"
+      },
+      "ai-ml/workflows/sklearn-project/template/pyproject.toml": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "e091fc780229fffeb1460fd758a314ddb320aa0d9969e1d8c0e171971f0bb327"
+      },
+      "ai-ml/workflows/sklearn-project/template/requirements-dev.txt": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "543a97dbbb696f6cc90304e2b2a3140e70ec7bb2b9545949c612578e789e0b39"
+      },
+      "ai-ml/workflows/sklearn-project/template/requirements.txt": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "a178748c91c4ae540088410ef3630ed9b5b417ec6a3c9e066b097735a15a3745"
+      },
+      "ai-ml/workflows/sklearn-project/template/src/sklearn_project/__init__.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "5548b01d3a0ee9e4c7c35bb786303091e744a8347798c65eabc686a0141ff855"
+      },
+      "ai-ml/workflows/sklearn-project/template/src/sklearn_project/model.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "b90df481ef401f5b0017fe90329928e3d5f2df5252c2faecb5b232323e1c881d"
+      },
+      "ai-ml/workflows/sklearn-project/template/src/sklearn_project/train.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "82a537c5c56fae785b7c2dfa42d49f6cc7d10d6fe1629a5f7c4bf472f63d04a8"
+      },
+      "ai-ml/workflows/sklearn-project/template/tests/test_model.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "4217146fe1fe5c44705185da50c261ddde7ed6446abfe8070dc222ba45ecb2db"
+      },
+      "ai-ml/workflows/verify_workflows.py": {
+        "agent": "05",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "snapshot_sha256": "fd32af646bd45955dbee42b9640ee87777a881b4940f16b037315c443cbead98"
+      },
+      "data-engineering/COMPATIBILITY.md": {
+        "agent": "06",
+        "base_sha256": "44497f85a9b74518e31895d6dd04a6237f2b52cb703795462c8fe14cde54fd81",
+        "change": "modified",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "678119b7f8e79060d57a4c7fcfdc215c8a435010548d3a9ccbf0377ed4da12b1"
+      },
+      "data-engineering/LICENSES.md": {
+        "agent": "06",
+        "base_sha256": "00a6ae082db7812bffe90c0f4c70a77df95c3e451e0b8266486f3a73caa5ee2a",
+        "change": "modified",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "38c25b4ddd00e1bcbdfbe2d6a58bc9c41d90529d6f545581ca3deb1b6027a75c"
+      },
+      "data-engineering/PENDING_CATALOG.md": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "627c600654a4f4a3daf615f5137cebc1573e7678db330eed3bd3a8bb73174b97"
+      },
+      "data-engineering/README.md": {
+        "agent": "06",
+        "base_sha256": "7926ef0334fa88d1c009cdce6e2c5322059fe17b90bb56d8db6bcd818bc808c2",
+        "change": "modified",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "1ede3aa79f5aeaf6bb5f2f031be0be9c44004b67336288c1c44d1df1728d1193"
+      },
+      "data-engineering/profile.yaml": {
+        "agent": "06",
+        "base_sha256": "c012b794b32083e4b17b49a3432d97e77ad40ea2cd44c15cd02aac313a5cf2e9",
+        "change": "modified",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "04694a0d91d6495f81defb68f6dee8b85dbd8b382ba42fd0502d71c1eb1e6ea2"
+      },
+      "data-engineering/subprofiles.yaml": {
+        "agent": "06",
+        "base_sha256": "d12b3199d70358f101916f59e67b5b59fc467855b75650dbc3e48bf166838dbb",
+        "change": "modified",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "fd4c5033748cf2af08c29809c5445f855008e737c8b3d5f1f411a2e6f5dffa8f"
+      },
+      "data-engineering/workflows/.gitignore": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "39bdf8bfe0da1a14afbf64066a61f62d7e4e55db633ed940797db3faa475c2fa"
+      },
+      "data-engineering/workflows/README.md": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "4e1c811c0f6988a48d09d29b1ad6e4e9ab677b0d45f94d87f6d337544daa4c1e"
+      },
+      "data-engineering/workflows/data_quality_checks.py": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "bab16cf54cc15116db6809fb5cb765b13336a223641d0cb0e919ad794b307b6a"
+      },
+      "data-engineering/workflows/dbt_project/.gitignore": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "37722d1fd5a81f266e5467de025c205938711a0c1ce63d7e658baa8561b83416"
+      },
+      "data-engineering/workflows/dbt_project/README.md": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "a7ab4a7134b1d1278bb7b97bea84331ba78a7a4d2f34d154483ec4cfb8b7e1e9"
+      },
+      "data-engineering/workflows/dbt_project/dbt_project.yml": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "768fe81a152c169e8f62d21b5e3b36c20a6b742bc0ef1e7e478737709d3b308e"
+      },
+      "data-engineering/workflows/dbt_project/models/marts/daily_region_revenue.sql": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "4df997e6b58a05d214063fc93a9be75d2b05f36e16e1fab73f5e44ef1faccf06"
+      },
+      "data-engineering/workflows/dbt_project/models/marts/schema.yml": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "87e5390630b961f61fe5c2c31a96e26807221da08edf2b96138339fa8b372674"
+      },
+      "data-engineering/workflows/dbt_project/models/staging/stg_customers.sql": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "f0518f2cbd5584348cfda1309a994bb1e3361158c77472615261ed34d29afa4a"
+      },
+      "data-engineering/workflows/dbt_project/models/staging/stg_sales.sql": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "c10306d1a0ba48b195730ec542c26a160d12c06827e588b005367a99a5665ff4"
+      },
+      "data-engineering/workflows/dbt_project/profiles.yml": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "e58254caaa7ada6f0874eebf1e3b1ec444a55651fa5890726fa762c2509c2d06"
+      },
+      "data-engineering/workflows/dbt_project/run_dbt.sh": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "828e456ff270810d88194bf5f95326bcb4f2dfcc1d69dd1576266f0ee895250d"
+      },
+      "data-engineering/workflows/dbt_project/seeds/customers.csv": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "f1dc0239289055cd6a8deab0b084fc9f87b266764d58cc204dd31173677f5975"
+      },
+      "data-engineering/workflows/dbt_project/seeds/sales.csv": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "833194d19dfe76b3af9bc2af38326ab96d850933a938f9f0d669aa09464533fe"
+      },
+      "data-engineering/workflows/duckdb_query.py": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "f99f616a3ce241f4cf79ad2894d04de5f2f3bce6139352522078aa17279bc060"
+      },
+      "data-engineering/workflows/fixtures/customers.csv": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "f1dc0239289055cd6a8deab0b084fc9f87b266764d58cc204dd31173677f5975"
+      },
+      "data-engineering/workflows/fixtures/sales.csv": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "833194d19dfe76b3af9bc2af38326ab96d850933a938f9f0d669aa09464533fe"
+      },
+      "data-engineering/workflows/fixtures/sales_dirty.csv": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "799c529d99eaa056a51c43f7aa9ff7b9164a9c49f78b3a72c6be1b6d3b4ea209"
+      },
+      "data-engineering/workflows/local_pipeline.py": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "909f98c64978f7fd37d400e35629a44971d5f6b6181f7654d0a365581abf633f"
+      },
+      "data-engineering/workflows/polars_transform.py": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "dcb168e080de2f93eb7ff175866b9817dc7a710ff938847d0c6cd5521ec120f2"
+      },
+      "data-engineering/workflows/read_parquet.py": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "3ded3c9817ce53f497818a56e3ecdb10b8bbce3a9cb92f507e945b73f823408a"
+      },
+      "data-engineering/workflows/requirements-local.txt": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "63ba39600eff9398450494cb64cd0caf7c22b506fae4e971617d1d59a8fdcbf0"
+      },
+      "data-engineering/workflows/run_workflows.sh": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "40a8968d8530ebf21cabee2ebdcfb0c504f2c05650a7c585dd4381c5354d67d6"
+      },
+      "data-engineering/workflows/spark_local/README.md": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "59000a0616791d96e69bfde5b66911de37bebb19e4ba8a973714c5b1be641a7d"
+      },
+      "data-engineering/workflows/spark_local/run_spark_local.sh": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "8dd974372ad01f5de863f3e38f1a917102247997d6e89c788c8334a812043d98"
+      },
+      "data-engineering/workflows/spark_local/spark_local.py": {
+        "agent": "06",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "snapshot_sha256": "1093ab3d7ecd3c5ac30cb3982f0285f8b525f72e23d1230b596b74364c817a69"
+      },
+      "docs/ARCHITECTURE.md": {
+        "agent": "04",
+        "base_sha256": "dc0fe96bffa75992e2888089918c1b5ea3dcdaa7e35766b39e2664871f3ca0f0",
+        "change": "modified",
+        "commit": "3775adc7a49bcce0dc9975e6010b95aad1f43ce7",
+        "snapshot_sha256": "676d1f0c5111884bd1253fde81a0fdfe3074482a98578aa5d8c2d5fbe4d3a846"
+      },
+      "docs/CATALOG.md": {
+        "agent": "04",
+        "base_sha256": "256fc9a8c5dfdfba793d664d667e315c61f2319dfd6949e60d51c54b6deca443",
+        "change": "modified",
+        "commit": "3775adc7a49bcce0dc9975e6010b95aad1f43ce7",
+        "snapshot_sha256": "e71d9d56ecde0e90c93eb2fd5e7f2dc795e6ccd2d4b472e00e576f908a02c031"
+      },
+      "docs/ROADMAP.md": {
+        "agent": "04",
+        "base_sha256": "94df835b6f3a6eed200d7627984691a58e75ef6fedb79ca5a09fe6d1c6524bed",
+        "change": "modified",
+        "commit": "3775adc7a49bcce0dc9975e6010b95aad1f43ce7",
+        "snapshot_sha256": "356e0d1a49838a6438bbcc10e1a077edc18c9737e628b5845397f7668b286acf"
+      },
+      "gaming/CATALOG.md": {
+        "agent": "08",
+        "base_sha256": "0f99447ed406638ca24d6ab1d4ee6b5399f47d11c8050e4b4380a2e929f0ece3",
+        "change": "modified",
+        "commit": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
+        "snapshot_sha256": "fbbb8d6b118fbac909bc8791d1721c0c567b85a37ec9badafea1b0110da9154e"
+      },
+      "gaming/COMPATIBILITY.md": {
+        "agent": "08",
+        "base_sha256": "fc4b8db3502b2173c7d7434e9897936de4c7654567533c163d1412f0c33cce6d",
+        "change": "modified",
+        "commit": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
+        "snapshot_sha256": "d26495be832e60b3e0ae5426f48439c0389c065a34aa3d10f1b3062faa9b7e88"
+      },
+      "gaming/EXECUTION.md": {
+        "agent": "08",
+        "base_sha256": "29e66930f83fc56db6ed551baac2c5df87943a7e7b15e6debde51a3ec2db25c9",
+        "change": "modified",
+        "commit": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
+        "snapshot_sha256": "ec3d21dfe1b274093967fb8257e836f48344faf83e3c439bf991ceb8ecf2c291"
+      },
+      "gaming/GPU.md": {
+        "agent": "08",
+        "base_sha256": "949d67976d920656dffac00dfc1c2f2f9ff3caab4589d9733e2e4c40205cb43d",
+        "change": "modified",
+        "commit": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
+        "snapshot_sha256": "e3546c16cb54dffccdc12f11686ed7cfd49b6a882e9e2725672d0ab0ae740348"
+      },
+      "gaming/LICENSES.md": {
+        "agent": "08",
+        "base_sha256": "a4a5fc08e889ba0bac05621fa2580ba8375d80e05c538fbe12c0c0d6fa7162b1",
+        "change": "modified",
+        "commit": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
+        "snapshot_sha256": "1c552126428a3cae5d3b83d574699be8d8d1831e00138e08334eff100cfa6322"
+      },
+      "gaming/MULTILIB.md": {
+        "agent": "08",
+        "base_sha256": "fcb49ce4829e7b4fac9edded303d9f21a9fdd7a9685f08b412913fec75a1c259",
+        "change": "modified",
+        "commit": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
+        "snapshot_sha256": "c4808d678fa5d98c7824fe336e4de6320180fb016cf69e4bce1bc420d352a314"
+      },
+      "gaming/PENDING_CATALOG.md": {
+        "agent": "08",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
+        "snapshot_sha256": "c097af23a111c7609afc7adb0d68605535e56a7b783f747f4a6bfee12a32ce6a"
+      },
+      "gaming/README.md": {
+        "agent": "08",
+        "base_sha256": "3baf7f0115818b8cd99e7c454ed31d8aae35233dac0bc929e81d0157bbdca71b",
+        "change": "modified",
+        "commit": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
+        "snapshot_sha256": "aadf834a3360bb4fbe4f009252d47064a7c40295af8d47c20338186dd3a02c2b"
+      },
+      "gaming/SUBPROFILES.md": {
+        "agent": "08",
+        "base_sha256": "ac2b8f38fcfd347ddd59769540163556bf256c75c27f370417c2e8b005f9edc5",
+        "change": "modified",
+        "commit": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
+        "snapshot_sha256": "e204585b318ef8f48c8387e24157e6c1fec7041631f97d644ea4cebb9f1daed0"
+      },
+      "gaming/profile.yaml": {
+        "agent": "08",
+        "base_sha256": "17a7b7e2c51899bd11743d329fabf34ade89dcc6f297d17279f0970527b96ce6",
+        "change": "modified",
+        "commit": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
+        "snapshot_sha256": "1497df54e7b5573b91d677c249eb50836d67b6090d5aafdf30096c72d660110b"
+      },
+      "gaming/subprofiles.yaml": {
+        "agent": "08",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
+        "snapshot_sha256": "2a8be13a59055a644b1a2d5e64e287776e34afd4efb828e2043d69f818ee8f35"
+      },
+      "local-llm/PENDING_CATALOG.md": {
+        "agent": "07",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "15f30052cf94f83e335f62f854e1912e560852e2d08839075be28a40136e403e"
+      },
+      "local-llm/catalog.yaml": {
+        "agent": "07",
+        "base_sha256": "a51ede4d843c49eac7af9fbde8d91ecc2969ca7ed59b2e3bc317eb8d5e1b68c4",
+        "change": "modified",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "576c598049736ad8f6e6123ab966cf48f914932401b80d04e6ec6f288f954cbb"
+      },
+      "local-llm/config/README.md": {
+        "agent": "07",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "dbcc67c94622a75bf3ae5c4d1e5ba764931bd799492912a8bfe8b58ac79bf07c"
+      },
+      "local-llm/config/llama-server-loopback.env": {
+        "agent": "07",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "8df606d416bba91fa6ec94718b367db7ed22147e54cd3349a533e5e46c9266ea"
+      },
+      "local-llm/config/ollama-loopback.env": {
+        "agent": "07",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "da6c8c99d5fc3ea499b8421df07b82288a199b3182b96223121058eb218e5256"
+      },
+      "local-llm/docs/README.md": {
+        "agent": "07",
+        "base_sha256": "045c99b2379efadae2d898244b2266aa73d69cce7f4412152f8ca07f1349fd58",
+        "change": "modified",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "a2cf3c5dc7d75fb6c626022bdb9141003e20a3fd430c7cd4fe356f338075314d"
+      },
+      "local-llm/docs/compatibility.md": {
+        "agent": "07",
+        "base_sha256": "1f733c8f04fa85466718f545e2c4b5d270ec450e2224f892709a122cffee776e",
+        "change": "modified",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "b37f65fb1491ba6abb9d081659728dd16f50d4d3bd8000e4715bc625f92ff501"
+      },
+      "local-llm/docs/execution.md": {
+        "agent": "07",
+        "base_sha256": "043496110dd6439447af4459525f8f4bc3d1428bb93a938e8e189896dcdfdbb7",
+        "change": "modified",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "6ec270864c08e7683d8be651ddf1d3f1395e4bd3a251522ee9f55da92931e247"
+      },
+      "local-llm/docs/licenses.md": {
+        "agent": "07",
+        "base_sha256": "6ec64f6b488104b01297763fdfea321fd19705a300365e58827a755ac9a2cc8e",
+        "change": "modified",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "5075011414da4403d1cf42d6a8fc5bcf839ac2a5ccacfdeeb9837cfb045ae61c"
+      },
+      "local-llm/docs/model-manager.md": {
+        "agent": "07",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "00e5848fb3e63e7603394488b81561cf872bb7aadcd53a2a3c8b8ac4ad6e89b2"
+      },
+      "local-llm/docs/models.md": {
+        "agent": "07",
+        "base_sha256": "31f5124565aa6ff171dd91813341893305e8f2ec47d10d1ed855e15f7f2a0d6a",
+        "change": "modified",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "59791afbb9bd91a3a52d07c5428b1af33904ecf2a2c59241add365b972546234"
+      },
+      "local-llm/docs/security.md": {
+        "agent": "07",
+        "base_sha256": "0d30e9bed148b9161ddddc39592f0cc4b7e2a5aceaa241b047d88bdb18765870",
+        "change": "modified",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "90a02b3e3fac59f4504e8caab3d7ce39daccf60d8f21b617b0f74b8b1be2894c"
+      },
+      "local-llm/models/example-metadata.json": {
+        "agent": "07",
+        "base_sha256": "049d2b7b7e0c4f5b04c415895629a741df0181041cca8c5d28619f35de0c0921",
+        "change": "modified",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "798559abd6dac33d52be46f3942b4667c5fbb4c7a01468a61ae89e43a13d0b74"
+      },
+      "local-llm/models/model-metadata.schema.json": {
+        "agent": "07",
+        "base_sha256": "0826edb4080d7e1a1d99f2beb516dd89107dd39a5b856357dc2eefd3b9607317",
+        "change": "modified",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "5285be70209940f3267085468b1e7931541c69c80485bca7c5661b6ed7f3b025"
+      },
+      "local-llm/profile.yaml": {
+        "agent": "07",
+        "base_sha256": "111293e159b7701a8702ec9d1278409fa64b8005f3537108f70e074f44994a6e",
+        "change": "modified",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "f3fa782fffd81034e18c5c5e7a463922a5d836f799bb264746cdf08df2bfb334"
+      },
+      "local-llm/tools/local-api-check.py": {
+        "agent": "07",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "29b0c2085207687d19a4e00064f1c1c1c300ac669e1bd1544520be8111696e6e"
+      },
+      "local-llm/tools/model-manager.py": {
+        "agent": "07",
+        "base_sha256": null,
+        "change": "added",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "snapshot_sha256": "a91717ccab74b37a8dc080ebae8b16d0849cb11bf84d2dbd47cb37679bea83dd"
+      }
+    },
+    "schema_version": 1,
+    "sources": [
+      {
+        "agent": "04",
+        "branch": "next/docs-brand-consistency-profiles-docs",
+        "commit": "3775adc7a49bcce0dc9975e6010b95aad1f43ce7",
+        "paths": [
+          "README.md",
+          "docs/ARCHITECTURE.md",
+          "docs/CATALOG.md",
+          "docs/ROADMAP.md"
+        ],
+        "repository": "Zankouria-Linux/zankouria-packages"
+      },
+      {
+        "agent": "05",
+        "branch": "next/profile-ai-ml-maturity",
+        "commit": "f21a79c2f1f70587165f01f25b53b89c8bc9a879",
+        "paths": [
+          "ai-ml/COMPATIBILITY.md",
+          "ai-ml/LICENSES.md",
+          "ai-ml/PENDING_CATALOG.md",
+          "ai-ml/README.md",
+          "ai-ml/profile.yaml",
+          "ai-ml/subprofiles.yaml",
+          "ai-ml/workflows/README.md",
+          "ai-ml/workflows/jupyter-notebook/create.sh",
+          "ai-ml/workflows/jupyter-notebook/template/.gitignore",
+          "ai-ml/workflows/jupyter-notebook/template/README.md",
+          "ai-ml/workflows/jupyter-notebook/template/notebook.ipynb",
+          "ai-ml/workflows/jupyter-notebook/template/requirements-dev.txt",
+          "ai-ml/workflows/jupyter-notebook/template/requirements.txt",
+          "ai-ml/workflows/lib/common.sh",
+          "ai-ml/workflows/ml-experiment/create.sh",
+          "ai-ml/workflows/ml-experiment/template/.gitignore",
+          "ai-ml/workflows/ml-experiment/template/README.md",
+          "ai-ml/workflows/ml-experiment/template/configs/experiment.json",
+          "ai-ml/workflows/ml-experiment/template/pyproject.toml",
+          "ai-ml/workflows/ml-experiment/template/requirements-dev.txt",
+          "ai-ml/workflows/ml-experiment/template/requirements.txt",
+          "ai-ml/workflows/ml-experiment/template/src/ml_experiment/__init__.py",
+          "ai-ml/workflows/ml-experiment/template/src/ml_experiment/__main__.py",
+          "ai-ml/workflows/ml-experiment/template/src/ml_experiment/run.py",
+          "ai-ml/workflows/ml-experiment/template/tests/test_experiment.py",
+          "ai-ml/workflows/python-project/create.sh",
+          "ai-ml/workflows/python-project/template/.gitignore",
+          "ai-ml/workflows/python-project/template/README.md",
+          "ai-ml/workflows/python-project/template/pyproject.toml",
+          "ai-ml/workflows/python-project/template/requirements-dev.txt",
+          "ai-ml/workflows/python-project/template/requirements.txt",
+          "ai-ml/workflows/python-project/template/src/example_project/__init__.py",
+          "ai-ml/workflows/python-project/template/src/example_project/core.py",
+          "ai-ml/workflows/python-project/template/tests/test_example.py",
+          "ai-ml/workflows/pytorch-project/create.sh",
+          "ai-ml/workflows/pytorch-project/template/.gitignore",
+          "ai-ml/workflows/pytorch-project/template/README.md",
+          "ai-ml/workflows/pytorch-project/template/pyproject.toml",
+          "ai-ml/workflows/pytorch-project/template/requirements-dev.txt",
+          "ai-ml/workflows/pytorch-project/template/requirements-torch-cpu.txt",
+          "ai-ml/workflows/pytorch-project/template/requirements.txt",
+          "ai-ml/workflows/pytorch-project/template/src/pytorch_project/__init__.py",
+          "ai-ml/workflows/pytorch-project/template/src/pytorch_project/model.py",
+          "ai-ml/workflows/pytorch-project/template/tests/test_smoke.py",
+          "ai-ml/workflows/sklearn-project/create.sh",
+          "ai-ml/workflows/sklearn-project/template/.gitignore",
+          "ai-ml/workflows/sklearn-project/template/README.md",
+          "ai-ml/workflows/sklearn-project/template/pyproject.toml",
+          "ai-ml/workflows/sklearn-project/template/requirements-dev.txt",
+          "ai-ml/workflows/sklearn-project/template/requirements.txt",
+          "ai-ml/workflows/sklearn-project/template/src/sklearn_project/__init__.py",
+          "ai-ml/workflows/sklearn-project/template/src/sklearn_project/model.py",
+          "ai-ml/workflows/sklearn-project/template/src/sklearn_project/train.py",
+          "ai-ml/workflows/sklearn-project/template/tests/test_model.py",
+          "ai-ml/workflows/verify_workflows.py"
+        ],
+        "repository": "Zankouria-Linux/zankouria-packages"
+      },
+      {
+        "agent": "06",
+        "branch": "next/profile-data-engineering-maturity",
+        "commit": "8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635",
+        "paths": [
+          "data-engineering/COMPATIBILITY.md",
+          "data-engineering/LICENSES.md",
+          "data-engineering/PENDING_CATALOG.md",
+          "data-engineering/README.md",
+          "data-engineering/profile.yaml",
+          "data-engineering/subprofiles.yaml",
+          "data-engineering/workflows/.gitignore",
+          "data-engineering/workflows/README.md",
+          "data-engineering/workflows/data_quality_checks.py",
+          "data-engineering/workflows/dbt_project/.gitignore",
+          "data-engineering/workflows/dbt_project/README.md",
+          "data-engineering/workflows/dbt_project/dbt_project.yml",
+          "data-engineering/workflows/dbt_project/models/marts/daily_region_revenue.sql",
+          "data-engineering/workflows/dbt_project/models/marts/schema.yml",
+          "data-engineering/workflows/dbt_project/models/staging/stg_customers.sql",
+          "data-engineering/workflows/dbt_project/models/staging/stg_sales.sql",
+          "data-engineering/workflows/dbt_project/profiles.yml",
+          "data-engineering/workflows/dbt_project/run_dbt.sh",
+          "data-engineering/workflows/dbt_project/seeds/customers.csv",
+          "data-engineering/workflows/dbt_project/seeds/sales.csv",
+          "data-engineering/workflows/duckdb_query.py",
+          "data-engineering/workflows/fixtures/customers.csv",
+          "data-engineering/workflows/fixtures/sales.csv",
+          "data-engineering/workflows/fixtures/sales_dirty.csv",
+          "data-engineering/workflows/local_pipeline.py",
+          "data-engineering/workflows/polars_transform.py",
+          "data-engineering/workflows/read_parquet.py",
+          "data-engineering/workflows/requirements-local.txt",
+          "data-engineering/workflows/run_workflows.sh",
+          "data-engineering/workflows/spark_local/README.md",
+          "data-engineering/workflows/spark_local/run_spark_local.sh",
+          "data-engineering/workflows/spark_local/spark_local.py"
+        ],
+        "repository": "Zankouria-Linux/zankouria-packages"
+      },
+      {
+        "agent": "07",
+        "branch": "next/profile-local-llm-maturity",
+        "commit": "4343070974a4d8e72228d483501cae5d9700981e",
+        "paths": [
+          "local-llm/PENDING_CATALOG.md",
+          "local-llm/catalog.yaml",
+          "local-llm/config/README.md",
+          "local-llm/config/llama-server-loopback.env",
+          "local-llm/config/ollama-loopback.env",
+          "local-llm/docs/README.md",
+          "local-llm/docs/compatibility.md",
+          "local-llm/docs/execution.md",
+          "local-llm/docs/licenses.md",
+          "local-llm/docs/model-manager.md",
+          "local-llm/docs/models.md",
+          "local-llm/docs/security.md",
+          "local-llm/models/example-metadata.json",
+          "local-llm/models/model-metadata.schema.json",
+          "local-llm/profile.yaml",
+          "local-llm/tools/local-api-check.py",
+          "local-llm/tools/model-manager.py"
+        ],
+        "repository": "Zankouria-Linux/zankouria-packages"
+      },
+      {
+        "agent": "08",
+        "branch": "next/profile-gaming-maturity",
+        "commit": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
+        "paths": [
+          "gaming/CATALOG.md",
+          "gaming/COMPATIBILITY.md",
+          "gaming/EXECUTION.md",
+          "gaming/GPU.md",
+          "gaming/LICENSES.md",
+          "gaming/MULTILIB.md",
+          "gaming/PENDING_CATALOG.md",
+          "gaming/README.md",
+          "gaming/SUBPROFILES.md",
+          "gaming/profile.yaml",
+          "gaming/subprofiles.yaml"
+        ],
+        "repository": "Zankouria-Linux/zankouria-packages"
+      }
+    ]
   },
   "files": [
     {
       "path": "README.md",
       "mode": "0644",
-      "sha256": "e4deb90feb9fb7b0bd297a13c661fe135e8478c4e041f6d73e0d380777665808"
+      "sha256": "6c9413e349c5124ad9b545790fe3b13fcc357eae821c5b2837b45aa8f1e5278b"
     },
     {
       "path": "addons/amd-gpu-compute/profile.yaml",
@@ -33,27 +1034,282 @@
     {
       "path": "ai-ml/COMPATIBILITY.md",
       "mode": "0644",
-      "sha256": "296102bba224d21c6e29d3bbc40600226ee5a47dc83a2df49224000205c6f39c"
+      "sha256": "a4f0511eedded7a4f12ee1a0db930c2a45fc6178d1288e7649b21f8ebcef5d06"
     },
     {
       "path": "ai-ml/LICENSES.md",
       "mode": "0644",
-      "sha256": "99d4827a3fab31637feb3465d46bb2a7dc833f147442a532d6004501212eb315"
+      "sha256": "5aa5358fe7d2ff4ae43a14c95fec2a0332d71b74acf5232f99e64e5fee4c1d23"
+    },
+    {
+      "path": "ai-ml/PENDING_CATALOG.md",
+      "mode": "0644",
+      "sha256": "723caa11051fb7818ecc3d3d057f711eed399af37f5a39ed9d761f7eed64f5cf"
     },
     {
       "path": "ai-ml/README.md",
       "mode": "0644",
-      "sha256": "ef2916550aeeb1ceb0963d3ada8fcb76e9835450075a3c797f9c17463d5dbdb6"
+      "sha256": "2d48054412235d5d7ff073130ce8aad7bb9ef38e649b812887c489e5dc945e42"
     },
     {
       "path": "ai-ml/profile.yaml",
       "mode": "0644",
-      "sha256": "a547a9552c797e25749a15efcef5fb6ea8ded822681410eca39460dde944c63b"
+      "sha256": "ed3a1082ab365ef8b5ae212e0e9da5c4ad2efe8e8ab6f904c36db10a8875057a"
+    },
+    {
+      "path": "ai-ml/subprofiles.yaml",
+      "mode": "0644",
+      "sha256": "560497c4c14977a15747ba6cf22145eb5de0f70097d82a1eea83cbea78f2c6f2"
+    },
+    {
+      "path": "ai-ml/workflows/README.md",
+      "mode": "0644",
+      "sha256": "d5b0b7b5f5066f000d618b1413db44425325e7ffbf1484f366671fae32baf0dc"
+    },
+    {
+      "path": "ai-ml/workflows/jupyter-notebook/create.sh",
+      "mode": "0644",
+      "sha256": "bb260417ae06162a50c4c6b3bac632926ddb52e4d8ea6ab9cbc365e684e8b6bb"
+    },
+    {
+      "path": "ai-ml/workflows/jupyter-notebook/template/.gitignore",
+      "mode": "0644",
+      "sha256": "68e25de0cd2e3c2ce9a279af798cb2486c8684e3234a4172b9684c566b038fc3"
+    },
+    {
+      "path": "ai-ml/workflows/jupyter-notebook/template/README.md",
+      "mode": "0644",
+      "sha256": "1d771241cd04cc88b03ea461161205381085c0c729bd0acb5963981047389c1b"
+    },
+    {
+      "path": "ai-ml/workflows/jupyter-notebook/template/notebook.ipynb",
+      "mode": "0644",
+      "sha256": "8ca9f50eb4473aeb71e7b4c4ce8f5fa146ae56146fc17de2eb179e19fdf9bea2"
+    },
+    {
+      "path": "ai-ml/workflows/jupyter-notebook/template/requirements-dev.txt",
+      "mode": "0644",
+      "sha256": "8049628b6e7ddebec28c8839e55af3b78efc31d66ad849d5d1291e19ded1d013"
+    },
+    {
+      "path": "ai-ml/workflows/jupyter-notebook/template/requirements.txt",
+      "mode": "0644",
+      "sha256": "e577223395ae16e8e3c297190426aab8573028f7681b71bcb8daf4bc13d8dbc9"
+    },
+    {
+      "path": "ai-ml/workflows/lib/common.sh",
+      "mode": "0644",
+      "sha256": "d11e600f4a6dd67e9ef17801c9ac6bc0535748bdddabd834be8844eda15993fa"
+    },
+    {
+      "path": "ai-ml/workflows/ml-experiment/create.sh",
+      "mode": "0644",
+      "sha256": "5ed5402a6d1ac5b3b7b75df3168f63fd3aa3fd0dd22dbe618369cf48ef80f708"
+    },
+    {
+      "path": "ai-ml/workflows/ml-experiment/template/.gitignore",
+      "mode": "0644",
+      "sha256": "90627605aa467b250713cd8caf2fd74e1670b2657fbb06af13af84c76bd97f1a"
+    },
+    {
+      "path": "ai-ml/workflows/ml-experiment/template/README.md",
+      "mode": "0644",
+      "sha256": "813f136c657f980040922a7c6da455a932d6f229b8936dd46c077fc13e0b28bd"
+    },
+    {
+      "path": "ai-ml/workflows/ml-experiment/template/configs/experiment.json",
+      "mode": "0644",
+      "sha256": "b405ac3b6f279b3c11ac204da47225506db4767d1edaa4a0f81a5a79875753e8"
+    },
+    {
+      "path": "ai-ml/workflows/ml-experiment/template/pyproject.toml",
+      "mode": "0644",
+      "sha256": "b1604ac51981bde1393bbc599496af3720ecb1430b21a43d28b4839be6b94cf4"
+    },
+    {
+      "path": "ai-ml/workflows/ml-experiment/template/requirements-dev.txt",
+      "mode": "0644",
+      "sha256": "543a97dbbb696f6cc90304e2b2a3140e70ec7bb2b9545949c612578e789e0b39"
+    },
+    {
+      "path": "ai-ml/workflows/ml-experiment/template/requirements.txt",
+      "mode": "0644",
+      "sha256": "5a8d3833b2b42935f0982047d3cc21e1273831e15f235c5f0ecace9c8e1be329"
+    },
+    {
+      "path": "ai-ml/workflows/ml-experiment/template/src/ml_experiment/__init__.py",
+      "mode": "0644",
+      "sha256": "7d2be90de4b834c8915ded903a3850731f50495515de9bab40339d882c4d2956"
+    },
+    {
+      "path": "ai-ml/workflows/ml-experiment/template/src/ml_experiment/__main__.py",
+      "mode": "0644",
+      "sha256": "554f8b7213c6212748e01b23467b7539aa7b14827dc2bfa4ba0982369a4b69fb"
+    },
+    {
+      "path": "ai-ml/workflows/ml-experiment/template/src/ml_experiment/run.py",
+      "mode": "0644",
+      "sha256": "2d82670007effd160ed7344fa4afb736f201c30efe3d72c46a05c4a4ad6811aa"
+    },
+    {
+      "path": "ai-ml/workflows/ml-experiment/template/tests/test_experiment.py",
+      "mode": "0644",
+      "sha256": "be2984986fe743de5e108df893a79fa9f4fecb89a66240e1b6d0a8f80362b79f"
+    },
+    {
+      "path": "ai-ml/workflows/python-project/create.sh",
+      "mode": "0644",
+      "sha256": "684d78ad12d2f66d7228b3e7b06b9f478811c7f52d1e79f19c6d949c5f861407"
+    },
+    {
+      "path": "ai-ml/workflows/python-project/template/.gitignore",
+      "mode": "0644",
+      "sha256": "109fa0fbade6e7a3598bd385825947f47aa314719eac19cc3560de4976e0e1ad"
+    },
+    {
+      "path": "ai-ml/workflows/python-project/template/README.md",
+      "mode": "0644",
+      "sha256": "cf7f4baeb293d40004d4fe7284e42b89ea09b2c196ddcaafbe806dccac9e5a12"
+    },
+    {
+      "path": "ai-ml/workflows/python-project/template/pyproject.toml",
+      "mode": "0644",
+      "sha256": "2a9f281af57d0f7d99749d3f8c012eeaa878cda20b8bf2f3b1c46cde82bf96ba"
+    },
+    {
+      "path": "ai-ml/workflows/python-project/template/requirements-dev.txt",
+      "mode": "0644",
+      "sha256": "ce5c469c00ca21a292e9d10c7ef4d919a3287073728d8b240eaf8e26b75f04b3"
+    },
+    {
+      "path": "ai-ml/workflows/python-project/template/requirements.txt",
+      "mode": "0644",
+      "sha256": "9018f1f0bcc1c88d230f95381b1dc37abcc9bd5df056a9dcdd133b3f2bc2d99d"
+    },
+    {
+      "path": "ai-ml/workflows/python-project/template/src/example_project/__init__.py",
+      "mode": "0644",
+      "sha256": "f434efb7dc4f20a1f305bfad3e44fa1447166fa84b0fc880157e9de3b44c9f65"
+    },
+    {
+      "path": "ai-ml/workflows/python-project/template/src/example_project/core.py",
+      "mode": "0644",
+      "sha256": "d1c5c2777ec202a9a02de6daf32a496c87b66dbc2740e5277e77390a7d7b5e39"
+    },
+    {
+      "path": "ai-ml/workflows/python-project/template/tests/test_example.py",
+      "mode": "0644",
+      "sha256": "26cd9504829c709c5e52eb51ce981bc87812acea0fd4a136919efe2d106d9789"
+    },
+    {
+      "path": "ai-ml/workflows/pytorch-project/create.sh",
+      "mode": "0644",
+      "sha256": "916e2b09edee91cdb38ea28444f4a69f060b9e4a7156ae16434a4ee072595870"
+    },
+    {
+      "path": "ai-ml/workflows/pytorch-project/template/.gitignore",
+      "mode": "0644",
+      "sha256": "0fdd650efdc2a5979271d638f6583f9e9cfbfc066c0ce4e85ffc979b99f2bed2"
+    },
+    {
+      "path": "ai-ml/workflows/pytorch-project/template/README.md",
+      "mode": "0644",
+      "sha256": "d4015eefb754738a229ff0a6734fad37d17d37aeacb5103f6701c05276ca16bc"
+    },
+    {
+      "path": "ai-ml/workflows/pytorch-project/template/pyproject.toml",
+      "mode": "0644",
+      "sha256": "dc404bfae56b059f6c7cc1f7dc5e90164691fa9b0368c1df8ada550aa3793664"
+    },
+    {
+      "path": "ai-ml/workflows/pytorch-project/template/requirements-dev.txt",
+      "mode": "0644",
+      "sha256": "543a97dbbb696f6cc90304e2b2a3140e70ec7bb2b9545949c612578e789e0b39"
+    },
+    {
+      "path": "ai-ml/workflows/pytorch-project/template/requirements-torch-cpu.txt",
+      "mode": "0644",
+      "sha256": "ee6536fc6efbff99e07ae5436def7f1b035ea0cfda075e6a125065fe214fe356"
+    },
+    {
+      "path": "ai-ml/workflows/pytorch-project/template/requirements.txt",
+      "mode": "0644",
+      "sha256": "e6ed2ee7c372603382026bbcbd9e0f73bc4c8936ee76d6617d2db562eddc8dfa"
+    },
+    {
+      "path": "ai-ml/workflows/pytorch-project/template/src/pytorch_project/__init__.py",
+      "mode": "0644",
+      "sha256": "c9ff311d7c1f9e5ff482b9373103899718632e4b260118523a3915a3c4c71111"
+    },
+    {
+      "path": "ai-ml/workflows/pytorch-project/template/src/pytorch_project/model.py",
+      "mode": "0644",
+      "sha256": "1908a8d29e187bd042926899f02bc5cebe7b58643d8ed2d0b63ee3484b8eaa13"
+    },
+    {
+      "path": "ai-ml/workflows/pytorch-project/template/tests/test_smoke.py",
+      "mode": "0644",
+      "sha256": "581a22b09a3f4e6852029a364384cba9c60976d9ef942f04a92bd226f1d7be98"
+    },
+    {
+      "path": "ai-ml/workflows/sklearn-project/create.sh",
+      "mode": "0644",
+      "sha256": "adb5e1692b089f6b51840eb4030150ad41e033cdb75a9e7e7444ebc6ac3b50ba"
+    },
+    {
+      "path": "ai-ml/workflows/sklearn-project/template/.gitignore",
+      "mode": "0644",
+      "sha256": "2d68bd1548b2638c1a9bd0f34b6ec5ded20d8f76b78f18252a5e7746b257f8cd"
+    },
+    {
+      "path": "ai-ml/workflows/sklearn-project/template/README.md",
+      "mode": "0644",
+      "sha256": "0ce26dfaaa3696e7170c089e8ac3395a9e5ce022ab9cf73f1bcf92d64807fded"
+    },
+    {
+      "path": "ai-ml/workflows/sklearn-project/template/pyproject.toml",
+      "mode": "0644",
+      "sha256": "e091fc780229fffeb1460fd758a314ddb320aa0d9969e1d8c0e171971f0bb327"
+    },
+    {
+      "path": "ai-ml/workflows/sklearn-project/template/requirements-dev.txt",
+      "mode": "0644",
+      "sha256": "543a97dbbb696f6cc90304e2b2a3140e70ec7bb2b9545949c612578e789e0b39"
+    },
+    {
+      "path": "ai-ml/workflows/sklearn-project/template/requirements.txt",
+      "mode": "0644",
+      "sha256": "a178748c91c4ae540088410ef3630ed9b5b417ec6a3c9e066b097735a15a3745"
+    },
+    {
+      "path": "ai-ml/workflows/sklearn-project/template/src/sklearn_project/__init__.py",
+      "mode": "0644",
+      "sha256": "5548b01d3a0ee9e4c7c35bb786303091e744a8347798c65eabc686a0141ff855"
+    },
+    {
+      "path": "ai-ml/workflows/sklearn-project/template/src/sklearn_project/model.py",
+      "mode": "0644",
+      "sha256": "b90df481ef401f5b0017fe90329928e3d5f2df5252c2faecb5b232323e1c881d"
+    },
+    {
+      "path": "ai-ml/workflows/sklearn-project/template/src/sklearn_project/train.py",
+      "mode": "0644",
+      "sha256": "82a537c5c56fae785b7c2dfa42d49f6cc7d10d6fe1629a5f7c4bf472f63d04a8"
+    },
+    {
+      "path": "ai-ml/workflows/sklearn-project/template/tests/test_model.py",
+      "mode": "0644",
+      "sha256": "4217146fe1fe5c44705185da50c261ddde7ed6446abfe8070dc222ba45ecb2db"
+    },
+    {
+      "path": "ai-ml/workflows/verify_workflows.py",
+      "mode": "0644",
+      "sha256": "fd32af646bd45955dbee42b9640ee87777a881b4940f16b037315c443cbead98"
     },
     {
       "path": "base/profile.yaml",
       "mode": "0644",
-      "sha256": "227331098b4da27fb3a8fdf42785b0d88cf805ac2f024c83c408013251c9ff27"
+      "sha256": "768a55062408930e38edb3cdfbc20f276b35ccfec05f4b21d8f028966fd0c5ef"
     },
     {
       "path": "catalog/verified-packages.yaml",
@@ -63,17 +1319,22 @@
     {
       "path": "data-engineering/COMPATIBILITY.md",
       "mode": "0644",
-      "sha256": "44497f85a9b74518e31895d6dd04a6237f2b52cb703795462c8fe14cde54fd81"
+      "sha256": "678119b7f8e79060d57a4c7fcfdc215c8a435010548d3a9ccbf0377ed4da12b1"
     },
     {
       "path": "data-engineering/LICENSES.md",
       "mode": "0644",
-      "sha256": "00a6ae082db7812bffe90c0f4c70a77df95c3e451e0b8266486f3a73caa5ee2a"
+      "sha256": "38c25b4ddd00e1bcbdfbe2d6a58bc9c41d90529d6f545581ca3deb1b6027a75c"
+    },
+    {
+      "path": "data-engineering/PENDING_CATALOG.md",
+      "mode": "0644",
+      "sha256": "627c600654a4f4a3daf615f5137cebc1573e7678db330eed3bd3a8bb73174b97"
     },
     {
       "path": "data-engineering/README.md",
       "mode": "0644",
-      "sha256": "7926ef0334fa88d1c009cdce6e2c5322059fe17b90bb56d8db6bcd818bc808c2"
+      "sha256": "1ede3aa79f5aeaf6bb5f2f031be0be9c44004b67336288c1c44d1df1728d1193"
     },
     {
       "path": "data-engineering/catalog.yaml",
@@ -83,12 +1344,142 @@
     {
       "path": "data-engineering/profile.yaml",
       "mode": "0644",
-      "sha256": "c012b794b32083e4b17b49a3432d97e77ad40ea2cd44c15cd02aac313a5cf2e9"
+      "sha256": "04694a0d91d6495f81defb68f6dee8b85dbd8b382ba42fd0502d71c1eb1e6ea2"
     },
     {
       "path": "data-engineering/subprofiles.yaml",
       "mode": "0644",
-      "sha256": "d12b3199d70358f101916f59e67b5b59fc467855b75650dbc3e48bf166838dbb"
+      "sha256": "fd4c5033748cf2af08c29809c5445f855008e737c8b3d5f1f411a2e6f5dffa8f"
+    },
+    {
+      "path": "data-engineering/workflows/.gitignore",
+      "mode": "0644",
+      "sha256": "39bdf8bfe0da1a14afbf64066a61f62d7e4e55db633ed940797db3faa475c2fa"
+    },
+    {
+      "path": "data-engineering/workflows/README.md",
+      "mode": "0644",
+      "sha256": "4e1c811c0f6988a48d09d29b1ad6e4e9ab677b0d45f94d87f6d337544daa4c1e"
+    },
+    {
+      "path": "data-engineering/workflows/data_quality_checks.py",
+      "mode": "0644",
+      "sha256": "bab16cf54cc15116db6809fb5cb765b13336a223641d0cb0e919ad794b307b6a"
+    },
+    {
+      "path": "data-engineering/workflows/dbt_project/.gitignore",
+      "mode": "0644",
+      "sha256": "37722d1fd5a81f266e5467de025c205938711a0c1ce63d7e658baa8561b83416"
+    },
+    {
+      "path": "data-engineering/workflows/dbt_project/README.md",
+      "mode": "0644",
+      "sha256": "a7ab4a7134b1d1278bb7b97bea84331ba78a7a4d2f34d154483ec4cfb8b7e1e9"
+    },
+    {
+      "path": "data-engineering/workflows/dbt_project/dbt_project.yml",
+      "mode": "0644",
+      "sha256": "768fe81a152c169e8f62d21b5e3b36c20a6b742bc0ef1e7e478737709d3b308e"
+    },
+    {
+      "path": "data-engineering/workflows/dbt_project/models/marts/daily_region_revenue.sql",
+      "mode": "0644",
+      "sha256": "4df997e6b58a05d214063fc93a9be75d2b05f36e16e1fab73f5e44ef1faccf06"
+    },
+    {
+      "path": "data-engineering/workflows/dbt_project/models/marts/schema.yml",
+      "mode": "0644",
+      "sha256": "87e5390630b961f61fe5c2c31a96e26807221da08edf2b96138339fa8b372674"
+    },
+    {
+      "path": "data-engineering/workflows/dbt_project/models/staging/stg_customers.sql",
+      "mode": "0644",
+      "sha256": "f0518f2cbd5584348cfda1309a994bb1e3361158c77472615261ed34d29afa4a"
+    },
+    {
+      "path": "data-engineering/workflows/dbt_project/models/staging/stg_sales.sql",
+      "mode": "0644",
+      "sha256": "c10306d1a0ba48b195730ec542c26a160d12c06827e588b005367a99a5665ff4"
+    },
+    {
+      "path": "data-engineering/workflows/dbt_project/profiles.yml",
+      "mode": "0644",
+      "sha256": "e58254caaa7ada6f0874eebf1e3b1ec444a55651fa5890726fa762c2509c2d06"
+    },
+    {
+      "path": "data-engineering/workflows/dbt_project/run_dbt.sh",
+      "mode": "0644",
+      "sha256": "828e456ff270810d88194bf5f95326bcb4f2dfcc1d69dd1576266f0ee895250d"
+    },
+    {
+      "path": "data-engineering/workflows/dbt_project/seeds/customers.csv",
+      "mode": "0644",
+      "sha256": "f1dc0239289055cd6a8deab0b084fc9f87b266764d58cc204dd31173677f5975"
+    },
+    {
+      "path": "data-engineering/workflows/dbt_project/seeds/sales.csv",
+      "mode": "0644",
+      "sha256": "833194d19dfe76b3af9bc2af38326ab96d850933a938f9f0d669aa09464533fe"
+    },
+    {
+      "path": "data-engineering/workflows/duckdb_query.py",
+      "mode": "0644",
+      "sha256": "f99f616a3ce241f4cf79ad2894d04de5f2f3bce6139352522078aa17279bc060"
+    },
+    {
+      "path": "data-engineering/workflows/fixtures/customers.csv",
+      "mode": "0644",
+      "sha256": "f1dc0239289055cd6a8deab0b084fc9f87b266764d58cc204dd31173677f5975"
+    },
+    {
+      "path": "data-engineering/workflows/fixtures/sales.csv",
+      "mode": "0644",
+      "sha256": "833194d19dfe76b3af9bc2af38326ab96d850933a938f9f0d669aa09464533fe"
+    },
+    {
+      "path": "data-engineering/workflows/fixtures/sales_dirty.csv",
+      "mode": "0644",
+      "sha256": "799c529d99eaa056a51c43f7aa9ff7b9164a9c49f78b3a72c6be1b6d3b4ea209"
+    },
+    {
+      "path": "data-engineering/workflows/local_pipeline.py",
+      "mode": "0644",
+      "sha256": "909f98c64978f7fd37d400e35629a44971d5f6b6181f7654d0a365581abf633f"
+    },
+    {
+      "path": "data-engineering/workflows/polars_transform.py",
+      "mode": "0644",
+      "sha256": "dcb168e080de2f93eb7ff175866b9817dc7a710ff938847d0c6cd5521ec120f2"
+    },
+    {
+      "path": "data-engineering/workflows/read_parquet.py",
+      "mode": "0644",
+      "sha256": "3ded3c9817ce53f497818a56e3ecdb10b8bbce3a9cb92f507e945b73f823408a"
+    },
+    {
+      "path": "data-engineering/workflows/requirements-local.txt",
+      "mode": "0644",
+      "sha256": "63ba39600eff9398450494cb64cd0caf7c22b506fae4e971617d1d59a8fdcbf0"
+    },
+    {
+      "path": "data-engineering/workflows/run_workflows.sh",
+      "mode": "0644",
+      "sha256": "40a8968d8530ebf21cabee2ebdcfb0c504f2c05650a7c585dd4381c5354d67d6"
+    },
+    {
+      "path": "data-engineering/workflows/spark_local/README.md",
+      "mode": "0644",
+      "sha256": "59000a0616791d96e69bfde5b66911de37bebb19e4ba8a973714c5b1be641a7d"
+    },
+    {
+      "path": "data-engineering/workflows/spark_local/run_spark_local.sh",
+      "mode": "0644",
+      "sha256": "8dd974372ad01f5de863f3e38f1a917102247997d6e89c788c8334a812043d98"
+    },
+    {
+      "path": "data-engineering/workflows/spark_local/spark_local.py",
+      "mode": "0644",
+      "sha256": "1093ab3d7ecd3c5ac30cb3982f0285f8b525f72e23d1230b596b74364c817a69"
     },
     {
       "path": "development/README.md",
@@ -103,72 +1494,102 @@
     {
       "path": "docs/ARCHITECTURE.md",
       "mode": "0644",
-      "sha256": "dc0fe96bffa75992e2888089918c1b5ea3dcdaa7e35766b39e2664871f3ca0f0"
+      "sha256": "676d1f0c5111884bd1253fde81a0fdfe3074482a98578aa5d8c2d5fbe4d3a846"
     },
     {
       "path": "docs/CATALOG.md",
       "mode": "0644",
-      "sha256": "256fc9a8c5dfdfba793d664d667e315c61f2319dfd6949e60d51c54b6deca443"
+      "sha256": "e71d9d56ecde0e90c93eb2fd5e7f2dc795e6ccd2d4b472e00e576f908a02c031"
     },
     {
       "path": "docs/ROADMAP.md",
       "mode": "0644",
-      "sha256": "94df835b6f3a6eed200d7627984691a58e75ef6fedb79ca5a09fe6d1c6524bed"
+      "sha256": "356e0d1a49838a6438bbcc10e1a077edc18c9737e628b5845397f7668b286acf"
     },
     {
       "path": "gaming/CATALOG.md",
       "mode": "0644",
-      "sha256": "0f99447ed406638ca24d6ab1d4ee6b5399f47d11c8050e4b4380a2e929f0ece3"
+      "sha256": "fbbb8d6b118fbac909bc8791d1721c0c567b85a37ec9badafea1b0110da9154e"
     },
     {
       "path": "gaming/COMPATIBILITY.md",
       "mode": "0644",
-      "sha256": "fc4b8db3502b2173c7d7434e9897936de4c7654567533c163d1412f0c33cce6d"
+      "sha256": "d26495be832e60b3e0ae5426f48439c0389c065a34aa3d10f1b3062faa9b7e88"
     },
     {
       "path": "gaming/EXECUTION.md",
       "mode": "0644",
-      "sha256": "29e66930f83fc56db6ed551baac2c5df87943a7e7b15e6debde51a3ec2db25c9"
+      "sha256": "ec3d21dfe1b274093967fb8257e836f48344faf83e3c439bf991ceb8ecf2c291"
     },
     {
       "path": "gaming/GPU.md",
       "mode": "0644",
-      "sha256": "949d67976d920656dffac00dfc1c2f2f9ff3caab4589d9733e2e4c40205cb43d"
+      "sha256": "e3546c16cb54dffccdc12f11686ed7cfd49b6a882e9e2725672d0ab0ae740348"
     },
     {
       "path": "gaming/LICENSES.md",
       "mode": "0644",
-      "sha256": "a4a5fc08e889ba0bac05621fa2580ba8375d80e05c538fbe12c0c0d6fa7162b1"
+      "sha256": "1c552126428a3cae5d3b83d574699be8d8d1831e00138e08334eff100cfa6322"
     },
     {
       "path": "gaming/MULTILIB.md",
       "mode": "0644",
-      "sha256": "fcb49ce4829e7b4fac9edded303d9f21a9fdd7a9685f08b412913fec75a1c259"
+      "sha256": "c4808d678fa5d98c7824fe336e4de6320180fb016cf69e4bce1bc420d352a314"
+    },
+    {
+      "path": "gaming/PENDING_CATALOG.md",
+      "mode": "0644",
+      "sha256": "c097af23a111c7609afc7adb0d68605535e56a7b783f747f4a6bfee12a32ce6a"
     },
     {
       "path": "gaming/README.md",
       "mode": "0644",
-      "sha256": "3baf7f0115818b8cd99e7c454ed31d8aae35233dac0bc929e81d0157bbdca71b"
+      "sha256": "aadf834a3360bb4fbe4f009252d47064a7c40295af8d47c20338186dd3a02c2b"
     },
     {
       "path": "gaming/SUBPROFILES.md",
       "mode": "0644",
-      "sha256": "ac2b8f38fcfd347ddd59769540163556bf256c75c27f370417c2e8b005f9edc5"
+      "sha256": "e204585b318ef8f48c8387e24157e6c1fec7041631f97d644ea4cebb9f1daed0"
     },
     {
       "path": "gaming/profile.yaml",
       "mode": "0644",
-      "sha256": "17a7b7e2c51899bd11743d329fabf34ade89dcc6f297d17279f0970527b96ce6"
+      "sha256": "1497df54e7b5573b91d677c249eb50836d67b6090d5aafdf30096c72d660110b"
+    },
+    {
+      "path": "gaming/subprofiles.yaml",
+      "mode": "0644",
+      "sha256": "2a8be13a59055a644b1a2d5e64e287776e34afd4efb828e2043d69f818ee8f35"
+    },
+    {
+      "path": "local-llm/PENDING_CATALOG.md",
+      "mode": "0644",
+      "sha256": "15f30052cf94f83e335f62f854e1912e560852e2d08839075be28a40136e403e"
     },
     {
       "path": "local-llm/catalog.yaml",
       "mode": "0644",
-      "sha256": "a51ede4d843c49eac7af9fbde8d91ecc2969ca7ed59b2e3bc317eb8d5e1b68c4"
+      "sha256": "576c598049736ad8f6e6123ab966cf48f914932401b80d04e6ec6f288f954cbb"
+    },
+    {
+      "path": "local-llm/config/README.md",
+      "mode": "0644",
+      "sha256": "dbcc67c94622a75bf3ae5c4d1e5ba764931bd799492912a8bfe8b58ac79bf07c"
+    },
+    {
+      "path": "local-llm/config/llama-server-loopback.env",
+      "mode": "0644",
+      "sha256": "8df606d416bba91fa6ec94718b367db7ed22147e54cd3349a533e5e46c9266ea"
+    },
+    {
+      "path": "local-llm/config/ollama-loopback.env",
+      "mode": "0644",
+      "sha256": "da6c8c99d5fc3ea499b8421df07b82288a199b3182b96223121058eb218e5256"
     },
     {
       "path": "local-llm/docs/README.md",
       "mode": "0644",
-      "sha256": "045c99b2379efadae2d898244b2266aa73d69cce7f4412152f8ca07f1349fd58"
+      "sha256": "a2cf3c5dc7d75fb6c626022bdb9141003e20a3fd430c7cd4fe356f338075314d"
     },
     {
       "path": "local-llm/docs/aur-evaluated.md",
@@ -178,42 +1599,47 @@
     {
       "path": "local-llm/docs/compatibility.md",
       "mode": "0644",
-      "sha256": "1f733c8f04fa85466718f545e2c4b5d270ec450e2224f892709a122cffee776e"
+      "sha256": "b37f65fb1491ba6abb9d081659728dd16f50d4d3bd8000e4715bc625f92ff501"
     },
     {
       "path": "local-llm/docs/execution.md",
       "mode": "0644",
-      "sha256": "043496110dd6439447af4459525f8f4bc3d1428bb93a938e8e189896dcdfdbb7"
+      "sha256": "6ec270864c08e7683d8be651ddf1d3f1395e4bd3a251522ee9f55da92931e247"
     },
     {
       "path": "local-llm/docs/licenses.md",
       "mode": "0644",
-      "sha256": "6ec64f6b488104b01297763fdfea321fd19705a300365e58827a755ac9a2cc8e"
+      "sha256": "5075011414da4403d1cf42d6a8fc5bcf839ac2a5ccacfdeeb9837cfb045ae61c"
+    },
+    {
+      "path": "local-llm/docs/model-manager.md",
+      "mode": "0644",
+      "sha256": "00e5848fb3e63e7603394488b81561cf872bb7aadcd53a2a3c8b8ac4ad6e89b2"
     },
     {
       "path": "local-llm/docs/models.md",
       "mode": "0644",
-      "sha256": "31f5124565aa6ff171dd91813341893305e8f2ec47d10d1ed855e15f7f2a0d6a"
+      "sha256": "59791afbb9bd91a3a52d07c5428b1af33904ecf2a2c59241add365b972546234"
     },
     {
       "path": "local-llm/docs/security.md",
       "mode": "0644",
-      "sha256": "0d30e9bed148b9161ddddc39592f0cc4b7e2a5aceaa241b047d88bdb18765870"
+      "sha256": "90a02b3e3fac59f4504e8caab3d7ce39daccf60d8f21b617b0f74b8b1be2894c"
     },
     {
       "path": "local-llm/models/example-metadata.json",
       "mode": "0644",
-      "sha256": "049d2b7b7e0c4f5b04c415895629a741df0181041cca8c5d28619f35de0c0921"
+      "sha256": "798559abd6dac33d52be46f3942b4667c5fbb4c7a01468a61ae89e43a13d0b74"
     },
     {
       "path": "local-llm/models/model-metadata.schema.json",
       "mode": "0644",
-      "sha256": "0826edb4080d7e1a1d99f2beb516dd89107dd39a5b856357dc2eefd3b9607317"
+      "sha256": "5285be70209940f3267085468b1e7931541c69c80485bca7c5661b6ed7f3b025"
     },
     {
       "path": "local-llm/profile.yaml",
       "mode": "0644",
-      "sha256": "111293e159b7701a8702ec9d1278409fa64b8005f3537108f70e074f44994a6e"
+      "sha256": "f3fa782fffd81034e18c5c5e7a463922a5d836f799bb264746cdf08df2bfb334"
     },
     {
       "path": "local-llm/sources.yaml",
@@ -224,6 +1650,16 @@
       "path": "local-llm/subgroups.yaml",
       "mode": "0644",
       "sha256": "3351f7f5feb3a7cd90122afc4d174922bafd54fcd4a6a5cabd1d95d73bef9f6e"
+    },
+    {
+      "path": "local-llm/tools/local-api-check.py",
+      "mode": "0644",
+      "sha256": "29b0c2085207687d19a4e00064f1c1c1c300ac669e1bd1544520be8111696e6e"
+    },
+    {
+      "path": "local-llm/tools/model-manager.py",
+      "mode": "0644",
+      "sha256": "a91717ccab74b37a8dc080ebae8b16d0849cb11bf84d2dbd47cb37679bea83dd"
     },
     {
       "path": "schema/catalog.schema.json",
@@ -238,7 +1674,7 @@
     {
       "path": "validate_profiles.py",
       "mode": "0755",
-      "sha256": "9f8003f50cebc1bcb1bc9744fcbea2bdd0af4aa31cf2a29c6b258762622a61f4"
+      "sha256": "dfd4a413be18b2dbea0fe9766492e88b92f7884125fd56c541e0fbc466770502"
     }
   ]
 }
