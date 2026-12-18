@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Resincroniza completamente el snapshot zankouria-profiles desde profiles/:
-# tarball determinista, snapshot-manifest.json, sha256sums de PKGBUILD,
-# .SRCINFO y hash esperado del validador en
-# tests/ci/test_zankouria_profiles_package.py.
+# Resincroniza completamente el snapshot zankouria-profiles desde profiles/ o
+# un árbol combinado: tarball determinista, snapshot-manifest.json (con
+# provenance opcional), sha256sums de PKGBUILD, .SRCINFO y hash esperado del
+# validador en tests/ci/test_zankouria_profiles_package.py.
 #
 # Uso (desde cualquier cwd):
-#   packages/profiles/zankouria-profiles/resync-snapshot.sh [--validator RUTA] [--no-verify]
+#   packages/profiles/zankouria-profiles/resync-snapshot.sh \
+#     [--validator RUTA] [--source-dir DIR] [--provenance JSON] [--no-verify]
 #
-# Pensado para ejecutarse tras integrar archivos nuevos de perfiles (Agents 5–8)
-# o cambios del validador central. No hace push/commit.
+# Sin --source-dir usa <repo>/profiles (flujo post-integración normal).
+# Con --source-dir empaqueta un árbol combinado externo y verifica byte a byte
+# con verify-combined-snapshot.py. No hace push/commit.
 set -euo pipefail
 
 export LC_ALL=C
@@ -22,6 +24,7 @@ srcinfo="$pkgdir/.SRCINFO"
 manifest="$pkgdir/snapshot-manifest.json"
 snapshot_test="$root/tests/ci/test_zankouria_profiles_package.py"
 verify=1
+source_dir=""
 update_args=()
 
 while [[ $# -gt 0 ]]; do
@@ -35,12 +38,23 @@ while [[ $# -gt 0 ]]; do
             update_args+=("$1" "$2")
             shift 2
             ;;
+        --source-dir)
+            [[ $# -ge 2 ]] || { echo "--source-dir requiere directorio" >&2; exit 2; }
+            update_args+=("$1" "$2")
+            source_dir=$2
+            shift 2
+            ;;
+        --provenance)
+            [[ $# -ge 2 ]] || { echo "--provenance requiere archivo JSON" >&2; exit 2; }
+            update_args+=("$1" "$2")
+            shift 2
+            ;;
         -h|--help)
-            sed -n '2,14p' "${BASH_SOURCE[0]}"
+            sed -n '2,15p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
-            echo "argumento desconocido: $1 (uso: [--validator RUTA] [--no-verify])" >&2
+            echo "argumento desconocido: $1 (uso: [--validator RUTA] [--source-dir DIR] [--provenance JSON] [--no-verify])" >&2
             exit 2
             ;;
     esac
@@ -99,6 +113,10 @@ if count != 1:
     raise SystemExit("no se pudo actualizar EXPECTED_AGENT8_VALIDATOR_SHA256")
 path.write_text(updated, encoding="utf-8")
 PY
+
+if [[ -n "$source_dir" ]]; then
+    python3 "$pkgdir/verify-combined-snapshot.py" --source-dir "$source_dir"
+fi
 
 echo "tarball_sha256=$tarball_sha"
 echo "validator_sha256=$validator_sha"

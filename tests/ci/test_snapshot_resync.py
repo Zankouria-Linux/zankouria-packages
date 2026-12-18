@@ -15,6 +15,10 @@ SCRIPT = PKG / "resync-snapshot.sh"
 SNAPSHOT_TEST = ROOT / "tests" / "ci" / "test_zankouria_profiles_package.py"
 
 
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -119,6 +123,159 @@ class SnapshotResyncTest(unittest.TestCase):
             self.assertIn(
                 "zankouria-profiles-0.1.0/ai-ml/RESYNC_FIXTURE.md", names
             )
+
+
+class CombinedSourceResyncTest(unittest.TestCase):
+    COMMIT = "3775adc7a49bcce0dc9975e6010b95aad1f43ce7"
+
+    def _make_temp_layout(self, temporary_root):
+        root = Path(temporary_root)
+        shutil.copytree(
+            PKG,
+            root / "packages" / "profiles" / "zankouria-profiles",
+        )
+        shutil.copytree(
+            ROOT / "profiles",
+            root / "profiles",
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+        (root / "tests" / "ci").mkdir(parents=True)
+        shutil.copy2(
+            SNAPSHOT_TEST,
+            root / "tests" / "ci" / "test_zankouria_profiles_package.py",
+        )
+        return root
+
+    def test_resync_with_combined_source_dir_and_provenance(self):
+        if shutil.which("makepkg") is None:
+            self.skipTest("makepkg no disponible")
+        with tempfile.TemporaryDirectory(prefix="zankouria-resync-combined-") as tmp:
+            root = self._make_temp_layout(tmp)
+            base_profiles = root / "profiles"
+            combined = root / "combined-profiles"
+            shutil.copytree(
+                base_profiles,
+                combined,
+                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+            )
+            base_readme = (base_profiles / "README.md").read_text(encoding="utf-8")
+            (combined / "README.md").write_text(
+                base_readme + "\n<!-- cambio externo simulado -->\n",
+                encoding="utf-8",
+            )
+            new_path = combined / "ai-ml" / "EXTERNAL_NEW.md"
+            new_path.write_text("# archivo externo nuevo\n", encoding="utf-8")
+            changes = {
+                "README.md": {
+                    "agent": "04",
+                    "commit": self.COMMIT,
+                    "change": "modified",
+                    "base_sha256": sha256_bytes(base_readme.encode("utf-8")),
+                    "snapshot_sha256": sha256_file(combined / "README.md"),
+                },
+                "ai-ml/EXTERNAL_NEW.md": {
+                    "agent": "05",
+                    "commit": "b8ae5ae15bd2dd257f17795bc1fc7769434c4d13",
+                    "change": "added",
+                    "base_sha256": None,
+                    "snapshot_sha256": sha256_file(new_path),
+                },
+            }
+            provenance = {
+                "schema_version": 1,
+                "base_commit": "5ea69455d2b12e06dc7cd2cdbc0d6fbdeb517785",
+                "sources": [
+                    {
+                        "agent": "04",
+                        "repository": "Zankouria-Linux/zankouria-packages",
+                        "branch": "next/docs-brand-consistency-profiles-docs",
+                        "commit": self.COMMIT,
+                        "paths": ["README.md"],
+                    },
+                    {
+                        "agent": "05",
+                        "repository": "Zankouria-Linux/zankouria-packages",
+                        "branch": "next/profile-ai-ml-maturity",
+                        "commit": "b8ae5ae15bd2dd257f17795bc1fc7769434c4d13",
+                        "paths": ["ai-ml/EXTERNAL_NEW.md"],
+                    },
+                ],
+                "external_changes": changes,
+            }
+            prov_path = root / "provenance.json"
+            prov_path.write_text(
+                json.dumps(provenance, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            script = root / "packages" / "profiles" / "zankouria-profiles" / "resync-snapshot.sh"
+            proc = subprocess.run(
+                [
+                    "bash",
+                    str(script),
+                    "--source-dir",
+                    str(combined),
+                    "--provenance",
+                    str(prov_path),
+                    "--no-verify",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            pkg = root / "packages" / "profiles" / "zankouria-profiles"
+            manifest = json.loads(
+                (pkg / "snapshot-manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(manifest["provenance"], provenance)
+            paths = {entry["path"] for entry in manifest["files"]}
+            self.assertIn("ai-ml/EXTERNAL_NEW.md", paths)
+            self.assertEqual(
+                manifest["combined_tree_sha256"],
+                __import__("hashlib").sha256(
+                    "\n".join(
+                        f"{entry['path']}:{entry['mode']}:{entry['sha256']}"
+                        for entry in sorted(
+                            manifest["files"], key=lambda item: item["path"]
+                        )
+                    ).encode("utf-8")
+                ).hexdigest(),
+            )
+            # El árbol combinado completo se verifica byte a byte.
+            verify = subprocess.run(
+                [
+                    "python3",
+                    str(pkg / "verify-combined-snapshot.py"),
+                    "--source-dir",
+                    str(combined),
+                    "--json",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(verify.returncode, 0, verify.stdout + verify.stderr)
+            self.assertTrue(json.loads(verify.stdout)["ok"])
+            # Un provenance con hash mentiroso se rechaza fail-closed.
+            bad_prov = json.loads(prov_path.read_text(encoding="utf-8"))
+            bad_prov["external_changes"]["README.md"]["snapshot_sha256"] = "0" * 64
+            bad_path = root / "bad-provenance.json"
+            bad_path.write_text(json.dumps(bad_prov), encoding="utf-8")
+            bad = subprocess.run(
+                [
+                    "bash",
+                    str(script),
+                    "--source-dir",
+                    str(combined),
+                    "--provenance",
+                    str(bad_path),
+                    "--no-verify",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(bad.returncode, 0, bad.stdout + bad.stderr)
 
 
 if __name__ == "__main__":
