@@ -7,7 +7,7 @@ cabecera fija. Así el archivo resultante es idéntico byte a byte entre locales
 contenedores CI y versiones de tar/gzip/zlib/Python, con orden, mtime, owner,
 permisos y contenido normalizados.
 
-Uso: python3 build-tarball.py [SALIDA] [--overlay DIR]
+Uso: python3 build-tarball.py [SALIDA] [--overlay DIR] [--overlay-rev REV]
 
 `--overlay DIR` (o `ZANKOURIA_CLI_OVERLAY=DIR`) toma de otro checkout de
 zankouria-cli solo los módulos de diagnóstico propiedad de Agent 3
@@ -15,12 +15,17 @@ zankouria-cli solo los módulos de diagnóstico propiedad de Agent 3
 existan en la base), sin permitir sobrescribir `cli.py`/`profiles.py`/
 `welcome.py`/`util.py` ni otros archivos del paquete. Así el tarball final
 puede incluir los cambios de diagnóstico sin editar esas fuentes en la rama
-de transacción CLI.
+de transacción CLI. Cuando se usa overlay se añade
+`DIAGNOSTICS-PROVENANCE.json` (hashes SHA-256 de cada módulo superpuesto y
+revisión `--overlay-rev`/`ZANKOURIA_CLI_OVERLAY_REV`) para trazabilidad y
+verificación de contingencia.
 """
 
 from __future__ import annotations
 
 import binascii
+import hashlib
+import json
 import os
 import re
 import struct
@@ -98,7 +103,28 @@ def _overlay_files(overlay_dir: Path) -> dict[str, bytes]:
     return result
 
 
-def _collect_entries(overlay_dir=None) -> list[tuple[str, str, bytes | None, int]]:
+def _overlay_manifest(overlay_files: dict[str, bytes], revision: str) -> bytes:
+    manifest = {
+        "schema_version": "1.0",
+        "kind": "zankouria.cli.diagnostics-overlay",
+        "source_revision": revision or "unspecified",
+        "files": [
+            {
+                "path": path,
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "size": len(data),
+            }
+            for path, data in sorted(overlay_files.items())
+        ],
+    }
+    return (json.dumps(manifest, ensure_ascii=True, indent=2, sort_keys=True) + "\n").encode(
+        "ascii"
+    )
+
+
+def _collect_entries(
+    overlay_dir=None, overlay_revision: str | None = None
+) -> list[tuple[str, str, bytes | None, int]]:
     """Devuelve entradas (ruta tar, tipo, contenido, modo) ordenadas."""
     entries: list[tuple[str, str, bytes | None, int]] = []
     dirs: set[str] = {f"{TOP}/"}
@@ -124,13 +150,16 @@ def _collect_entries(overlay_dir=None) -> list[tuple[str, str, bytes | None, int
         else:
             raise FileNotFoundError(src)
     if overlay_dir is not None:
-        for rel_path, data in _overlay_files(Path(overlay_dir)).items():
+        overlay_files = _overlay_files(Path(overlay_dir))
+        for rel_path, data in overlay_files.items():
             rel = f"{TOP}/{rel_path}"
             files[rel] = data
             parent = Path(rel).parent.as_posix()
             while parent and parent != ".":
                 dirs.add(parent + "/")
                 parent = Path(parent).parent.as_posix()
+        manifest = _overlay_manifest(overlay_files, overlay_revision or "")
+        files[f"{TOP}/DIAGNOSTICS-PROVENANCE.json"] = manifest
     for name in sorted(dirs):
         entries.append((name, "5", None, 0o755))
     for name in sorted(files):
@@ -141,9 +170,11 @@ def _collect_entries(overlay_dir=None) -> list[tuple[str, str, bytes | None, int
     return entries
 
 
-def build_tar_bytes(overlay_dir=None) -> bytes:
+def build_tar_bytes(overlay_dir=None, overlay_revision: str | None = None) -> bytes:
     chunks: list[bytes] = []
-    for name, typeflag, content, mode in _collect_entries(overlay_dir=overlay_dir):
+    for name, typeflag, content, mode in _collect_entries(
+        overlay_dir=overlay_dir, overlay_revision=overlay_revision
+    ):
         data = content or b""
         chunks.append(_ustar_header(name, mode, len(data), typeflag))
         if data:
@@ -175,13 +206,16 @@ def gzip_stored_bytes(tar_bytes: bytes) -> bytes:
     return header + b"".join(blocks) + trailer
 
 
-def build_tarball_bytes(overlay_dir=None) -> bytes:
-    return gzip_stored_bytes(build_tar_bytes(overlay_dir=overlay_dir))
+def build_tarball_bytes(overlay_dir=None, overlay_revision: str | None = None) -> bytes:
+    return gzip_stored_bytes(
+        build_tar_bytes(overlay_dir=overlay_dir, overlay_revision=overlay_revision)
+    )
 
 
-def _parse_args(argv: list[str]) -> tuple[Path, Path | None]:
+def _parse_args(argv: list[str]) -> tuple[Path, Path | None, str | None]:
     out = None
     overlay = os.environ.get("ZANKOURIA_CLI_OVERLAY") or None
+    revision = os.environ.get("ZANKOURIA_CLI_OVERLAY_REV") or None
     index = 0
     while index < len(argv):
         arg = argv[index]
@@ -198,18 +232,32 @@ def _parse_args(argv: list[str]) -> tuple[Path, Path | None]:
             overlay = arg.split("=", 1)[1]
             index += 1
             continue
+        if arg == "--overlay-rev":
+            if index + 1 >= len(argv):
+                raise SystemExit("--overlay-rev requiere una revisión")
+            revision = argv[index + 1]
+            index += 2
+            continue
+        if arg.startswith("--overlay-rev="):
+            revision = arg.split("=", 1)[1]
+            index += 1
+            continue
         if out is None:
             out = Path(arg)
             index += 1
             continue
         raise SystemExit(f"argumento inesperado: {arg}")
-    return out or (PKG_DIR / f"{TOP}.tar.gz"), (Path(overlay) if overlay else None)
+    return (
+        out or (PKG_DIR / f"{TOP}.tar.gz"),
+        (Path(overlay) if overlay else None),
+        revision,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    out, overlay = _parse_args(args)
-    data = build_tarball_bytes(overlay_dir=overlay)
+    out, overlay, revision = _parse_args(args)
+    data = build_tarball_bytes(overlay_dir=overlay, overlay_revision=revision)
     out.write_bytes(data)
     print(f"{out} {len(data)} bytes")
     return 0

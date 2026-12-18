@@ -301,3 +301,19 @@ ausente o tokens desconocidos se marcan como **INSEGURO** (exit 1 en
 `repo status`; WARN visible en `doctor`), sin debilitar ni modificar nunca
 `pacman.conf`. `Required DatabaseOptional`/`Required` con `TrustedOnly` es la
 política segura esperada.
+
+## Empaquetado reproducible
+
+`zankouria-cli-0.1.0.tar.gz` se regenera de forma determinista y portable con
+`python3 build-tarball.py [SALIDA] [--overlay DIR] [--overlay-rev REV]`
+(desde la raíz del repositorio). Sin overlay empaqueta los archivos de esta
+rama. Con `--overlay` solo admite los módulos de diagnóstico
+`zankourialib/{doctor,system,repo,gpu}.py` y módulos `*.py` nuevos de otro
+checkout de `zankouria-cli` (nunca reemplaza `cli.py`/`profiles.py`/
+`welcome.py`/`util.py` ni sigue symlinks) y añade
+`DIAGNOSTICS-PROVENANCE.json` con SHA-256 por archivo y la revisión de origen.
+Los tests `tests/unit/test_cli_package.py` validan contenido, manifiesto,
+permisos, cabecera gzip fija y reconstrucción byte a byte (por defecto o con
+overlay). Tras regenerar: actualizar `sha256sums` en `PKGBUILD`, regenerar
+`.SRCINFO` con `makepkg --printsrcinfo > .SRCINFO` y ejecutar
+`make test` y `make validate`.
