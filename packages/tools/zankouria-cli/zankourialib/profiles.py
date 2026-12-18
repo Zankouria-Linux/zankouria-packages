@@ -1732,6 +1732,14 @@ def format_installed_report(
         )
         if item.get("detail"):
             lines.append(f"  {item['detail']}")
+        tx = item.get("transaction") or {}
+        if isinstance(tx, dict) and tx.get("status") and tx.get("status") != "completed":
+            detail = f"  Transacción: {tx.get('status')}"
+            if tx.get("returncode") is not None:
+                detail += f" · rc={tx.get('returncode')}"
+            if tx.get("error"):
+                detail += f" · {tx.get('error')}"
+            lines.append(detail)
         if item.get("missing"):
             lines.append("  Paquetes faltantes: " + ", ".join(item["missing"]))
         if item.get("corrective"):

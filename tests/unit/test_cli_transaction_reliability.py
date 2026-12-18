@@ -183,6 +183,21 @@ class TestSignalsBeforeAndDuringPacman(TransactionFixture):
         self.assertIn("git", rec["verification"]["missing"])
         self.assertNotIn("git", rec["verification"]["present"])
         self.assertEqual(signal.getsignal(signal.SIGTERM), before_handler)
+        # `profile installed` humana distingue transacción interrumpida.
+        code, installed_out, err, _ = run_cli_main(
+            [
+                "profile", "installed",
+                "--profiles-root", self.root,
+                "--state-dir", self.state_dir,
+                "--selection-file", str(self.fixture.selection_file),
+            ],
+            installed=self.initial,
+            repo=self.repo,
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("Partially installed", installed_out)
+        self.assertIn("Transacción: interrupted", installed_out)
+        self.assertIn("SIGTERM", installed_out)
 
     def test_sigterm_during_real_pacman_subprocess_forwards_without_kill(self):
         fake_proc = mock.Mock()
