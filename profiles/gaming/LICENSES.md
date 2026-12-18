@@ -8,6 +8,14 @@ el conjunto en Mixed (p. ej. `nvidia-open` depende de `nvidia-utils`).
 
 ## Resumen del perfil (`profile.yaml`, 25 paquetes)
 
+`subprofiles.yaml` reutiliza exactamente estos 25 paquetes del catálogo
+central (no añade licencias ni paquetes nuevos): `gaming-base` y `tools` son
+FOSS 64-bit; `compat-64` FOSS 64-bit; `compat-32` FOSS `multilib`;
+`gpu-amd`/`gpu-intel`/`gpu-nvidia` FOSS Mesa/Vulkan; `steam` es el único
+Proprietary (`LicenseRef-steam-subscriber-agreement`) y exige consentimiento
+explícito. Las propuestas oficiales pendientes y AUR revisado están en
+`PENDING_CATALOG.md` y no forman parte del perfil activo.
+
 - **FOSS** (24 paquetes):
   - Vulkan: `vulkan-icd-loader`, `vulkan-tools` (Apache-2.0).
   - Overlays/optimización: `mangohud` (MIT), `gamemode` (BSD-3-Clause),
