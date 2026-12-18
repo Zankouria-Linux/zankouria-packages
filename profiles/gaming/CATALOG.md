@@ -1,12 +1,12 @@
 # Catálogo Gaming — inventario real verificado
 
-Fecha de consulta: **2026-12-17 (UTC)**. Fuentes: API de paquetes oficiales de Arch Linux (`https://archlinux.org/packages/search/json/`, repos `core`/`extra`/`multilib`), RPC v5 de AUR (`https://aur.archlinux.org/rpc/`), PKGBUILDs oficiales/AUR y fuentes upstream. Evidencia cruda en `agent-08-evidence/arch-api/`, `agent-08-evidence/aur/`, `agent-08-evidence/upstream/` e `agent-08-evidence/inventory/`. El catálogo central de Agent 1 (`profiles/catalog/verified-packages.yaml`, consulta 2026-12-17) es la fuente de verdad para `profile.yaml`; los paquetes oficiales verificados localmente que aún no están en ese catálogo se listan abajo como pendientes y **no** se declaran.
+Fecha de consulta: **2026-12-17 (UTC)**. Fuentes: API de paquetes oficiales de Arch Linux (`https://archlinux.org/packages/search/json/`, repos `core`/`extra`/`multilib`), RPC v5 de AUR (`https://aur.archlinux.org/rpc/`), PKGBUILDs oficiales/AUR y fuentes upstream. Evidencia de este ciclo en `agent-08-evidence/inventory/` (snapshot de las entradas del catálogo central y metadatos de los 25 paquetes), `agent-08-evidence/plans/` (planes del resolvedor con y sin multilib) y `agent-08-evidence/hardware/` (sonda Vulkan de solo lectura). El catálogo central de Agent 1 (`profiles/catalog/verified-packages.yaml`, consulta 2026-12-17) es la fuente de verdad para `profile.yaml`; los paquetes oficiales verificados localmente que aún no están en ese catálogo se listan abajo y en `PENDING_CATALOG.md` como pendientes y **no** se declaran.
 
 Clasificación: **FOSS** (licencia libre), **Mixed** (componentes o dependencia obligatoria no libre, o licencia custom), **Proprietary** (términos privativos), **Unknown** (no admitida; ausente del perfil). El cierre Mixed/Proprietary sigue la política de FOSS_POLICY/PLATFORM_MATRIX de Agent 1 (una dependencia obligatoria propietaria convierte el conjunto en Mixed).
 
 ## 1. Paquetes declarados en `profile.yaml` (25, todos en catálogo verificado)
 
-Roles: `required` = Gaming base FOSS mínima; `optional` = opt-in explícito (nada de esto se instala por defecto). Dependencias: directas relevantes; detalle completo en `agent-08-evidence/inventory/arch-official.json`.
+Roles: `required` = Gaming base FOSS mínima (`gaming-base` en `subprofiles.yaml`); `optional` = opt-in explícito (nada de esto se instala por defecto). Dependencias: directas relevantes declaradas en `profile.yaml`; el mapeo por subperfiles (`compat-64`, `compat-32`, `steam`, `tools`, `gpu-amd`, `gpu-intel`, `gpu-nvidia`) está en `subprofiles.yaml`/`SUBPROFILES.md`.
 
 | Nombre | Fuente repo / versión | Licencia (raw → clase) | Rol | Dependencias directas relevantes | Condiciones hardware | Justificación |
 |---|---|---|---|---|---|---|
@@ -40,7 +40,7 @@ Notas de dependencias relevantes fuera de la tabla: `steam` también depende de 
 
 ## 2. Otros paquetes oficiales verificados localmente (no declarados en `profile.yaml`)
 
-Verificados con la misma API el 2026-12-17. Los que faltan en el catálogo central quedan como **seguimiento pendiente** (no se inventan entradas ni se edita el catálogo ajeno).
+Verificados con la misma API el 2026-12-17. Los que faltan en el catálogo central quedan como **seguimiento pendiente** (no se inventan entradas ni se edita el catálogo ajeno); propuesta detallada en `PENDING_CATALOG.md`.
 
 | Nombre | Fuente repo / versión | Licencia (raw → clase) | Motivo / estado |
 |---|---|---|---|

@@ -1,9 +1,9 @@
 schema_version: '1.0'
 id: gaming
 name: Gaming modular
-description: Perfil opcional de juegos en x86_64 con herramientas FOSS base, Steam propietario opt-in,
-  capas de compatibilidad Wine/VKD3D y grupos GPU FOSS por vendor; no instala launchers, drivers ni paquetes
-  de 32 bits automaticamente.
+description: Perfil opcional y composable de juegos en x86_64 con base FOSS 64 bits, compatibilidad Wine/VKD3D
+  64 bits, capa 32 bits multilib opt-in, Steam propietario opt-in, herramientas y add-ons GPU FOSS por vendor
+  (subprofiles.yaml); no instala launchers, drivers, paquetes de 32 bits ni AUR automaticamente.
 kind: gaming
 default_enabled: false
 depends_on:
@@ -272,8 +272,8 @@ hardware_requirements:
   - Multilib solo si el usuario habilita [multilib] explicitamente; Steam y los paquetes lib32-* lo requieren.
   - 'NVIDIA: paquetes nvidia*/lib32-nvidia* fuera de este perfil (reservados a add-ons gpu-compute); nvidia-open
     requiere Turing o posterior y consentimiento explicito por los usuarios propietarios.'
-  - Minimos sin contar juegos, prefijos Wine/Proton ni drivers NVIDIA; no probado en GPU fisica ni con
-    juegos reales.
+  - Minimos sin contar juegos, prefijos Wine/Proton ni drivers NVIDIA; no validado con el perfil completo
+    ni juegos reales (solo sonda Vulkan de solo lectura en host fisico AMD, no equivale a validacion completa).
   - Arquitectura x86_64; no se declara soporte ARM/Steam Deck.
 warnings:
 - 'Perfil opcional no incluido por defecto (default_enabled: false); ningun launcher, driver GPU, paquete
@@ -282,13 +282,15 @@ warnings:
   aceptar el Steam Subscriber Agreement y no es redistribuible; no incluye juegos ni contenido de terceros.'
 - 'Los paquetes source: multilib requieren que el usuario habilite explicitamente [multilib] en /etc/pacman.conf;
   el perfil no modifica silenciosamente pacman.conf ni activa multilib por su cuenta.'
+- 'La base FOSS (vulkan-icd-loader, vulkan-tools, mangohud, gamemode), las herramientas 64 bits y la compatibilidad
+  64 bits no requieren [multilib]; sin multilib el plan no se bloquea y solo omite los opcionales lib32-*/steam.'
 - 'GPU: los paquetes de drivers son optional y no se instalan por deteccion; los paquetes nvidia*/lib32-nvidia*
   estan reservados a add-ons gpu-compute y si se usan requieren explicacion y consentimiento por sus licencias
   propietarias.'
 - Las propuestas AUR revisadas (Heroic, GE-Proton, ProtonUp-Qt, DXVK, vkBasalt, herramientas de mandos)
   no estan admitidas en el perfil activo y no se instalan automaticamente.
-- No se incluyen juegos comerciales, ROMs, shaders ni contenido de terceros; no hay pruebas en hardware/GPU
-  reales ni garantia de compatibilidad con juegos o anti-cheat.
+- No se incluyen juegos comerciales, ROMs, shaders ni contenido de terceros; no hay pruebas con juegos
+  reales ni garantia de compatibilidad; la sonda Vulkan de solo lectura no valida Steam/Proton/juegos.
 documentation:
 - profiles/gaming/README.md
 - profiles/gaming/CATALOG.md
@@ -298,3 +300,5 @@ documentation:
 - profiles/gaming/EXECUTION.md
 - profiles/gaming/MULTILIB.md
 - profiles/gaming/GPU.md
+- profiles/gaming/PENDING_CATALOG.md
+- profiles/gaming/subprofiles.yaml

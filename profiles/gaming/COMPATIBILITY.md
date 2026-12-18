@@ -17,6 +17,33 @@ Evidencia cruda en `agent-08-evidence/`.
 - No se incluyen juegos comerciales, ROMs, shaders de terceros ni contenido
   de terceros. Clientes y launchers se entregan vacíos de contenido.
 
+## Composición 64-bit, 32-bit y multilib
+
+`subprofiles.yaml` separa la composición en `gaming-base`, `compat-64`,
+`compat-32`, `steam`, `tools` y los add-ons GPU `gpu-amd`/`gpu-intel`/
+`gpu-nvidia` (alternativas mutuamente excluyentes):
+
+- **Sin `[multilib]`**: `gaming-base` (Vulkan loader/tools, MangoHud,
+  GameMode), `compat-64` (Wine/Wine Staging, Winetricks, Wine Mono/Gecko,
+  VKD3D), `tools` (Gamescope, Goverlay, Lutris) y la parte 64-bit de los
+  add-ons GPU (`mesa`, `vulkan-radeon`, `vulkan-intel`, `vulkan-nouveau`)
+  usan solo `extra` y siguen operativos; el plan no se bloquea y excluye los
+  opcionales `multilib` como `multilib_disabled`.
+- **Con `[multilib]` explícito**: `compat-32` (cargador Vulkan 32, VKD3D 32,
+  MangoHud/GameMode 32), `steam` y las variantes 32-bit de los add-ons GPU
+  (`lib32-mesa`, `lib32-vulkan-radeon`, `lib32-vulkan-intel`; el
+  `lib32-vulkan-nouveau` está pendiente de catálogo central). La activación
+  efectiva con el contrato 1.0 es `--include-optional PKG`; si se pide un
+  paquete multilib sin `[multilib]`, el plan falla cerrado con
+  `MULTILIB_DISABLED` sin editar `pacman.conf`.
+- **Steam**: `optional`, Propietario, depende de `compat-32` y de un
+  proveedor `vulkan-driver` + `lib32-vulkan-driver` del add-on GPU elegido;
+  requiere consentimiento explícito (`--accept-proprietary` o prompt).
+- **Wine 64-bit vs 32-bit**: `wine`/`wine-staging` son paquetes 64-bit
+  `extra`; las aplicaciones Windows de 32 bits pueden necesitar
+  `lib32-vulkan-icd-loader`/`lib32-vkd3d` y el proveedor GPU 32-bit de
+  `compat-32`/add-on GPU, siempre con `[multilib]` habilitado manualmente.
+
 ## Steam (cliente propietario)
 
 - Paquete oficial: `steam` (`multilib`) 1.0.0.87-3, `extra`/`multilib`.
@@ -120,7 +147,11 @@ Evidencia cruda en `agent-08-evidence/`.
 
 - Anti-cheat de kernel y DRM de terceros pueden impedir juegos concretos;
   este perfil no garantiza compatibilidad de títulos ni rendimiento.
-- No se probó en GPU física con juegos reales; las pruebas son estáticas.
+- Las pruebas de contrato/resolvedor son estáticas e incluyen simulación de
+  `pacman.conf` sin `[multilib]`. Se ejecutó una sonda Vulkan de solo lectura
+  (`vulkaninfo --summary`) con éxito en host físico AMD Radeon RX 9070 XT
+  (driver `amdgpu`, RADV/Mesa 26.3.2); no se probaron Steam, Proton, juegos
+  reales, GPUs NVIDIA/Intel físicas ni anti-cheat.
 - NTSync (`ntsync-autoload`) depende de que el kernel exponga el módulo;
   no se asume disponible en todo kernel.
 - Las versiones son una foto del 2026-12-17; Arch es rolling y pueden cambiar
