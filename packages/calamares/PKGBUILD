@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Maintainer: Zankouria Linux contributors <build@zankouria.invalid>
+# Upstream package: Calamares 3.4.3 (Codeberg release tarball, signed).
+# This package installs upstream binaries/modules only; Zankouria configuration
+# lives in zankouria-calamares-config under /etc/calamares.
+pkgname=zankouria-calamares
+pkgver=3.4.3
+pkgrel=1
+pkgdesc="Calamares distribution-independent installer framework (upstream)"
+arch=('x86_64')
+url="https://calamares.io/"
+license=('GPL-3.0-or-later' 'LGPL-3.0-or-later' 'LGPL-2.1-only' 'BSD-2-Clause' 'MIT' 'CC-BY-4.0' 'CC0-1.0')
+provides=('calamares')
+depends=(
+    'bash'
+    'dbus'
+    'glibc'
+    'hicolor-icon-theme'
+    'icu'
+    'kcoreaddons'
+    'kcrash'
+    'ki18n'
+    'kpmcore'
+    'kwidgetsaddons'
+    'libgcc'
+    'libglvnd'
+    'libpwquality'
+    'libstdc++'
+    'libxcrypt'
+    'pacman'
+    'parted'
+    'polkit'
+    'python'
+    'qt6-base'
+    'qt6-declarative'
+    'qt6-svg'
+    'shadow'
+    'systemd'
+    'tzdata'
+    'util-linux'
+    'yaml-cpp'
+)
+makedepends=(
+    'cmake'
+    'extra-cmake-modules'
+    'gettext'
+    'icu'
+    'kcoreaddons'
+    'kcrash'
+    'ki18n'
+    'kpmcore'
+    'kwidgetsaddons'
+    'libpwquality'
+    'libxcrypt'
+    'ninja'
+    'parted'
+    'polkit-qt6'
+    'python'
+    'qt6-base'
+    'qt6-declarative'
+    'qt6-svg'
+    'qt6-tools'
+    'yaml-cpp'
+)
+optdepends=(
+    'mkinitcpio: initcpio module (Arch Linux initramfs)'
+    'grub: bootloader module GRUB support'
+    'efibootmgr: bootloader module UEFI boot entries'
+    'os-prober: bootloader module detection of other operating systems'
+    'refind: bootloader module rEFInd support'
+    'dracut: dracut module'
+    'plymouth: plymouthcfg/initcpiocfg modules'
+    'squashfs-tools: unpackfs/unpackfsc modules (unsquashfs)'
+    'erofs-utils: unpackfsc module EROFS images'
+    'fsarchiver: unpackfsc module fsarchiver images'
+    'rsync: unpackfs module file copy'
+    'networkmanager: networkcfg module'
+    'xorg-setxkbmap: keyboard module live XKB apply'
+    'xorg-xkbcomp: keyboard module XKB compile'
+    'xkeyboard-config: keyboard module XKB data'
+    'sudo: keyboard module live gsettings adjustment'
+    'python-toml: displaymanager module greetd configuration'
+    'btrfs-progs: partition/fsresizer/mount btrfs support'
+    'dosfstools: partition FAT filesystem support'
+    'e2fsprogs: partition/rawfs ext2/3/4 support'
+    'exfatprogs: partition exFAT support'
+    'f2fs-tools: partition F2FS support'
+    'jfsutils: partition JFS support'
+    'lvm2: partition LVM support'
+    'mdadm: partition MD RAID support'
+    'nilfs-utils: partition NILFS2 support'
+    'ntfs-3g: partition NTFS support'
+    'xfsprogs: partition XFS support'
+    'cryptsetup: partition LUKS support'
+)
+source=(
+    "https://codeberg.org/Calamares/calamares/releases/download/v${pkgver}/calamares-${pkgver}.tar.gz"
+    "https://codeberg.org/Calamares/calamares/releases/download/v${pkgver}/calamares-${pkgver}.tar.gz.asc"
+)
+# Primary key of Adriaan de Groot (upstream maintainer); release signed by
+# signing subkey 6D0837841C068A233F24127B14B6CC381BC256D6 (2026-02-03..2027-02-28).
+validpgpkeys=('00ACD15E25A79FEE028B0EE57FEA3DA6169C77D6')
+sha256sums=(
+    '144cbbf6bdcebfb21685950db4f0777218519df095f62f4aa392f28348110d18'
+    '4319b5104dd2e9545665fefdf475a4e88452f77f2ae7b5d70f695398226fc016'
+)
+
+build() {
+    cmake -S "calamares-$pkgver" -B build -G Ninja \
+        -DCMAKE_BUILD_TYPE=None \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DWITH_QT6=ON \
+        -DWITH_QML=ON \
+        -DWITH_PYTHON=ON \
+        -DWITH_PYBIND11=ON \
+        -DINSTALL_POLKIT=ON \
+        -DINSTALL_COMPLETION=ON \
+        -DINSTALL_CONFIG=OFF \
+        -DBUILD_CRASH_REPORTING=ON \
+        -DBUILD_TESTING=OFF
+    cmake --build build -j"$(nproc)"
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install build
+    install -d "$pkgdir/usr/share/licenses/$pkgname"
+    install -m644 "calamares-$pkgver"/LICENSES/*.txt "$pkgdir/usr/share/licenses/$pkgname/"
+}
