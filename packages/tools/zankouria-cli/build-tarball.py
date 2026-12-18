@@ -7,12 +7,22 @@ cabecera fija. Así el archivo resultante es idéntico byte a byte entre locales
 contenedores CI y versiones de tar/gzip/zlib/Python, con orden, mtime, owner,
 permisos y contenido normalizados.
 
-Uso: python3 build-tarball.py [SALIDA]
+Uso: python3 build-tarball.py [SALIDA] [--overlay DIR]
+
+`--overlay DIR` (o `ZANKOURIA_CLI_OVERLAY=DIR`) toma de otro checkout de
+zankouria-cli solo los módulos de diagnóstico propiedad de Agent 3
+(`zankourialib/{doctor,system,repo,gpu}.py` y módulos `*.py` nuevos que no
+existan en la base), sin permitir sobrescribir `cli.py`/`profiles.py`/
+`welcome.py`/`util.py` ni otros archivos del paquete. Así el tarball final
+puede incluir los cambios de diagnóstico sin editar esas fuentes en la rama
+de transacción CLI.
 """
 
 from __future__ import annotations
 
 import binascii
+import os
+import re
 import struct
 import sys
 from pathlib import Path
@@ -31,6 +41,14 @@ INCLUDE = (
     "zankouria-welcome-autostart",
 )
 EXECUTABLE = {"zankouria", "zankouria-welcome-autostart"}
+DIAGNOSTICS_OWNED = (
+    "zankourialib/doctor.py",
+    "zankourialib/system.py",
+    "zankourialib/repo.py",
+    "zankourialib/gpu.py",
+)
+DIAGNOSTICS_RESERVED = {"cli.py", "profiles.py", "welcome.py", "util.py", "__init__.py"}
+MODULE_NAME_RE = re.compile(r"^[a-z_][a-z0-9_]*\.py$")
 
 
 def _ustar_header(name: str, mode: int, size: int, typeflag: str) -> bytes:
@@ -53,7 +71,34 @@ def _ustar_header(name: str, mode: int, size: int, typeflag: str) -> bytes:
     return bytes(header)
 
 
-def _collect_entries() -> list[tuple[str, str, bytes | None, int]]:
+def _overlay_files(overlay_dir: Path) -> dict[str, bytes]:
+    """Archivos de diagnóstico permitidos desde un checkout overlay."""
+    overlay_pkg = Path(overlay_dir)
+    lib_dir = overlay_pkg / "zankourialib"
+    if not lib_dir.is_dir():
+        raise FileNotFoundError(f"overlay sin zankourialib/: {overlay_pkg}")
+    result: dict[str, bytes] = {}
+    for rel in DIAGNOSTICS_OWNED:
+        path = overlay_pkg / rel
+        if path.is_symlink() or not path.is_file():
+            raise FileNotFoundError(f"overlay sin archivo regular {rel}")
+        result[rel] = path.read_bytes()
+    for path in sorted(lib_dir.glob("*.py")):
+        if path.name in DIAGNOSTICS_RESERVED or not MODULE_NAME_RE.fullmatch(path.name):
+            continue
+        rel = f"zankourialib/{path.name}"
+        if rel in DIAGNOSTICS_OWNED:
+            continue
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"módulo overlay inválido: {rel}")
+        if (PKG_DIR / rel).exists():
+            # No sobrescribir módulos existentes que no son de Agent 3.
+            continue
+        result[rel] = path.read_bytes()
+    return result
+
+
+def _collect_entries(overlay_dir=None) -> list[tuple[str, str, bytes | None, int]]:
     """Devuelve entradas (ruta tar, tipo, contenido, modo) ordenadas."""
     entries: list[tuple[str, str, bytes | None, int]] = []
     dirs: set[str] = {f"{TOP}/"}
@@ -78,6 +123,14 @@ def _collect_entries() -> list[tuple[str, str, bytes | None, int]]:
                     continue
         else:
             raise FileNotFoundError(src)
+    if overlay_dir is not None:
+        for rel_path, data in _overlay_files(Path(overlay_dir)).items():
+            rel = f"{TOP}/{rel_path}"
+            files[rel] = data
+            parent = Path(rel).parent.as_posix()
+            while parent and parent != ".":
+                dirs.add(parent + "/")
+                parent = Path(parent).parent.as_posix()
     for name in sorted(dirs):
         entries.append((name, "5", None, 0o755))
     for name in sorted(files):
@@ -88,9 +141,9 @@ def _collect_entries() -> list[tuple[str, str, bytes | None, int]]:
     return entries
 
 
-def build_tar_bytes() -> bytes:
+def build_tar_bytes(overlay_dir=None) -> bytes:
     chunks: list[bytes] = []
-    for name, typeflag, content, mode in _collect_entries():
+    for name, typeflag, content, mode in _collect_entries(overlay_dir=overlay_dir):
         data = content or b""
         chunks.append(_ustar_header(name, mode, len(data), typeflag))
         if data:
@@ -122,14 +175,41 @@ def gzip_stored_bytes(tar_bytes: bytes) -> bytes:
     return header + b"".join(blocks) + trailer
 
 
-def build_tarball_bytes() -> bytes:
-    return gzip_stored_bytes(build_tar_bytes())
+def build_tarball_bytes(overlay_dir=None) -> bytes:
+    return gzip_stored_bytes(build_tar_bytes(overlay_dir=overlay_dir))
+
+
+def _parse_args(argv: list[str]) -> tuple[Path, Path | None]:
+    out = None
+    overlay = os.environ.get("ZANKOURIA_CLI_OVERLAY") or None
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg in ("-h", "--help"):
+            print(__doc__)
+            raise SystemExit(0)
+        if arg == "--overlay":
+            if index + 1 >= len(argv):
+                raise SystemExit("--overlay requiere un directorio")
+            overlay = argv[index + 1]
+            index += 2
+            continue
+        if arg.startswith("--overlay="):
+            overlay = arg.split("=", 1)[1]
+            index += 1
+            continue
+        if out is None:
+            out = Path(arg)
+            index += 1
+            continue
+        raise SystemExit(f"argumento inesperado: {arg}")
+    return out or (PKG_DIR / f"{TOP}.tar.gz"), (Path(overlay) if overlay else None)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    out = Path(args[0]) if args else PKG_DIR / f"{TOP}.tar.gz"
-    data = build_tarball_bytes()
+    out, overlay = _parse_args(args)
+    data = build_tarball_bytes(overlay_dir=overlay)
     out.write_bytes(data)
     print(f"{out} {len(data)} bytes")
     return 0

@@ -12,6 +12,7 @@ Selección pendiente de instaladores: `/etc/zankouria/profile-selection.json`.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -34,6 +35,9 @@ ROLES = ("required", "recommended", "optional")
 ROLE_RANK = {"required": 3, "recommended": 2, "optional": 1}
 NONFREE_CLASSES = ("Mixed", "Proprietary")
 PACKAGE_NAME_SAFE = set("abcdefghijklmnopqrstuvwxyz0123456789@._+-")
+# Tiempo de espera tras reenviar SIGINT/SIGTERM a pacman/helper antes de
+# devolver control sin matar el proceso ni tocar locks.
+PACMAN_SIGNAL_WAIT = 30
 _UNSET = object()
 _VALIDATORS: dict[str, tuple[int, object]] = {}
 
@@ -46,6 +50,97 @@ class ProfileError(Exception):
 
     def __str__(self) -> str:
         return f"{self.code}: {self.message}"
+
+
+class TransactionInterrupt(KeyboardInterrupt):
+    """SIGINT/SIGTERM recibido durante confirmación o transacción."""
+
+    def __init__(self, signum: int):
+        super().__init__(signum)
+        self.signum = int(signum)
+
+
+class TransactionSignalGuard:
+    """Registra intención de interrupción sin tocar locks ni matar hijos.
+
+    Con `raise` activo (por defecto) el primer SIGINT/SIGTERM lanza
+    TransactionInterrupt (subclase de KeyboardInterrupt) para despertar
+    esperas bloqueantes; `defer_raise()` solo registra la señal para no
+    interrumpir escrituras atómicas de estado ni la verificación final.
+    """
+
+    def __init__(self, signals=(signal.SIGINT, signal.SIGTERM)):
+        self._signals = tuple(signals)
+        self._previous: dict[int, object] = {}
+        self.signum: int | None = None
+        self._defer = 0
+        self._raised = False
+
+    def _handler(self, signum, frame):
+        self.signum = int(signum)
+        if self._defer == 0 and not self._raised:
+            self._raised = True
+            raise TransactionInterrupt(signum)
+
+    def __enter__(self):
+        try:
+            for sig in self._signals:
+                self._previous[sig] = signal.getsignal(sig)
+                signal.signal(sig, self._handler)
+        except (ValueError, OSError):
+            self._restore()
+        return self
+
+    def _restore(self):
+        for sig, previous in self._previous.items():
+            try:
+                signal.signal(sig, previous)
+            except (ValueError, OSError):
+                pass
+        self._previous.clear()
+
+    def __exit__(self, exc_type, exc, tb):
+        self._restore()
+        return False
+
+    @contextlib.contextmanager
+    def defer_raise(self):
+        self._defer += 1
+        try:
+            yield
+        finally:
+            self._defer -= 1
+
+    @property
+    def interrupted(self) -> bool:
+        return self.signum is not None
+
+
+def signal_name(signum: int) -> str:
+    try:
+        return signal.Signals(int(signum)).name
+    except (ValueError, TypeError):
+        return f"SIG{signum}"
+
+
+def _as_text(value) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value or "")
+
+
+def _interrupted_result(
+    signum: int, *, command=None, stdout="", stderr=""
+) -> dict:
+    return {
+        "returncode": 128 + int(signum),
+        "stdout": _as_text(stdout),
+        "stderr": _as_text(stderr),
+        "interrupted": True,
+        "signal": int(signum),
+        "command": list(command or []),
+        "skipped": False,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -621,12 +716,15 @@ class PacmanTransactionBackend:
             }
         argv = ["pacman", "-S", "--needed", "--noconfirm", "--", *packages]
         try:
+            # Sesión propia: el padre reenvía la señal una sola vez y espera a
+            # que pacman termine su limpieza (sin kill -9 ni retirar db.lck).
             proc = subprocess.Popen(
                 argv,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
                 shell=False,
+                start_new_session=True,
             )
         except OSError as exc:
             return {
@@ -638,29 +736,53 @@ class PacmanTransactionBackend:
                 "skipped": False,
             }
         interrupted = False
+        signum = None
+        stdout = ""
+        stderr = ""
         try:
             stdout, stderr = proc.communicate()
             rc = proc.returncode
-        except KeyboardInterrupt:
+        except (KeyboardInterrupt, TransactionInterrupt) as exc:
             interrupted = True
+            signum = getattr(exc, "signum", signal.SIGINT)
             try:
-                proc.send_signal(signal.SIGINT)
+                proc.send_signal(signum)
             except OSError:
                 pass
             try:
-                stdout, stderr = proc.communicate(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                stdout, stderr = proc.communicate()
-            rc = proc.returncode if proc.returncode is not None else 130
-        return {
+                stdout, stderr = proc.communicate(timeout=PACMAN_SIGNAL_WAIT)
+                rc = proc.returncode
+            except subprocess.TimeoutExpired as exc:
+                # No matar pacman ni borrar locks: se devuelve control y la
+                # verificación con pacman -Qq reflejará el estado real.
+                stdout = exc.output or stdout
+                stderr = exc.stderr or stderr
+                rc = proc.returncode if proc.returncode is not None else 128 + signum
+            except (KeyboardInterrupt, TransactionInterrupt):
+                try:
+                    stdout, stderr = proc.communicate(timeout=PACMAN_SIGNAL_WAIT)
+                    rc = proc.returncode
+                except (subprocess.TimeoutExpired, OSError):
+                    rc = proc.returncode if proc.returncode is not None else 128 + signum
+            except OSError:
+                rc = proc.returncode if proc.returncode is not None else 128 + signum
+        if not interrupted and isinstance(rc, int) and rc < 0:
+            # Hijo terminado por SIGINT/SIGTERM (p. ej. señal externa).
+            child_signal = -rc
+            if child_signal in (signal.SIGINT, signal.SIGTERM):
+                interrupted = True
+                signum = child_signal
+        result = {
             "returncode": rc,
-            "stdout": stdout or "",
-            "stderr": stderr or "",
+            "stdout": _as_text(stdout),
+            "stderr": _as_text(stderr),
             "interrupted": interrupted,
             "command": argv,
             "skipped": False,
         }
+        if signum is not None:
+            result["signal"] = int(signum)
+        return result
 
     def _privileged_command(self, request: dict) -> list[str] | None:
         root_path = str(profiles_root(request.get("root")))
@@ -698,6 +820,132 @@ class PacmanTransactionBackend:
             return [sudo, "--", *helper]
         return None
 
+    def _run_privileged(self, cmd: list[str]) -> tuple[int, int | None]:
+        """Ejecuta el helper privilegiado y devuelve (rc, señal recibida)."""
+        if self._privilege_runner is not None:
+            with TransactionSignalGuard() as guard:
+                try:
+                    rc = int(self._privilege_runner(cmd))
+                except TransactionInterrupt as exc:
+                    return 128 + exc.signum, exc.signum
+                except KeyboardInterrupt:
+                    return 128 + signal.SIGINT, signal.SIGINT
+                except (OSError, ValueError) as exc:
+                    raise ProfileError(
+                        "PRIVILEGE_REQUIRED",
+                        f"no se pudo solicitar elevación de privilegios: {exc}",
+                    ) from exc
+            return rc, guard.signum
+        try:
+            proc = subprocess.Popen(cmd, shell=False)
+        except OSError as exc:
+            raise ProfileError(
+                "PRIVILEGE_REQUIRED",
+                f"no se pudo solicitar elevación de privilegios: {exc}",
+            ) from exc
+        signum = None
+        with TransactionSignalGuard() as guard:
+            try:
+                rc = int(proc.wait())
+            except TransactionInterrupt as exc:
+                signum = exc.signum
+            except KeyboardInterrupt:
+                signum = signal.SIGINT
+            except OSError as exc:
+                raise ProfileError(
+                    "PRIVILEGE_REQUIRED",
+                    f"no se pudo completar la elevación de privilegios: {exc}",
+                ) from exc
+            if signum is not None:
+                try:
+                    proc.send_signal(signum)
+                except OSError:
+                    pass
+                try:
+                    with guard.defer_raise():
+                        rc = int(proc.wait(timeout=PACMAN_SIGNAL_WAIT))
+                except subprocess.TimeoutExpired:
+                    # No matar helper/pacman: su estado real se consulta abajo.
+                    rc = int(proc.returncode) if proc.returncode is not None else 128 + signum
+            else:
+                rc = int(rc)
+        if guard.signum is not None and signum is None:
+            signum = guard.signum
+        return rc, signum
+
+    def _privileged_failure(
+        self,
+        request: dict,
+        state_file: Path,
+        before: int | None,
+        rc: int,
+        signum: int | None = None,
+        state_error: str = "",
+    ) -> dict:
+        transaction = None
+        transaction_interrupted = bool(signum is not None)
+        state_changed = False
+        read_error = state_error
+        try:
+            if state_file.is_file():
+                after = state_file.stat().st_mtime_ns
+                state_changed = before is None or after != before
+                v = load_validator(request.get("root"))
+                doc = v.read_state(state_file)
+                for pid in request.get("profile_ids", []):
+                    rec = doc.get("profiles", {}).get(pid)
+                    if rec:
+                        transaction = rec.get("transaction", {})
+                        if transaction.get("status") == "interrupted":
+                            transaction_interrupted = True
+        except ProfileError as exc:
+            read_error = exc.message
+        except Exception:
+            pass
+        if transaction is None:
+            if read_error and not state_changed and signum is None:
+                raise ProfileError("STATE_INVALID", read_error)
+            if state_changed or read_error:
+                return {
+                    "ok": False,
+                    "applied": True,
+                    "mode": "pacman",
+                    "backend": self.name,
+                    "returncode": rc,
+                    "exit_code": 5,
+                    "error_code": "TRANSACTION_INTERRUPTED" if signum is not None else "STATE_INVALID",
+                    "error_message": (
+                        read_error
+                        or "la transacción privilegiada modificó el estado sin registro legible; "
+                        "revisa `zankouria profile installed`"
+                    ),
+                    "privileged": True,
+                }
+            raise ProfileError(
+                "PRIVILEGE_REQUIRED",
+                "la elevación de privilegios fue cancelada o falló; no se modificó el sistema",
+            )
+        code = "TRANSACTION_INTERRUPTED" if transaction_interrupted else "PACMAN_FAILED"
+        message = (
+            transaction.get("error")
+            or (
+                f"transacción interrumpida por señal {signal_name(signum)}"
+                if signum is not None
+                else f"la transacción pacman falló (código {rc})"
+            )
+        )
+        return {
+            "ok": False,
+            "applied": True,
+            "mode": "pacman",
+            "backend": self.name,
+            "returncode": transaction.get("returncode", rc),
+            "exit_code": 5,
+            "error_code": code,
+            "error_message": message,
+            "privileged": True,
+        }
+
     def _execute_privileged(self, request: dict) -> dict:
         cmd = self._privileged_command(request)
         if cmd is None:
@@ -713,18 +961,8 @@ class PacmanTransactionBackend:
                 before = state_file.stat().st_mtime_ns
         except OSError:
             before = None
-        try:
-            if self._privilege_runner is not None:
-                rc = int(self._privilege_runner(cmd))
-            else:
-                completed = subprocess.run(cmd, check=False)
-                rc = int(completed.returncode)
-        except (OSError, ValueError) as exc:
-            raise ProfileError(
-                "PRIVILEGE_REQUIRED",
-                f"no se pudo solicitar elevación de privilegios: {exc}",
-            ) from exc
-        if rc == 0:
+        rc, signum = self._run_privileged(cmd)
+        if rc == 0 and signum is None:
             return {
                 "ok": True,
                 "applied": True,
@@ -736,49 +974,9 @@ class PacmanTransactionBackend:
                 "error_message": "",
                 "privileged": True,
             }
-        # Si el helper llegó a escribir estado/transacción, reflejar su error real.
-        transaction = None
-        transaction_interrupted = False
-        try:
-            if state_file.is_file():
-                after = state_file.stat().st_mtime_ns
-                v = load_validator(request.get("root"))
-                doc = v.read_state(state_file)
-                for pid in request.get("profile_ids", []):
-                    rec = doc.get("profiles", {}).get(pid)
-                    if rec:
-                        transaction = rec.get("transaction", {})
-                        transaction_interrupted = transaction.get("status") == "interrupted"
-                if after == before and transaction is None:
-                    raise ProfileError(
-                        "PRIVILEGE_REQUIRED",
-                        "la elevación de privilegios fue cancelada o falló; no se modificó el sistema",
-                    )
-        except ProfileError:
-            raise
-        except Exception:
-            pass
-        if transaction is None:
-            raise ProfileError(
-                "PRIVILEGE_REQUIRED",
-                "la elevación de privilegios no completó la transacción; no se modificó el sistema",
-            )
-        code = "TRANSACTION_INTERRUPTED" if transaction_interrupted else "PACMAN_FAILED"
-        message = (
-            transaction.get("error")
-            or f"la transacción pacman falló (código {rc})"
+        return self._privileged_failure(
+            request, state_file, before, rc, signum=signum
         )
-        return {
-            "ok": False,
-            "applied": True,
-            "mode": "pacman",
-            "backend": self.name,
-            "returncode": transaction.get("returncode", rc),
-            "exit_code": 5,
-            "error_code": code,
-            "error_message": message,
-            "privileged": True,
-        }
 
 
 def transaction_backend():
@@ -858,12 +1056,16 @@ def _updated_record(
     }
     rc = result.get("returncode")
     interrupted = bool(result.get("interrupted"))
+    signum = result.get("signal")
     stderr = str(result.get("stderr", "") or "")
     stdout = str(result.get("stdout", "") or "")
     error = ""
     if interrupted:
         tstatus = "interrupted"
-        error = "transacción interrumpida por señal"
+        if isinstance(signum, int) and not isinstance(signum, bool):
+            error = f"transacción interrumpida por señal {signal_name(signum)} ({signum})"
+        else:
+            error = "transacción interrumpida por señal"
     elif installed_after is None:
         tstatus = "failed"
         error = "no se pudo consultar pacman -Qq para verificar el estado final"
@@ -898,211 +1100,231 @@ def commit_install(request: dict, *, pacman_runner) -> dict:
 
     Orden seguro: validar → escribir estado `pending` atómico → ejecutar
     pacman → verificar con pacman -Qq → escribir estado final atómico.
-    La interrupción conserva el registro pending/parcial real; no hay rollback
-    automático.
+    SIGINT/SIGTERM se registran: si llegan antes de pacman no se lanza pacman;
+    si llegan durante pacman se reenvían al hijo y se espera su salida sin
+    matarlo ni retirar locks. La verificación real manda sobre el registro;
+    no hay rollback automático.
     """
-    root_path = profiles_root(request.get("root"))
-    v, pdir, catalog, profiles = load_assets(root_path)
-    info = system.collect()
-    repo_data = repo_summary()
-    installed_before = _installed_package_names()
-    plan = _wrap(
-        v,
-        v.build_plan,
-        catalog,
-        profiles,
-        list(request.get("profile_ids", [])),
-        system_info=info,
-        repo_data=repo_data,
-        include_optional=list(request.get("include_optional", [])),
-        installed_packages=installed_before,
-    )
-    if not plan["ok"]:
-        issues = "; ".join(
-            f"{item['code']}: {item['message']}"
-            for item in plan["issues"]
-            if item.get("severity", "error") == "error"
-        )
-        raise ProfileError("PLAN_INVALID", f"plan inválido en revalidación: {issues}")
-    mixed_present = bool(plan.get("mixed_packages"))
-    proprietary_present = bool(plan.get("proprietary_packages"))
-    if plan.get("requires_explicit_consent"):
-        if mixed_present and not request.get("accept_mixed"):
-            raise ProfileError(
-                "CONSENT_REQUIRED",
-                "el plan contiene paquetes Mixed y no se aceptó explícitamente (--accept-mixed / prompt)",
+    with TransactionSignalGuard() as guard:
+        with guard.defer_raise():
+            root_path = profiles_root(request.get("root"))
+            v, pdir, catalog, profiles = load_assets(root_path)
+            info = system.collect()
+            repo_data = repo_summary()
+            installed_before = _installed_package_names()
+            plan = _wrap(
+                v,
+                v.build_plan,
+                catalog,
+                profiles,
+                list(request.get("profile_ids", [])),
+                system_info=info,
+                repo_data=repo_data,
+                include_optional=list(request.get("include_optional", [])),
+                installed_packages=installed_before,
             )
-        if proprietary_present and not request.get("accept_proprietary"):
-            raise ProfileError(
-                "CONSENT_REQUIRED",
-                "el plan contiene paquetes Proprietary y no se aceptó explícitamente "
-                "(--accept-proprietary / prompt)",
+            if not plan["ok"]:
+                issues = "; ".join(
+                    f"{item['code']}: {item['message']}"
+                    for item in plan["issues"]
+                    if item.get("severity", "error") == "error"
+                )
+                raise ProfileError("PLAN_INVALID", f"plan inválido en revalidación: {issues}")
+            if not plan.get("installed_known"):
+                raise ProfileError(
+                    "PACKAGE_QUERY_UNAVAILABLE",
+                    "no se pudo consultar pacman -Qq para verificar el estado real; "
+                    "no se escribió estado ni se ejecutó pacman",
+                )
+            mixed_present = bool(plan.get("mixed_packages"))
+            proprietary_present = bool(plan.get("proprietary_packages"))
+            if plan.get("requires_explicit_consent"):
+                if mixed_present and not request.get("accept_mixed"):
+                    raise ProfileError(
+                        "CONSENT_REQUIRED",
+                        "el plan contiene paquetes Mixed y no se aceptó explícitamente (--accept-mixed / prompt)",
+                    )
+                if proprietary_present and not request.get("accept_proprietary"):
+                    raise ProfileError(
+                        "CONSENT_REQUIRED",
+                        "el plan contiene paquetes Proprietary y no se aceptó explícitamente "
+                        "(--accept-proprietary / prompt)",
+                    )
+
+            state_path = state_file_path(request.get("state_dir"))
+            try:
+                state = v.read_state(state_path)
+            except v.ProfileError as exc:
+                raise ProfileError(exc.code, exc.message) from exc
+            now = v.utc_now()
+            requested_ids = list(dict.fromkeys(request.get("profile_ids", [])))
+            for pid in requested_ids:
+                if pid not in profiles:
+                    raise ProfileError("UNKNOWN_PROFILE", f"perfil desconocido {pid!r}")
+            nonfree_accepted = sorted(
+                (plan.get("mixed_packages", []) if request.get("accept_mixed") else [])
+                + (plan.get("proprietary_packages", []) if request.get("accept_proprietary") else [])
             )
+            consent = {
+                "plan_confirmed": True,
+                "mixed_accepted": bool(request.get("accept_mixed")) and mixed_present,
+                "proprietary_accepted": bool(request.get("accept_proprietary")) and proprietary_present,
+                "accepted_at": now,
+                "packages": nonfree_accepted,
+            }
+            new_state = json.loads(json.dumps(state))
+            new_state["updated_at"] = now
+            for pid in requested_ids:
+                new_state["profiles"][pid] = _record_for_plan(
+                    pid,
+                    plan,
+                    include_optional=request.get("include_optional", []),
+                    consent=consent,
+                    now=now,
+                    existing=state.get("profiles", {}).get(pid),
+                )
+            try:
+                v.write_state(state_path, new_state)
+            except v.ProfileError as exc:
+                raise ProfileError(exc.code, exc.message) from exc
 
-    state_path = state_file_path(request.get("state_dir"))
-    try:
-        state = v.read_state(state_path)
-    except v.ProfileError as exc:
-        raise ProfileError(exc.code, exc.message) from exc
-    now = v.utc_now()
-    requested_ids = list(dict.fromkeys(request.get("profile_ids", [])))
-    for pid in requested_ids:
-        if pid not in profiles:
-            raise ProfileError("UNKNOWN_PROFILE", f"perfil desconocido {pid!r}")
-    nonfree_accepted = sorted(
-        (plan.get("mixed_packages", []) if request.get("accept_mixed") else [])
-        + (plan.get("proprietary_packages", []) if request.get("accept_proprietary") else [])
-    )
-    consent = {
-        "plan_confirmed": True,
-        "mixed_accepted": bool(request.get("accept_mixed")) and mixed_present,
-        "proprietary_accepted": bool(request.get("accept_proprietary")) and proprietary_present,
-        "accepted_at": now,
-        "packages": nonfree_accepted,
-    }
-    new_state = json.loads(json.dumps(state))
-    new_state["updated_at"] = now
-    for pid in requested_ids:
-        new_state["profiles"][pid] = _record_for_plan(
-            pid,
-            plan,
-            include_optional=request.get("include_optional", []),
-            consent=consent,
-            now=now,
-            existing=state.get("profiles", {}).get(pid),
-        )
-    try:
-        v.write_state(state_path, new_state)
-    except v.ProfileError as exc:
-        raise ProfileError(exc.code, exc.message) from exc
-
-    packages = list(plan.get("to_install", []))
-    result = None
-    try:
-        result = pacman_runner(packages)
-    except KeyboardInterrupt:
-        result = {
-            "returncode": 130,
-            "stdout": "",
-            "stderr": "",
-            "interrupted": True,
-            "command": [],
-            "skipped": False,
-        }
-    except ProfileError as exc:
-        # Errores internos de invocación (p.ej. nombre inválido) tras pending:
-        # registrar fallo real antes de propagar.
-        now_fail = v.utc_now()
-        fail_state = json.loads(json.dumps(new_state))
-        fail_state["updated_at"] = now_fail
-        for pid in requested_ids:
-            rec = json.loads(json.dumps(fail_state["profiles"][pid]))
-            rec["status"] = "failed"
-            rec["updated_at"] = now_fail
-            rec["transaction"].update(
-                {
-                    "status": "failed",
-                    "returncode": None,
-                    "finished_at": now_fail,
-                    "error": f"{exc.code}: {exc.message}"[:500],
+        packages = list(plan.get("to_install", []))
+        runner_error_code = ""
+        if guard.interrupted:
+            # Señal recibida antes de lanzar pacman: no se ejecuta la
+            # transacción; se registra intención interrumpida y estado real.
+            result = _interrupted_result(guard.signum)
+        else:
+            try:
+                result = pacman_runner(packages)
+            except TransactionInterrupt as exc:
+                result = _interrupted_result(exc.signum)
+            except KeyboardInterrupt:
+                result = _interrupted_result(signal.SIGINT)
+            except ProfileError as exc:
+                # Error interno tras pending (p. ej. nombre inválido): se
+                # registra fallo verificado con el estado real, nunca completed.
+                runner_error_code = exc.code
+                result = {
+                    "returncode": 1,
+                    "stdout": "",
+                    "stderr": f"{exc.code}: {exc.message}",
+                    "interrupted": False,
+                    "command": [],
+                    "skipped": False,
                 }
-            )
-            fail_state["profiles"][pid] = rec
-        try:
-            v.write_state(state_path, fail_state)
-        except v.ProfileError:
-            pass
-        raise
-    if not isinstance(result, dict):
-        result = {
-            "returncode": 1,
-            "stdout": "",
-            "stderr": "backend no devolvió resultado válido",
-            "interrupted": False,
-            "command": [],
-        }
-    installed_after = _installed_package_names()
-    now_final = v.utc_now()
-    final_state = json.loads(json.dumps(new_state))
-    final_state["updated_at"] = now_final
-    for pid in requested_ids:
-        final_state["profiles"][pid] = _updated_record(
-            new_state["profiles"][pid], plan, result, installed_after, now_final
-        )
-    try:
-        v.write_state(state_path, final_state)
-    except v.ProfileError as exc:
-        return {
-            "ok": False,
-            "applied": True,
-            "mode": "pacman",
-            "backend": "pacman",
-            "returncode": result.get("returncode"),
-            "exit_code": 5,
-            "error_code": exc.code,
-            "error_message": f"transacción ejecutada pero no se pudo escribir estado final: {exc.message}",
-            "stdout": result.get("stdout", ""),
-            "stderr": result.get("stderr", ""),
-            "interrupted": bool(result.get("interrupted")),
-            "rollback": "none",
-            "records": final_state["profiles"],
-        }
-    missing = [
-        name
-        for pid in requested_ids
-        for name in final_state["profiles"][pid]["verification"]["missing"]
-    ]
-    interrupted = bool(result.get("interrupted"))
-    rc = result.get("returncode")
-    if interrupted:
-        ok = False
-        code = "TRANSACTION_INTERRUPTED"
-        exit_code = 5
-        message = "transacción interrumpida; estado parcial registrado"
-    elif installed_after is None:
-        ok = False
-        code = "PACKAGE_QUERY_UNAVAILABLE"
-        exit_code = 5
-        message = "transacción ejecutada pero pacman -Qq no disponible para verificar"
-    elif rc != 0:
-        ok = False
-        code = "PACMAN_FAILED"
-        exit_code = 5
-        message = "pacman falló; " + (
-            str(result.get("stderr", "")).strip()
-            or str(result.get("stdout", "")).strip()
-            or f"código {rc}"
-        )
-    elif missing:
-        ok = False
-        code = "VERIFICATION_FAILED"
-        exit_code = 5
-        message = f"verificación final: faltan paquetes {', '.join(missing)}"
-    else:
-        ok = True
-        code = ""
-        exit_code = 0
-        message = "transacción completada y verificada con pacman -Qq"
-    return {
-        "ok": ok,
-        "applied": True,
-        "mode": "pacman",
-        "backend": "pacman",
-        "returncode": rc,
-        "exit_code": exit_code,
-        "error_code": code,
-        "error_message": message,
-        "stdout": result.get("stdout", ""),
-        "stderr": result.get("stderr", ""),
-        "interrupted": interrupted,
-        "command": result.get("command", []),
-        "skipped": bool(result.get("skipped")),
-        "rollback": "none",
-        "missing": missing,
-        "records": {
-            pid: final_state["profiles"][pid] for pid in requested_ids
-        },
-    }
+            except Exception as exc:
+                runner_error_code = "PACMAN_FAILED"
+                result = {
+                    "returncode": 1,
+                    "stdout": "",
+                    "stderr": f"backend de transacción falló: {type(exc).__name__}: {exc}",
+                    "interrupted": False,
+                    "command": [],
+                    "skipped": False,
+                }
+        if not isinstance(result, dict):
+            result = {
+                "returncode": 1,
+                "stdout": "",
+                "stderr": "backend no devolvió resultado válido",
+                "interrupted": False,
+                "command": [],
+                "skipped": False,
+            }
+        with guard.defer_raise():
+            installed_after = _installed_package_names()
+            now_final = v.utc_now()
+            final_state = json.loads(json.dumps(new_state))
+            final_state["updated_at"] = now_final
+            for pid in requested_ids:
+                final_state["profiles"][pid] = _updated_record(
+                    new_state["profiles"][pid], plan, result, installed_after, now_final
+                )
+            try:
+                v.write_state(state_path, final_state)
+            except v.ProfileError as exc:
+                return {
+                    "ok": False,
+                    "applied": True,
+                    "mode": "pacman",
+                    "backend": "pacman",
+                    "returncode": result.get("returncode"),
+                    "exit_code": 5,
+                    "error_code": exc.code,
+                    "error_message": f"transacción ejecutada pero no se pudo escribir estado final: {exc.message}",
+                    "stdout": result.get("stdout", ""),
+                    "stderr": result.get("stderr", ""),
+                    "interrupted": bool(result.get("interrupted")),
+                    "command": result.get("command", []),
+                    "rollback": "none",
+                    "records": final_state["profiles"],
+                }
+            missing = [
+                name
+                for pid in requested_ids
+                for name in final_state["profiles"][pid]["verification"]["missing"]
+            ]
+            interrupted = bool(result.get("interrupted"))
+            rc = result.get("returncode")
+            if interrupted:
+                ok = False
+                code = "TRANSACTION_INTERRUPTED"
+                exit_code = 5
+                message = (
+                    "transacción interrumpida"
+                    + (
+                        f" por señal {signal_name(result['signal'])}"
+                        if isinstance(result.get("signal"), int)
+                        else ""
+                    )
+                    + "; estado real registrado (sin reversión automática)"
+                )
+            elif installed_after is None:
+                ok = False
+                code = "PACKAGE_QUERY_UNAVAILABLE"
+                exit_code = 5
+                message = "transacción ejecutada pero pacman -Qq no disponible para verificar"
+            elif rc != 0:
+                ok = False
+                code = runner_error_code or "PACMAN_FAILED"
+                exit_code = 5
+                message = "pacman falló; " + (
+                    str(result.get("stderr", "")).strip()
+                    or str(result.get("stdout", "")).strip()
+                    or f"código {rc}"
+                )
+            elif missing:
+                ok = False
+                code = "VERIFICATION_FAILED"
+                exit_code = 5
+                message = f"verificación final: faltan paquetes {', '.join(missing)}"
+            else:
+                ok = True
+                code = ""
+                exit_code = 0
+                message = "transacción completada y verificada con pacman -Qq"
+            return {
+                "ok": ok,
+                "applied": True,
+                "mode": "pacman",
+                "backend": "pacman",
+                "returncode": rc,
+                "exit_code": exit_code,
+                "error_code": code,
+                "error_message": message,
+                "stdout": result.get("stdout", ""),
+                "stderr": result.get("stderr", ""),
+                "interrupted": interrupted,
+                "signal": result.get("signal"),
+                "command": result.get("command", []),
+                "skipped": bool(result.get("skipped")),
+                "rollback": "none",
+                "missing": missing,
+                "records": {
+                    pid: final_state["profiles"][pid] for pid in requested_ids
+                },
+            }
 
 
 # ---------------------------------------------------------------------------

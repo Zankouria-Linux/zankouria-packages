@@ -45,8 +45,8 @@ _GEN = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_GEN)
 
 
-def build_tarball(out_path: Path) -> None:
-    out_path.write_bytes(_GEN.build_tarball_bytes())
+def build_tarball(out_path: Path, overlay_dir=None) -> None:
+    out_path.write_bytes(_GEN.build_tarball_bytes(overlay_dir=overlay_dir))
 
 
 class PackageTest(unittest.TestCase):
@@ -130,6 +130,48 @@ class PackageTest(unittest.TestCase):
                 self.assertEqual(
                     archive.getmember("zankouria-cli-0.1.0").mtime, 1767225600
                 )
+
+    def test_overlay_includes_only_diagnostics_and_new_modules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            overlay = Path(tmp) / "overlay-pkg"
+            shutil.copytree(PKG, overlay, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            (overlay / "zankourialib" / "doctor.py").write_text(
+                "# doctor overlay\n", encoding="utf-8"
+            )
+            (overlay / "zankourialib" / "ban.py").write_text(
+                "# nuevo módulo diagnóstico\n", encoding="utf-8"
+            )
+            # Módulos de Agent 2 en el overlay no deben entrar ni sobrescribir.
+            (overlay / "zankourialib" / "cli.py").write_text(
+                "# no debe empaquetarse\n", encoding="utf-8"
+            )
+            out = Path(tmp) / "with-overlay.tar.gz"
+            build_tarball(out, overlay_dir=overlay)
+            with tarfile.open(out, "r:gz") as archive:
+                members = {m.name: m for m in archive.getmembers() if m.isfile()}
+                doctor = archive.extractfile(
+                    "zankouria-cli-0.1.0/zankourialib/doctor.py"
+                ).read().decode("utf-8")
+                new_module = archive.extractfile(
+                    "zankouria-cli-0.1.0/zankourialib/ban.py"
+                ).read().decode("utf-8")
+                cli_text = archive.extractfile(
+                    "zankouria-cli-0.1.0/zankourialib/cli.py"
+                ).read().decode("utf-8")
+            self.assertEqual(doctor, "# doctor overlay\n")
+            self.assertEqual(new_module, "# nuevo módulo diagnóstico\n")
+            self.assertEqual(cli_text, (PKG / "zankourialib" / "cli.py").read_text(encoding="utf-8"))
+            self.assertIn("zankouria-cli-0.1.0/zankourialib/ban.py", members)
+            second = Path(tmp) / "with-overlay2.tar.gz"
+            build_tarball(second, overlay_dir=overlay)
+            self.assertEqual(out.read_bytes(), second.read_bytes())
+            # Symlink en overlay se rechaza (seguridad de empaquetado).
+            bad = Path(tmp) / "bad-overlay"
+            shutil.copytree(overlay, bad)
+            (bad / "zankourialib" / "gpu.py").unlink()
+            (bad / "zankourialib" / "gpu.py").symlink_to("/etc/passwd")
+            with self.assertRaises((FileNotFoundError, ValueError)):
+                build_tarball(Path(tmp) / "bad.tar.gz", overlay_dir=bad)
 
     def test_srcinfo_matches_makepkg_when_available(self):
         if shutil.which("makepkg") is None:

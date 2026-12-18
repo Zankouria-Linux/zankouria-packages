@@ -20,7 +20,7 @@ worktrees, `cwd`, `$startdir` ni al directorio `profiles/` del repositorio.
 ```text
 zankouria info                       identidad de la distribución
 zankouria system info                información del sistema/hardware/red
-zankouria doctor                     diagnóstico no-root (incluye GPU/driver,
+zankouria doctor [--json]            diagnóstico no-root (incluye GPU/driver,
                                      Plasma, repos, firmas, paquetes y config)
 zankouria gpu info                   GPUs detectadas y driver vinculado en sysfs
 zankouria repo status                repositorios, Include resuelto y SigLevel
@@ -108,8 +108,15 @@ Opciones comunes de perfiles/Welcome:
   (`mixed_accepted`/`proprietary_accepted`), transacción (backend, rc, tiempos,
   error) y verificación (`present`/`missing`). El registro `pending` se escribe
   atómicamente antes de pacman y el final (`installed`/`partial`/`failed`) tras
-  capturar rc/señal y verificar con `pacman -Qq`. Los archivos antiguos
-  `<id>.json` se ignoran y nunca convierten un perfil en instalado.
+  capturar rc/señal y verificar con `pacman -Qq`; `transaction.status` distingue
+  `completed`, `failed` e `interrupted` y **nunca** se marca `installed`/
+  `completed` sin verificación real de paquetes. El registro persistente no es
+  fuente de verdad superior a pacman: `profile installed` detecta el estado real
+  (parcial/inconsistente) aunque el registro diga otra cosa; un registro
+  corrupto/inválido falla cerrado (`STATE_INVALID`, exit 1) sin
+  sobrescribirse. Los archivos antiguos `<id>.json` se ignoran y nunca
+  convierten un perfil en instalado. Una transacción interrumpida/parcial se
+  puede reintentar con `profile install` (no es no-op y vuelve a verificar).
 
 ## Plan y compatibilidad
 
@@ -166,33 +173,47 @@ imprime aviso de deprecación):
    Mixed/Proprietary exigen aceptación explícita e individual: prompts
    específicos (`[s/N]`) o flags explícitos `--accept-mixed` /
    `--accept-proprietary` (nunca implícitas por confirmar el plan).
-   Sin consentimiento/confirmación sale 3 (`CONFIRMATION_REQUIRED`/
-   `CONSENT_REQUIRED`) sin tocar el sistema.
+   Sin consentimiento/confirmación (incluidos `n`, EOF y SIGINT/SIGTERM
+   recibidos durante los prompts) sale 3 (`CONFIRMATION_REQUIRED`/
+   `CONSENT_REQUIRED`) sin tocar el sistema. Si ya se confirmó y llega
+   SIGINT/SIGTERM antes de lanzar la transacción, sale 5
+   (`TRANSACTION_INTERRUPTED`) sin ejecutar pacman.
 4. Solo tras confirmación final (`[s/N]`, default No) solicita privilegios
    limitados a la transacción: como root ejecuta el helper interno que
    revalida y llama a `pacman`; como usuario invoca un único `pkexec` (sesión
    gráfica) o `sudo --` con argv fijo y sin shell. Si no hay elevación
-   disponible sale 4 (`PRIVILEGE_REQUIRED`) sin cambios.
+   disponible o se cancela/interrumpe el prompt de elevación sin transacción
+   iniciada sale 4 (`PRIVILEGE_REQUIRED`) sin cambios.
 5. Backend pacman real aislado: `pacman -S --needed --noconfirm -- <paquetes
    validados>` mediante `subprocess` sin shell; sin `--skipinteg`, sin
    `TrustAll`/deshabilitar firmas, sin AUR, sin scripts remotos, sin fuentes
-   desconocidas. Captura stdout/stderr/rc y señales (SIGINT). Escribe
-   `state.json` `pending` antes de ejecutar y final `installed`/`partial`/
-   `failed` después; interrupción/fallo sale 5 (`TRANSACTION_INTERRUPTED`/
-   `PACMAN_FAILED`/`VERIFICATION_FAILED`) y la verificación final consulta
-   `pacman -Qq`. **No existe reversión automática**; pacman deja el estado real.
+   desconocidas. Captura stdout/stderr/rc y maneja **SIGINT y SIGTERM**: se
+   registra la intención de interrupción, se reenvía la señal al proceso hijo
+   en su propia sesión, se espera su salida sin `kill -9` ni retirar
+   `db.lck`/locks y se verifica el estado real con `pacman -Qq`; un fallo de
+   hijo/backend o rc≠0 también queda registrado. Escribe `state.json`
+   `pending` antes de ejecutar y final `installed`/`partial`/`failed` después;
+   interrupción/fallo sale 5 (`TRANSACTION_INTERRUPTED`/`PACMAN_FAILED`/
+   `VERIFICATION_FAILED`/`PACKAGE_QUERY_UNAVAILABLE`) y la verificación final
+   consulta `pacman -Qq`. **No existe reversión automática**; pacman deja el
+   estado real.
 6. Tests: nunca ejecutan pacman/sudo reales del host; usan
    `PacmanTransactionBackend(pacman_runner=...)` / `transaction_backend`
-   inyectable con fake root/estado temporal.
+   inyectable con fake root/estado temporal, señales inyectadas en tests
+   (`tests/unit/test_cli_transaction_reliability.py`).
 
 Alias `profile apply`: mismo flujo exacto que `install`, con aviso
 `apply está obsoleto; usa install` en stderr. No se documenta en completions;
 se conserva por compatibilidad temporal (M-06).
 
 Códigos de salida: `0` éxito/consulta/plan compatible; `1` error de
-validación/catálogo/plan/estado; `2` uso incorrecto (argparse); `3`
-confirmación/consentimiento cancelado o ausente; `4` privilegios no
-disponibles; `5` transacción interrumpida/fallida/verificación incompleta.
+validación/catálogo/plan/estado (`STATE_INVALID`, `PLAN_INVALID`,
+`PACKAGE_QUERY_UNAVAILABLE` antes de confirmar); `2` uso incorrecto
+(argparse); `3` confirmación/consentimiento cancelado o ausente (incluye `n`,
+EOF y SIGINT/SIGTERM en los prompts); `4` privilegios no disponibles o
+elevación cancelada sin transacción; `5` transacción interrumpida/fallida/
+verificación incompleta (`TRANSACTION_INTERRUPTED`, `PACMAN_FAILED`,
+`VERIFICATION_FAILED`, `PACKAGE_QUERY_UNAVAILABLE` tras ejecutar).
 Errores humanos: `ERROR[<CÓDIGO>]: mensaje` por stderr; con `--json` también
 objeto `{"ok": false, "error": {"code": "...", "message": "..."}}` en stdout.
 
@@ -223,7 +244,18 @@ aviso transitorio.
   `notify-send`, **no** se marca `welcome-seen` y se registra el motivo en
   `~/.local/state/zankouria/autostart.log`; se reintentará en el siguiente
   login. El cierre con botón Aceptar/Cerrar (o `--force`) actualiza el
-  marcador.
+  marcador. **Solo es válido** un archivo regular (no symlink) legible con
+  exactamente una línea `closed_at=<YYYY-MM-DDTHH:MM:SSZ>`; un archivo de
+  0 bytes, vacío/blanco, truncado, corrupto, directorio, symlink o ilegible se
+  ignora (Welcome se vuelve a mostrar y el motivo se registra en
+  `autostart.log`). La escritura es atómica tras confirmación (temporal en el
+  mismo directorio, `fsync` si `sync` está disponible, `mv`; fallback sin
+  seguir symlinks en PATH mínimo) para no dejar un sentinel de 0 bytes ante un
+  apagado forzado.
+- **Diagnóstico JSON:** `zankouria doctor --json` imprime únicamente el JSON
+  de contrato (`schema_version`, `status`, `code`, `summary`, `checks`) desde
+  `doctor.build_report()` con exit 0/1/2; si el diagnóstico falla de forma
+  catastrófica devuelve JSON `BROKEN`/código 2 con `error`.
 - **Supresión limpia de Plasma Welcome Center (KDE `plasma-welcome`):** el
   paquete instala la configuración de sistema KConfig
   `/etc/xdg/plasma-welcomerc`:

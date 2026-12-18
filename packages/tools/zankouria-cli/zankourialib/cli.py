@@ -69,7 +69,47 @@ def cmd_system_info() -> int:
     return 0
 
 
-def cmd_doctor() -> int:
+def _fallback_doctor_report() -> dict:
+    results = doctor.checks()
+    code = doctor.worst_status(results)
+    summary = {"OK": 0, "INFO": 0, "WARN": 0, "ERROR": 0}
+    checks = []
+    for index, item in enumerate(results):
+        summary[item.status] = summary.get(item.status, 0) + 1
+        checks.append(
+            {
+                "id": f"check-{index}",
+                "name": item.name,
+                "status": item.status,
+                "detail": item.detail,
+            }
+        )
+    return {
+        "schema_version": "1.0",
+        "status": {0: "OK", 1: "DEGRADED", 2: "BROKEN"}[code],
+        "code": code,
+        "summary": summary,
+        "checks": checks,
+    }
+
+
+def cmd_doctor(args=None) -> int:
+    as_json = bool(getattr(args, "json", False))
+    if as_json:
+        try:
+            build_report = getattr(doctor, "build_report", None)
+            report = build_report() if callable(build_report) else _fallback_doctor_report()
+        except Exception as exc:
+            report = {
+                "schema_version": "1.0",
+                "status": "BROKEN",
+                "code": 2,
+                "summary": {"OK": 0, "INFO": 0, "WARN": 0, "ERROR": 1},
+                "checks": [],
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+        print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
+        return int(report.get("code", 2))
     output, code = doctor.report()
     print(output)
     print()
@@ -334,130 +374,160 @@ def cmd_profile_install(args, *, alias: bool = False) -> int:
     proprietary_pkgs = list(plan.get("proprietary_packages", []))
     mixed_accepted = False
     proprietary_accepted = False
-    if mixed_pkgs:
-        if getattr(args, "accept_mixed", False):
-            mixed_accepted = True
-            print("Consentimiento Mixed aceptado explícitamente por --accept-mixed.")
-        else:
-            if not _consent_prompt("Mixed", mixed_pkgs):
-                print("ERROR[CONSENT_REQUIRED]: consentimiento Mixed rechazado o cancelado; "
-                      "no se aplicó ningún cambio.", file=sys.stderr)
+    with profiles.TransactionSignalGuard() as signal_guard:
+        try:
+            if mixed_pkgs:
+                if getattr(args, "accept_mixed", False):
+                    mixed_accepted = True
+                    print("Consentimiento Mixed aceptado explícitamente por --accept-mixed.")
+                else:
+                    if not _consent_prompt("Mixed", mixed_pkgs):
+                        print("ERROR[CONSENT_REQUIRED]: consentimiento Mixed rechazado o cancelado; "
+                              "no se aplicó ningún cambio.", file=sys.stderr)
+                        return 3
+                    mixed_accepted = True
+            if proprietary_pkgs:
+                if getattr(args, "accept_proprietary", False):
+                    proprietary_accepted = True
+                    print(
+                        "Consentimiento Proprietary aceptado explícitamente por --accept-proprietary."
+                    )
+                else:
+                    if not _consent_prompt("Proprietary", proprietary_pkgs):
+                        print(
+                            "ERROR[CONSENT_REQUIRED]: consentimiento Proprietary rechazado o cancelado; "
+                            "no se aplicó ningún cambio.",
+                            file=sys.stderr,
+                        )
+                        return 3
+                    proprietary_accepted = True
+            if plan.get("requires_explicit_consent") and not mixed_pkgs and not proprietary_pkgs:
+                # Add-on con requires_explicit_consent sin clases no libres: consentimiento específico.
+                if not (getattr(args, "accept_mixed", False) or getattr(args, "accept_proprietary", False)):
+                    if not _consent_prompt("del add-on GPU", [pid for pid in plan["profiles"]]):
+                        print(
+                            "ERROR[CONSENT_REQUIRED]: consentimiento del add-on rechazado; "
+                            "no se aplicó ningún cambio.",
+                            file=sys.stderr,
+                        )
+                        return 3
+
+            print()
+            try:
+                answer = input("¿Aplicar el plan definitivo y ejecutar la transacción? [s/N]: ")
+            except (EOFError, KeyboardInterrupt):
+                print()
+                answer = ""
+            if answer.strip().lower() not in ("s", "si", "sí"):
+                print(
+                    "ERROR[CONFIRMATION_REQUIRED]: operación cancelada por el usuario; "
+                    "no se solicitó privilegio ni se realizó ningún cambio.",
+                    file=sys.stderr,
+                )
                 return 3
-            mixed_accepted = True
-    if proprietary_pkgs:
-        if getattr(args, "accept_proprietary", False):
-            proprietary_accepted = True
+
+            request = {
+                "root": profiles.profiles_root(root),
+                "state_dir": profiles.state_dir_path(state_dir),
+                "profile_ids": requested_ids,
+                "include_optional": include_optional,
+                "accept_mixed": mixed_accepted,
+                "accept_proprietary": proprietary_accepted,
+            }
+            if signal_guard.interrupted:
+                raise profiles.TransactionInterrupt(signal_guard.signum)
+            backend = profiles.transaction_backend()
+            try:
+                result = backend.execute(request, confirmed=True)
+            except profiles.ProfileError as exc:
+                code = 4 if exc.code == "PRIVILEGE_REQUIRED" else 3 if exc.code in (
+                    "CONFIRMATION_REQUIRED",
+                    "CONSENT_REQUIRED",
+                ) else 1
+                return _profile_error(exc, False, code)
+            except profiles.TransactionInterrupt as exc:
+                print(
+                    f"ERROR[TRANSACTION_INTERRUPTED]: interrupción por señal "
+                    f"{profiles.signal_name(exc.signum)} durante la transacción; "
+                    "revisa `zankouria profile installed` (sin reversión automática).",
+                    file=sys.stderr,
+                )
+                return 5
+            except KeyboardInterrupt:
+                print(
+                    "ERROR[TRANSACTION_INTERRUPTED]: interrupción durante la transacción; "
+                    "revisa `zankouria profile installed` (sin reversión automática).",
+                    file=sys.stderr,
+                )
+                return 5
+            with signal_guard.defer_raise():
+                print(
+                    f"Backend: {result.get('backend', 'pacman')} · modo: {result.get('mode', 'pacman')} · "
+                    f"código pacman: {result.get('returncode')}"
+                )
+                if result.get("command"):
+                    print(
+                        "Comando pacman (argv sin shell): "
+                        + " ".join(str(x) for x in result["command"])
+                    )
+                if result.get("skipped"):
+                    print(
+                        "Sin paquetes nuevos que pacman deba instalar; se registró la selección/estado."
+                    )
+                if result.get("stdout"):
+                    print(result["stdout"].rstrip())
+                if result.get("stderr"):
+                    print(result["stderr"].rstrip(), file=sys.stderr)
+                if not result.get("ok"):
+                    code = result.get("error_code") or "PACMAN_FAILED"
+                    message = result.get("error_message") or "la transacción pacman falló"
+                    print(f"ERROR[{code}]: {message}", file=sys.stderr)
+                    print(
+                        "No hay reversión automática; el estado real/parcial quedó registrado y pacman "
+                        "conserva lo instalado. Revisa `zankouria profile installed`."
+                    )
+                    return int(result.get("exit_code", 5) or 5)
+                # Comprobación final real con pacman -Qq (no confiar solo en el backend/registro).
+                try:
+                    report = profiles.installed_report(
+                        root=root,
+                        state_dir=state_dir,
+                        installed_packages=profiles._installed_package_names(),
+                    )
+                except profiles.ProfileError as exc:
+                    return _profile_error(exc, False, 5)
+                by_id = {item["id"]: item for item in report}
+                print("Estado final verificado (pacman -Qq):")
+                failed = False
+                for pid in requested_ids:
+                    item = by_id.get(pid)
+                    if item is None:
+                        continue
+                    print(
+                        f"- {pid}: {item['status_label']} · paquetes {item['packages_present']}/"
+                        f"{item['packages_required']}"
+                        + (f" · faltan: {', '.join(item['missing'])}" if item.get("missing") else "")
+                    )
+                    if item["status"] != "installed":
+                        failed = True
+                if failed:
+                    print(
+                        "ERROR[VERIFICATION_FAILED]: la verificación final no muestra el perfil instalado; "
+                        "revisa `zankouria profile installed`.",
+                        file=sys.stderr,
+                    )
+                    return 5
+                print("Transacción completada y verificada. No hay reversión automática.")
+                return 0
+        except profiles.TransactionInterrupt as exc:
             print(
-                "Consentimiento Proprietary aceptado explícitamente por --accept-proprietary."
+                f"ERROR[TRANSACTION_INTERRUPTED]: interrupción por señal "
+                f"{profiles.signal_name(exc.signum)} antes de completar la transacción; "
+                "no se registró como completada; revisa `zankouria profile installed` "
+                "(sin reversión automática).",
+                file=sys.stderr,
             )
-        else:
-            if not _consent_prompt("Proprietary", proprietary_pkgs):
-                print(
-                    "ERROR[CONSENT_REQUIRED]: consentimiento Proprietary rechazado o cancelado; "
-                    "no se aplicó ningún cambio.",
-                    file=sys.stderr,
-                )
-                return 3
-            proprietary_accepted = True
-    if plan.get("requires_explicit_consent") and not mixed_pkgs and not proprietary_pkgs:
-        # Add-on con requires_explicit_consent sin clases no libres: consentimiento específico.
-        if not (getattr(args, "accept_mixed", False) or getattr(args, "accept_proprietary", False)):
-            if not _consent_prompt("del add-on GPU", [pid for pid in plan["profiles"]]):
-                print(
-                    "ERROR[CONSENT_REQUIRED]: consentimiento del add-on rechazado; "
-                    "no se aplicó ningún cambio.",
-                    file=sys.stderr,
-                )
-                return 3
-
-    print()
-    try:
-        answer = input("¿Aplicar el plan definitivo y ejecutar la transacción? [s/N]: ")
-    except (EOFError, KeyboardInterrupt):
-        print()
-        answer = ""
-    if answer.strip().lower() not in ("s", "si", "sí"):
-        print(
-            "ERROR[CONFIRMATION_REQUIRED]: operación cancelada por el usuario; "
-            "no se solicitó privilegio ni se realizó ningún cambio.",
-            file=sys.stderr,
-        )
-        return 3
-
-    request = {
-        "root": profiles.profiles_root(root),
-        "state_dir": profiles.state_dir_path(state_dir),
-        "profile_ids": requested_ids,
-        "include_optional": include_optional,
-        "accept_mixed": mixed_accepted,
-        "accept_proprietary": proprietary_accepted,
-    }
-    backend = profiles.transaction_backend()
-    try:
-        result = backend.execute(request, confirmed=True)
-    except profiles.ProfileError as exc:
-        code = 4 if exc.code == "PRIVILEGE_REQUIRED" else 3 if exc.code in ("CONFIRMATION_REQUIRED", "CONSENT_REQUIRED") else 1
-        return _profile_error(exc, False, code)
-    except KeyboardInterrupt:
-        print(
-            "ERROR[TRANSACTION_INTERRUPTED]: interrupción durante la transacción; "
-            "revisa `zankouria profile installed` (sin reversión automática).",
-            file=sys.stderr,
-        )
-        return 5
-    print(
-        f"Backend: {result.get('backend', 'pacman')} · modo: {result.get('mode', 'pacman')} · "
-        f"código pacman: {result.get('returncode')}"
-    )
-    if result.get("command"):
-        print("Comando pacman (argv sin shell): " + " ".join(str(x) for x in result["command"]))
-    if result.get("skipped"):
-        print("Sin paquetes nuevos que pacman deba instalar; se registró la selección/estado.")
-    if result.get("stdout"):
-        print(result["stdout"].rstrip())
-    if result.get("stderr"):
-        print(result["stderr"].rstrip(), file=sys.stderr)
-    if not result.get("ok"):
-        code = result.get("error_code") or "PACMAN_FAILED"
-        message = result.get("error_message") or "la transacción pacman falló"
-        print(f"ERROR[{code}]: {message}", file=sys.stderr)
-        print(
-            "No hay reversión automática; el estado real/parcial quedó registrado y pacman "
-            "conserva lo instalado. Revisa `zankouria profile installed`."
-        )
-        return int(result.get("exit_code", 5) or 5)
-    # Comprobación final real con pacman -Qq (no confiar solo en el backend/registro).
-    try:
-        report = profiles.installed_report(
-            root=root,
-            state_dir=state_dir,
-            installed_packages=profiles._installed_package_names(),
-        )
-    except profiles.ProfileError as exc:
-        return _profile_error(exc, False, 5)
-    by_id = {item["id"]: item for item in report}
-    print("Estado final verificado (pacman -Qq):")
-    failed = False
-    for pid in requested_ids:
-        item = by_id.get(pid)
-        if item is None:
-            continue
-        print(
-            f"- {pid}: {item['status_label']} · paquetes {item['packages_present']}/"
-            f"{item['packages_required']}"
-            + (f" · faltan: {', '.join(item['missing'])}" if item.get("missing") else "")
-        )
-        if item["status"] != "installed":
-            failed = True
-    if failed:
-        print(
-            "ERROR[VERIFICATION_FAILED]: la verificación final no muestra el perfil instalado; "
-            "revisa `zankouria profile installed`.",
-            file=sys.stderr,
-        )
-        return 5
-    print("Transacción completada y verificada. No hay reversión automática.")
-    return 0
+            return 5
 
 
 def cmd_profile_installed(args) -> int:
@@ -517,6 +587,21 @@ def cmd_profile_commit(args) -> int:
     except profiles.ProfileError as exc:
         print(f"ERROR[{exc.code}]: {exc.message}", file=sys.stderr)
         return 4 if exc.code == "PRIVILEGE_REQUIRED" else 3 if exc.code in ("CONSENT_REQUIRED", "CONFIRMATION_REQUIRED") else 1
+    except profiles.TransactionInterrupt as exc:
+        print(
+            f"ERROR[TRANSACTION_INTERRUPTED]: interrupción por señal "
+            f"{profiles.signal_name(exc.signum)} durante la transacción; "
+            "estado real no marcado como completado.",
+            file=sys.stderr,
+        )
+        return 5
+    except KeyboardInterrupt:
+        print(
+            "ERROR[TRANSACTION_INTERRUPTED]: interrupción durante la transacción; "
+            "estado real no marcado como completado.",
+            file=sys.stderr,
+        )
+        return 5
     if result.get("stdout"):
         print(result["stdout"], end="" if result["stdout"].endswith("\n") else "\n")
     if result.get("stderr"):
@@ -579,7 +664,8 @@ def build_parser() -> argparse.ArgumentParser:
     system_subs = system_parser.add_subparsers(dest="system_command")
     system_subs.add_parser("info", help="resumen del sistema")
 
-    subs.add_parser("doctor", help="diagnóstico del sistema")
+    doctor_parser = subs.add_parser("doctor", help="diagnóstico del sistema")
+    doctor_parser.add_argument("--json", action="store_true", help="salida JSON estructurada")
 
     gpu_parser = subs.add_parser("gpu", help="información de GPU")
     gpu_subs = gpu_parser.add_subparsers(dest="gpu_command")
@@ -690,7 +776,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "system" and args.system_command == "info":
         return cmd_system_info()
     if args.command == "doctor":
-        return cmd_doctor()
+        return cmd_doctor(args)
     if args.command == "gpu" and args.gpu_command == "info":
         return cmd_gpu_info()
     if args.command == "repo" and args.repo_command == "status":
