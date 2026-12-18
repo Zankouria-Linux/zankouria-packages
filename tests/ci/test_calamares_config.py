@@ -615,6 +615,10 @@ class ScriptsTest(unittest.TestCase):
         self.assertIn("squashfs-tools", final)
         self.assertIn("arch-install-scripts", final)
         self.assertIn("python-pydantic", final)
+        self.assertIn("remove_live_user_launchers", final)
+        self.assertIn("verify_live_launchers_clean", final)
+        self.assertIn("zankouria-install-calamares.desktop", final)
+        self.assertIn("zankouria-archinstall.desktop", final)
 
     def _fixture(self, tmp: Path, cpuinfo: str | None = None, dmi: dict[str, str] | None = None) -> Path:
         root = tmp / "root"
@@ -1158,6 +1162,47 @@ Include = /etc/pacman.d/mirrorlist
             self.assertNotEqual(proc.returncode, 0)
             self.assertEqual(list(outside.iterdir()), [])
 
+    def test_remove_live_user_launchers_and_verify(self):
+        with tempfile.TemporaryDirectory(prefix="zankouria-home-launchers-") as tmp:
+            root = Path(tmp) / "root"
+            desktop = root / "home" / "tester" / "Desktop"
+            desktop.mkdir(parents=True)
+            skel = root / "etc" / "skel" / "Desktop"
+            skel.mkdir(parents=True)
+            for name in ("zankouria-install-calamares.desktop", "zankouria-archinstall.desktop"):
+                (desktop / name).write_text("[Desktop Entry]\n", encoding="utf-8")
+                (skel / name).write_text("[Desktop Entry]\n", encoding="utf-8")
+            legit = desktop / "mi-documento.desktop"
+            legit.write_text("[Desktop Entry]\nName=Personal\n", encoding="utf-8")
+            # skel lo limpia remove_live_files; el home lo limpia remove_live_user_launchers.
+            proc = run_bash_function(FINALIZE_SCRIPT, "remove_live_files", str(root))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            for name in ("zankouria-install-calamares.desktop", "zankouria-archinstall.desktop"):
+                self.assertFalse(os.path.lexists(skel / name), name)
+            proc = run_bash_function(FINALIZE_SCRIPT, "remove_live_user_launchers", str(root))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            for name in ("zankouria-install-calamares.desktop", "zankouria-archinstall.desktop"):
+                self.assertFalse(os.path.lexists(desktop / name), name)
+            self.assertTrue(legit.is_file())
+            self.assertEqual(legit.read_text(encoding="utf-8"), "[Desktop Entry]\nName=Personal\n")
+            proc = run_bash_function(FINALIZE_SCRIPT, "verify_live_launchers_clean", str(root))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            # Lanzador live residual -> fallo cerrado.
+            (desktop / "zankouria-archinstall.desktop").write_text("[Desktop Entry]\n", encoding="utf-8")
+            proc = run_bash_function(FINALIZE_SCRIPT, "verify_live_launchers_clean", str(root))
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("lanzador live", proc.stderr)
+            (desktop / "zankouria-archinstall.desktop").unlink()
+            # Symlink inesperado con nombre live -> fallo cerrado sin tocar destino.
+            outside = Path(tmp) / "outside.desktop"
+            outside.write_text("legitimo\n", encoding="utf-8")
+            (desktop / "zankouria-install-calamares.desktop").symlink_to(outside)
+            proc = run_bash_function(FINALIZE_SCRIPT, "remove_live_user_launchers", str(root))
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertTrue(outside.is_file())
+            self.assertTrue((desktop / "zankouria-install-calamares.desktop").is_symlink())
+
     def test_finalize_target_end_to_end_with_fake_chroot(self):
         with tempfile.TemporaryDirectory(prefix="zankouria-finalize-e2e-") as tmp:
             tmp_path = Path(tmp)
@@ -1172,6 +1217,11 @@ Include = /etc/pacman.d/mirrorlist
             (root / "usr" / "local" / "bin").mkdir(parents=True)
             (root / "usr" / "share" / "zankouria" / "keys").mkdir(parents=True)
             (root / "opt" / "zankouria" / "repo" / "x86_64").mkdir(parents=True)
+            user_desktop = root / "home" / "tester" / "Desktop"
+            user_desktop.mkdir(parents=True)
+            (user_desktop / "zankouria-install-calamares.desktop").write_text("[Desktop Entry]\n", encoding="utf-8")
+            (user_desktop / "zankouria-archinstall.desktop").write_text("[Desktop Entry]\n", encoding="utf-8")
+            (user_desktop / "mi-archivo.desktop").write_text("[Desktop Entry]\nName=Personal\n", encoding="utf-8")
             (root / "etc" / "pacman.conf").write_text(
                 """# pacman.conf del sistema LIVE de Zankouria (solo live, no del instalado).
 # El repositorio [zankouria] vive en /opt/zankouria/repo de esta ISO y exige
@@ -1378,6 +1428,9 @@ sys.exit(1)
             self.assertFalse(
                 (root / "etc" / "systemd" / "system" / "serial-getty@ttyS0.service.d" / "autologin.conf").exists()
             )
+            self.assertFalse(os.path.lexists(user_desktop / "zankouria-install-calamares.desktop"))
+            self.assertFalse(os.path.lexists(user_desktop / "zankouria-archinstall.desktop"))
+            self.assertTrue((user_desktop / "mi-archivo.desktop").is_file())
             remaining = set(json.loads(state.read_text(encoding="utf-8")))
             self.assertTrue(set(required).issubset(remaining))
             self.assertFalse(set(live_only) & remaining)

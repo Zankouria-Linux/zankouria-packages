@@ -287,6 +287,42 @@ remove_live_files() {
     done
 }
 
+remove_live_user_launchers() {
+    local root="$1"
+    local home path name
+    for home in "$root"/home/*; do
+        [ -d "$home" ] && [ ! -L "$home" ] || continue
+        for name in zankouria-install-calamares.desktop zankouria-archinstall.desktop; do
+            path="$home/Desktop/$name"
+            if [ -L "$path" ] || [ -e "$path" ]; then
+                [ -f "$path" ] && [ ! -L "$path" ] || \
+                    die "lanzador live inesperado en home del destino: $path"
+                rm -f -- "$path" || die "no se pudo retirar lanzador live del home: $path"
+            fi
+        done
+    done
+}
+
+verify_live_launchers_clean() {
+    local root="$1"
+    local home path name
+    for name in zankouria-install-calamares.desktop zankouria-archinstall.desktop; do
+        path="$root/etc/skel/Desktop/$name"
+        if [ -e "$path" ] || [ -L "$path" ]; then
+            die "lanzador live quedo en /etc/skel/Desktop: $name"
+        fi
+    done
+    for home in "$root"/home/*; do
+        [ -d "$home" ] && [ ! -L "$home" ] || continue
+        for name in zankouria-install-calamares.desktop zankouria-archinstall.desktop; do
+            path="$home/Desktop/$name"
+            if [ -e "$path" ] || [ -L "$path" ]; then
+                die "lanzador live quedo en home del destino: $path"
+            fi
+        done
+    done
+}
+
 cleanup_iso_dirs() {
     local root="$1"
     local rel path
@@ -356,6 +392,7 @@ verify_target() {
         die "drop-in archiso live quedo en el destino"
     fi
     verify_live_units_clean "$root"
+    verify_live_launchers_clean "$root"
 
     local -a required=(
         zankouria-base
@@ -401,6 +438,7 @@ main() {
     unmask_live_units "$root"
     remove_live_only_packages "$root"
     remove_live_files "$root"
+    remove_live_user_launchers "$root"
     cleanup_iso_dirs "$root"
     reset_keyring "$root"
     set_default_target "$root"

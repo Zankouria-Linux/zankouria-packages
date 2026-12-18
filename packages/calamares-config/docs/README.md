@@ -207,7 +207,11 @@ rutas relativas, symlinks y raíces sin `/etc/pacman.conf` o `/usr/bin`.
    exclusivas de instaladores/live (`kpmcore`, `yaml-cpp`, `libpwquality`,
    `cracklib`, `python-pyparted`, `perl-error`/`perl-mailtools`/`perl-timedate`,
    `zlib-ng`, `jemalloc`, `python-*` exclusivos de `archinstall`/`python-pip`).
-   Retira también archivos/launchers live-only,
+   Retira también archivos/launchers live-only (incluidos los dos
+   lanzadores `zankouria-install-calamares.desktop` y
+   `zankouria-archinstall.desktop` que `users` copió de `/etc/skel/Desktop`
+   al home del usuario nuevo antes de finalizar; solo se borran esos nombres
+   exactos y se conserva cualquier otro `.desktop` del usuario),
    `/etc/sudoers.d/10-zankouria-live`, unidad/symlink de
    `zankouria-dev-key.service`, copia del helper y clave dev si existieran;
    limpia `/opt/zankouria/{repo,buildrepo,iso-repo}` en destino si son
