@@ -3,13 +3,13 @@
   "package": "zankouria-profiles",
   "pkgver": "0.1.0",
   "tarball": "zankouria-profiles-0.1.0.tar.gz",
-  "tarball_sha256": "c7316b31ed62334e682812cdbc68ff334daf081728c21beca85bba5e32b543c5",
+  "tarball_sha256": "e4357fd88e633bf123916e4eb470caf008801fafc1a3f3c0a5574ad1cd770876",
   "validator": {
     "path": "validate_profiles.py",
     "mode": "0755",
-    "sha256": "cd760de0e636873ac0d8c661c44cc61d7fe1f1f6de4dfa2d8230ef437d459850"
+    "sha256": "dfd4a413be18b2dbea0fe9766492e88b92f7884125fd56c541e0fbc466770502"
   },
-  "combined_tree_sha256": "d06c6e2c17046fa486fb9996df6da04c6a5075d73c3278abdd372f15dd4c2749",
+  "combined_tree_sha256": "0b43454b51beff1ad9fc34289bf8b9d9f0f6f960a5018a113e6feca0aa225689",
   "provenance": {
     "base_commit": "5ea69455d2b12e06dc7cd2cdbc0d6fbdeb517785",
     "external_changes": {
@@ -1309,7 +1309,7 @@
     {
       "path": "base/profile.yaml",
       "mode": "0644",
-      "sha256": "227331098b4da27fb3a8fdf42785b0d88cf805ac2f024c83c408013251c9ff27"
+      "sha256": "768a55062408930e38edb3cdfbc20f276b35ccfec05f4b21d8f028966fd0c5ef"
     },
     {
       "path": "catalog/verified-packages.yaml",
@@ -1674,7 +1674,7 @@
     {
       "path": "validate_profiles.py",
       "mode": "0755",
-      "sha256": "cd760de0e636873ac0d8c661c44cc61d7fe1f1f6de4dfa2d8230ef437d459850"
+      "sha256": "dfd4a413be18b2dbea0fe9766492e88b92f7884125fd56c541e0fbc466770502"
     }
   ]
 }

@@ -22,6 +22,20 @@ ERROR = "ERROR"
 
 STATUS_LABELS = {0: "OK", 1: "DEGRADED", 2: "BROKEN"}
 _UNSET = object()
+_COMPOSITION_SCOPE_NOTE = (
+    "Alcance de la composición: solo paquetes declarados en el manifiesto/catálogo; "
+    "no incluye dependencias del sistema/PKGBUILD, firmware ni microcódigo "
+    "(p. ej. linux-firmware y deps de red/Bluetooth de zankouria-base, excepción "
+    "de firmware no FOSS documentada en FOSS_POLICY; intel-ucode/amd-ucode se "
+    "seleccionan por CPU en los instaladores y no están en el catálogo)."
+)
+_BASE_COMPOSITION_CAVEAT = (
+    "Base declara 9 paquetes FOSS en el manifiesto, pero zankouria-base depende "
+    "de linux-firmware (firmware por fabricante Mixed/Propietario; excepción "
+    "documentada en FOSS_POLICY) y de NetworkManager/Wi-Fi/Bluetooth; los "
+    "microcódigos se eligen por CPU en el instalador. No es un perfil "
+    "totalmente FOSS en la práctica."
+)
 
 
 @dataclass
@@ -85,18 +99,40 @@ def _fallback_composition(profile: dict, catalog: dict | None = None) -> dict:
         elif cls == "Unknown":
             unknown.append(name)
     total = sum(counts.values())
-    foss_only = total > 0 and counts["Mixed"] == 0 and counts["Proprietary"] == 0 and counts["Unknown"] == 0
+    manifest_foss_only = (
+        total > 0
+        and counts["Mixed"] == 0
+        and counts["Proprietary"] == 0
+        and counts["Unknown"] == 0
+    )
+    is_base = isinstance(profile, dict) and (
+        profile.get("kind") == "base" or profile.get("id") == "base"
+    )
+    caveats = [_BASE_COMPOSITION_CAVEAT] if is_base else []
+    foss_only = manifest_foss_only and not caveats
     parts = [label for label in ("Mixed", "Proprietary", "Unknown") if counts[label]]
-    classification = "FOSS-only" if foss_only else ("/".join(parts) or "Unknown")
+    if caveats and manifest_foss_only:
+        classification = "FOSS declarado con excepción de firmware/sistema"
+    elif foss_only:
+        classification = "FOSS-only"
+    else:
+        classification = "/".join(parts) or "Unknown"
     return {
         "counts": counts,
         "default_counts": default_counts,
         "nonfree_packages": nonfree,
         "unknown_packages": unknown,
         "total": total,
+        "manifest_foss_only": manifest_foss_only,
         "foss_only": foss_only,
         "has_nonfree": bool(counts["Mixed"] or counts["Proprietary"]),
         "classification": classification,
+        "scope": "manifest-declared",
+        "declared_only": True,
+        "includes_system_dependencies": False,
+        "includes_firmware_microcode": False,
+        "caveats": list(caveats),
+        "scope_note": _COMPOSITION_SCOPE_NOTE,
     }
 
 
@@ -119,35 +155,73 @@ def _catalog_composition(validator_mod, catalog: dict) -> dict:
     return counts
 
 
+def _normalize_composition(profile: dict, comp: dict) -> dict:
+    counts = {
+        key: int((comp.get("counts") or {}).get(key, 0))
+        for key in ("FOSS", "Mixed", "Proprietary", "Unknown")
+    }
+    defaults = comp.get("default_counts")
+    if not isinstance(defaults, dict):
+        defaults = counts
+    default_counts = {
+        key: int(defaults.get(key, 0))
+        for key in ("FOSS", "Mixed", "Proprietary", "Unknown")
+    }
+    total = int(comp.get("total", sum(counts.values())))
+    manifest_foss_only = comp.get("manifest_foss_only")
+    if not isinstance(manifest_foss_only, bool):
+        manifest_foss_only = bool(comp.get("foss_only"))
+    caveats = [str(item) for item in (comp.get("caveats") or [])]
+    is_base = isinstance(profile, dict) and (
+        profile.get("kind") == "base" or profile.get("id") == "base"
+    )
+    if is_base and not any(
+        "linux-firmware" in item and "FOSS_POLICY" in item for item in caveats
+    ):
+        caveats.append(_BASE_COMPOSITION_CAVEAT)
+    if is_base:
+        foss_only = False
+    else:
+        foss_only = bool(manifest_foss_only and not caveats)
+    classification = str(comp.get("classification") or "")
+    if is_base and manifest_foss_only:
+        if not classification or "FOSS-only" in classification:
+            classification = "FOSS declarado con excepción de firmware/sistema"
+    elif not classification:
+        if foss_only:
+            classification = "FOSS-only"
+        else:
+            parts = [label for label in ("Mixed", "Proprietary", "Unknown") if counts[label]]
+            classification = "/".join(parts) or "Unknown"
+    return {
+        "counts": counts,
+        "default_counts": default_counts,
+        "nonfree_packages": list(comp.get("nonfree_packages") or []),
+        "unknown_packages": list(comp.get("unknown_packages") or []),
+        "total": total,
+        "manifest_foss_only": bool(manifest_foss_only),
+        "foss_only": foss_only,
+        "has_nonfree": bool(comp.get("has_nonfree", counts["Mixed"] or counts["Proprietary"])),
+        "classification": classification,
+        "scope": str(comp.get("scope") or "manifest-declared"),
+        "declared_only": True,
+        "includes_system_dependencies": False,
+        "includes_firmware_microcode": False,
+        "caveats": caveats,
+        "scope_note": str(comp.get("scope_note") or _COMPOSITION_SCOPE_NOTE),
+    }
+
+
 def _profile_composition(validator_mod, profile: dict, catalog: dict) -> dict:
     fn = getattr(validator_mod, "license_composition", None)
     if callable(fn):
         try:
             result = fn(profile, catalog)
             if isinstance(result, dict) and isinstance(result.get("counts"), dict):
-                counts = {
-                    key: int(result["counts"].get(key, 0))
-                    for key in ("FOSS", "Mixed", "Proprietary", "Unknown")
-                }
-                defaults = result.get("default_counts")
-                if not isinstance(defaults, dict):
-                    defaults = counts
-                return {
-                    "counts": counts,
-                    "default_counts": {
-                        key: int(defaults.get(key, 0))
-                        for key in ("FOSS", "Mixed", "Proprietary", "Unknown")
-                    },
-                    "nonfree_packages": list(result.get("nonfree_packages") or []),
-                    "unknown_packages": list(result.get("unknown_packages") or []),
-                    "total": int(result.get("total", sum(counts.values()))),
-                    "foss_only": bool(result.get("foss_only")),
-                    "has_nonfree": bool(result.get("has_nonfree")),
-                    "classification": str(result.get("classification") or ""),
-                }
+                return _normalize_composition(profile, result)
         except Exception:
             pass
-    return _fallback_composition(profile, catalog)
+    return _normalize_composition(profile, _fallback_composition(profile, catalog))
 
 
 def _profiles_report(
@@ -175,6 +249,9 @@ def _profiles_report(
         "installed_composition": None,
         "statuses": {},
         "foss_only_profiles": [],
+        "manifest_foss_only_profiles": [],
+        "caveat_profiles": [],
+        "composition_scope_note": _COMPOSITION_SCOPE_NOTE,
         "nonfree_profiles": [],
         "unknown_profiles": [],
     }
@@ -214,9 +291,19 @@ def _profiles_report(
         message = getattr(exc, "message", str(exc))
         status_error = f"{code}: {message}"
     catalog_comp = _catalog_composition(validator_mod, catalog)
+    scope_note_fn = getattr(validator_mod, "composition_scope_note", None)
+    scope_note = (
+        str(scope_note_fn())
+        if callable(scope_note_fn)
+        else str(
+            getattr(validator_mod, "COMPOSITION_SCOPE_NOTE", _COMPOSITION_SCOPE_NOTE)
+        )
+    )
     profiles_info: list[dict] = []
     status_counts: dict[str, int] = {}
     foss_only_ids: list[str] = []
+    manifest_foss_ids: list[str] = []
+    caveat_profiles: list[dict] = []
     nonfree_profiles: list[dict] = []
     unknown_profiles: list[dict] = []
     for pid in sorted(profiles_map):
@@ -235,15 +322,28 @@ def _profiles_report(
             "registered": bool(row.get("registered", False)) if row else False,
             "composition": dict(counts),
             "default_composition": dict(comp["default_counts"]),
+            "manifest_foss_only": bool(comp.get("manifest_foss_only")),
             "foss_only": bool(comp["foss_only"]),
             "has_nonfree": bool(comp["has_nonfree"]),
             "classification": str(comp["classification"]),
+            "caveats": list(comp.get("caveats") or []),
+            "scope_note": str(comp.get("scope_note") or scope_note),
             "nonfree_packages": list(comp["nonfree_packages"]),
             "unknown_packages": list(comp["unknown_packages"]),
         }
         profiles_info.append(info)
         if info["foss_only"]:
             foss_only_ids.append(pid)
+        if info["manifest_foss_only"]:
+            manifest_foss_ids.append(pid)
+        if info["caveats"]:
+            caveat_profiles.append(
+                {
+                    "id": pid,
+                    "classification": info["classification"],
+                    "caveats": list(info["caveats"]),
+                }
+            )
         if info["has_nonfree"]:
             nonfree_profiles.append(
                 {
@@ -286,6 +386,9 @@ def _profiles_report(
             "catalog_composition": catalog_comp,
             "installed_composition": installed_comp,
             "foss_only_profiles": foss_only_ids,
+            "manifest_foss_only_profiles": manifest_foss_ids,
+            "caveat_profiles": caveat_profiles,
+            "composition_scope_note": scope_note,
             "nonfree_profiles": nonfree_profiles,
             "unknown_profiles": unknown_profiles,
         }
@@ -1161,8 +1264,25 @@ def _build_checks(ctx: dict) -> list[Check]:
 
         catalog_comp = _as_dict(profiles_state.get("catalog_composition"))
         foss_only = profiles_state.get("foss_only_profiles") or []
+        caveat_profiles = profiles_state.get("caveat_profiles") or []
         nonfree = profiles_state.get("nonfree_profiles") or []
         unknown_profiles = profiles_state.get("unknown_profiles") or []
+        scope_note = str(
+            profiles_state.get("composition_scope_note")
+            or _COMPOSITION_SCOPE_NOTE
+        )
+        caveat_text = "; ".join(
+            f"{item.get('id')} ({item.get('classification', 'excepción')})"
+            for item in caveat_profiles
+            if isinstance(item, dict)
+        ) or "ninguno"
+        caveat_details = []
+        for item in caveat_profiles:
+            if not isinstance(item, dict):
+                continue
+            notes = item.get("caveats") or []
+            if notes:
+                caveat_details.append(f"{item.get('id')}: {notes[0]}")
         nonfree_text = "; ".join(
             f"{item.get('id')} (Mixed={item.get('Mixed', 0)}, "
             f"Proprietary={item.get('Proprietary', 0)})"
@@ -1180,10 +1300,14 @@ def _build_checks(ctx: dict) -> list[Check]:
             f"Mixed={catalog_comp.get('Mixed', 0)}, "
             f"Proprietary={catalog_comp.get('Proprietary', 0)}, "
             f"Unknown={catalog_comp.get('Unknown', 0)}; "
-            f"perfiles FOSS-only={', '.join(foss_only) or 'ninguno'}; "
+            f"perfiles FOSS declarados sin excepción conocida (manifiesto)="
+            f"{', '.join(foss_only) or 'ninguno'}; "
+            f"perfiles con excepción de firmware/sistema={caveat_text}; "
             f"perfiles con Mixed/Proprietary={nonfree_text}; "
             f"perfiles con Unknown={unknown_text}"
         )
+        if caveat_details:
+            cdetail += "; detalle de excepciones: " + " | ".join(caveat_details)
         installed_comp = profiles_state.get("installed_composition")
         if isinstance(installed_comp, dict):
             cdetail += (
@@ -1195,6 +1319,7 @@ def _build_checks(ctx: dict) -> list[Check]:
             )
         else:
             cdetail += "; composición de instalados no verificable (pacman -Qq no disponible)"
+        cdetail += f"; advertencia/alcance: {scope_note}"
         cstatus = (
             WARN
             if catalog_comp.get("Unknown", 0) or unknown_profiles

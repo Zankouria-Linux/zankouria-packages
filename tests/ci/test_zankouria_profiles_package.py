@@ -52,7 +52,7 @@ LICENSE_FILE = Path("usr/share/licenses/zankouria-profiles/NOTICE")
 # (ciclo product-maturity-2026-12-17, rama next/system-doctor-pacman-diagnostics;
 # base previa 2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d).
 EXPECTED_AGENT8_VALIDATOR_SHA256 = (
-    "cd760de0e636873ac0d8c661c44cc61d7fe1f1f6de4dfa2d8230ef437d459850"
+    "dfd4a413be18b2dbea0fe9766492e88b92f7884125fd56c541e0fbc466770502"
 )
 EXPECTED_PROVENANCE_COMMITS = {
     "04": "3775adc7a49bcce0dc9975e6010b95aad1f43ce7",
@@ -665,6 +665,11 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
         for rel in EXPECTED_FILES:
             self.assertIn(rel, installed_files)
             self.assertTrue((self.installed / rel).is_file())
+        base_text = (self.installed / "base" / "profile.yaml").read_text(encoding="utf-8")
+        self.assertNotIn("No incluye linux-firmware", base_text)
+        self.assertIn("linux-firmware", base_text)
+        self.assertIn("FOSS_POLICY", base_text)
+        self.assertIn("microcódigo", base_text.lower())
         self.assertEqual(profile_ids_from_files(installed_files), EXPECTED_PROFILES)
         self.assertEqual(
             sha256_file(self.pkgdir / LICENSE_FILE), sha256_file(NOTICE)

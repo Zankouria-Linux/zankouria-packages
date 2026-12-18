@@ -35,9 +35,13 @@ snapshot determinista del árbol combinado (mismas rutas relativas, sin
 - Base main `zankouria-packages`: `5ea69455d2b12e06dc7cd2cdbc0d6fbdeb517785`.
 - Validador central empaquetado (Agente 3, rama
   `next/system-doctor-pacman-diagnostics`): sha256
-  `cd760de0e636873ac0d8c661c44cc61d7fe1f1f6de4dfa2d8230ef437d459850`.
-  Incluye `catalog_composition()`/`license_composition()` aditivos y conserva
-  el contrato de perfiles v1.0 (`9 perfiles`, `254 paquetes`).
+  `dfd4a413be18b2dbea0fe9766492e88b92f7884125fd56c541e0fbc466770502`.
+  Incluye `catalog_composition()`/`license_composition()`/`composition_scope_note()`
+  y conserva el contrato de perfiles v1.0 (`9 perfiles`, `254 paquetes`).
+  M-11: `license_composition()` distingue `manifest_foss_only` de `foss_only`
+  efectivo; Base lleva caveat explícito (`zankouria-base` depende de
+  `linux-firmware`, excepción FOSS_POLICY) y la composición declara alcance
+  solo-manifiesto sin deps de sistema/firmware/microcódigo.
 - Fuentes externas combinadas únicamente en el snapshot/tarball (los diffs de
   otros agentes no se copian al árbol `profiles/` local de esta rama):
   - Agente 4 `next/docs-brand-consistency-profiles-docs`
@@ -54,9 +58,12 @@ snapshot determinista del árbol combinado (mismas rutas relativas, sin
     `e8fc8440718cb7ac54c9cf8031f16131341b2961` — `gaming/**` (11 archivos).
 - Snapshot: `133` archivos, `9` perfiles, catálogo `254` paquetes,
   `combined_tree_sha256`:
-  `d06c6e2c17046fa486fb9996df6da04c6a5075d73c3278abdd372f15dd4c2749`.
+  `0b43454b51beff1ad9fc34289bf8b9d9f0f6f960a5018a113e6feca0aa225689`.
   Tarball sha256:
-  `c7316b31ed62334e682812cdbc68ff334daf081728c21beca85bba5e32b543c5`.
+  `e4357fd88e633bf123916e4eb470caf008801fafc1a3f3c0a5574ad1cd770876`.
+  `base/profile.yaml` documenta la excepción de firmware/deps de
+  `zankouria-base` (M-11); composición/doctor no etiquetan Base como FOSS-only
+  efectivo y muestran la nota de alcance.
 - `snapshot-manifest.json` registra `tarball_sha256`, `validator`,
   `combined_tree_sha256` (hash canónico de `path:mode:sha256` ordenado),
   `files` (rutas/modos/hashes) y `provenance`:

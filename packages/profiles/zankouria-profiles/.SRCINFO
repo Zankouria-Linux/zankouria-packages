@@ -9,7 +9,7 @@ pkgbase = zankouria-profiles
 	depends = python-yaml
 	source = zankouria-profiles-0.1.0.tar.gz
 	source = NOTICE
-	sha256sums = c7316b31ed62334e682812cdbc68ff334daf081728c21beca85bba5e32b543c5
+	sha256sums = e4357fd88e633bf123916e4eb470caf008801fafc1a3f3c0a5574ad1cd770876
 	sha256sums = f986409f7fc7d501d97adcaf55d803a0ab94fe7926e8df31238f632a01e91e8c
 
 pkgname = zankouria-profiles

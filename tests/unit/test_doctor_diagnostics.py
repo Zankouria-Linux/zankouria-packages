@@ -200,9 +200,15 @@ def make_profiles_state(**overrides):
                 "registered": False,
                 "composition": {"FOSS": 2, "Mixed": 0, "Proprietary": 0, "Unknown": 0},
                 "default_composition": {"FOSS": 2, "Mixed": 0, "Proprietary": 0, "Unknown": 0},
-                "foss_only": True,
+                "manifest_foss_only": True,
+                "foss_only": False,
                 "has_nonfree": False,
-                "classification": "FOSS-only",
+                "classification": "FOSS declarado con excepción de firmware/sistema",
+                "caveats": [
+                    "Base declara 9 paquetes FOSS en el manifiesto, pero zankouria-base "
+                    "depende de linux-firmware (excepción documentada en FOSS_POLICY) "
+                    "y los microcódigos se eligen por CPU en el instalador."
+                ],
                 "nonfree_packages": [],
                 "unknown_packages": [],
             },
@@ -249,7 +255,25 @@ def make_profiles_state(**overrides):
             "unmapped": 2,
         },
         "statuses": {"installed": 1, "not_installed": 2},
-        "foss_only_profiles": ["base"],
+        "foss_only_profiles": [],
+        "manifest_foss_only_profiles": ["base"],
+        "caveat_profiles": [
+            {
+                "id": "base",
+                "classification": "FOSS declarado con excepción de firmware/sistema",
+                "caveats": [
+                    "Base declara 9 paquetes FOSS en el manifiesto, pero zankouria-base "
+                    "depende de linux-firmware (excepción documentada en FOSS_POLICY) "
+                    "y los microcódigos se eligen por CPU en el instalador."
+                ],
+            }
+        ],
+        "composition_scope_note": (
+            "Alcance de la composición: solo paquetes declarados en el manifiesto/"
+            "catálogo; no incluye dependencias del sistema/PKGBUILD, firmware ni "
+            "microcódigo (p. ej. linux-firmware de zankouria-base, excepción "
+            "documentada en FOSS_POLICY; intel-ucode/amd-ucode por CPU en instaladores)."
+        ),
         "nonfree_profiles": [
             {
                 "id": "nvidia-gpu-compute",
@@ -449,7 +473,17 @@ class TestDoctorDiagnostics(unittest.TestCase):
         composition = by_id["composition"]
         self.assertEqual(composition["status"], doctor.INFO)
         detail = composition["detail"]
-        self.assertIn("FOSS-only=base", detail)
+        # M-11: Base no se presenta como FOSS-only; se lista con excepción y
+        # nota de alcance (manifiesto vs deps sistema/firmware/microcódigo).
+        self.assertNotIn("FOSS-only=base", detail)
+        self.assertIn("perfiles con excepción de firmware/sistema=base", detail)
+        self.assertIn("detalle de excepciones: base:", detail)
+        self.assertIn("linux-firmware", detail)
+        self.assertIn("zankouria-base", detail)
+        self.assertIn("FOSS_POLICY", detail)
+        self.assertIn("microcódigo", detail.lower())
+        self.assertIn("advertencia/alcance: Alcance de la composición", detail)
+        self.assertIn("solo paquetes declarados en el manifiesto", detail)
         self.assertIn("nvidia-gpu-compute (Mixed=1, Proprietary=1)", detail)
         self.assertIn("Unknown/no catalogados=3", detail)
         self.assertIn("no catalogados=2", detail)
@@ -468,7 +502,8 @@ class TestDoctorDiagnostics(unittest.TestCase):
         self.assertEqual(comp["status"], doctor.WARN)
         self.assertIn("unknown-profile (Unknown=1)", comp["detail"])
         self.assertIn("composición de instalados no verificable", comp["detail"])
-        self.assertNotIn("FOSS-only=base,", comp["detail"])
+        self.assertIn("perfiles con excepción de firmware/sistema=base", comp["detail"])
+        self.assertNotIn("FOSS-only=base", comp["detail"])
 
         # Ausencia de catálogo -> WARN, sin inventar composición FOSS.
         missing = {
@@ -493,25 +528,50 @@ class TestDoctorDiagnostics(unittest.TestCase):
         self.assertTrue(report["available"], report.get("error"))
         self.assertEqual(report["catalog_packages"], 254)
         self.assertGreaterEqual(report["profile_count"], 9)
-        self.assertIn("base", report["foss_only_profiles"])
+        self.assertNotIn("base", report["foss_only_profiles"])
+        self.assertIn("base", report["manifest_foss_only_profiles"])
+        self.assertIn("base", [item["id"] for item in report["caveat_profiles"]])
+        caveat = " ".join(
+            " ".join(item.get("caveats", []))
+            for item in report["caveat_profiles"]
+        )
+        self.assertIn("linux-firmware", caveat)
+        self.assertIn("zankouria-base", caveat)
+        self.assertIn("FOSS_POLICY", caveat)
+        self.assertIn("linux-firmware", report["composition_scope_note"])
+        self.assertIn("solo paquetes declarados", report["composition_scope_note"])
         self.assertNotIn("nvidia-gpu-compute", report["foss_only_profiles"])
         self.assertIn("nvidia-gpu-compute", [
             item["id"] for item in report["nonfree_profiles"]
         ])
         for profile in report["profiles"]:
             counts = profile["composition"]
-            expected_foss_only = (
+            expected_manifest_foss_only = (
                 sum(counts.values()) > 0
                 and counts["Mixed"] == 0
                 and counts["Proprietary"] == 0
                 and counts["Unknown"] == 0
             )
-            self.assertEqual(profile["foss_only"], expected_foss_only, profile["id"])
             self.assertEqual(
-                profile["classification"] == "FOSS-only",
-                expected_foss_only,
+                profile["manifest_foss_only"],
+                expected_manifest_foss_only,
                 profile["id"],
             )
+            if profile["id"] == "base":
+                self.assertFalse(profile["foss_only"])
+                self.assertTrue(profile["caveats"])
+                self.assertNotEqual(profile["classification"], "FOSS-only")
+            else:
+                self.assertEqual(
+                    profile["foss_only"],
+                    expected_manifest_foss_only,
+                    profile["id"],
+                )
+                self.assertEqual(
+                    profile["classification"] == "FOSS-only",
+                    expected_manifest_foss_only,
+                    profile["id"],
+                )
         installed = report["installed_composition"]
         self.assertIsNotNone(installed)
         self.assertEqual(installed["unmapped"], 1)
@@ -520,6 +580,69 @@ class TestDoctorDiagnostics(unittest.TestCase):
         statuses = {item["id"]: item["status"] for item in report["profiles"]}
         self.assertIn(statuses["base"], ("partially_installed", "installed", "not_installed"))
         self.assertEqual(statuses["nvidia-gpu-compute"], "not_installed")
+
+    def test_base_fallback_and_legacy_validator_never_report_foss_only(self):
+        base_doc = {
+            "id": "base",
+            "kind": "base",
+            "packages": [
+                {"name": "base", "license_class": "FOSS", "role": "required"},
+                {"name": "zankouria-base", "license_class": "FOSS", "role": "required"},
+            ],
+        }
+        comp = doctor._fallback_composition(base_doc, {})
+        self.assertTrue(comp["manifest_foss_only"])
+        self.assertFalse(comp["foss_only"])
+        self.assertNotEqual(comp["classification"], "FOSS-only")
+        self.assertTrue(comp["caveats"])
+        self.assertIn("linux-firmware", comp["scope_note"])
+        self.assertIn("FOSS_POLICY", comp["scope_note"])
+        self.assertFalse(comp["includes_system_dependencies"])
+        self.assertFalse(comp["includes_firmware_microcode"])
+        dev_doc = dict(base_doc, id="dev", kind="development")
+        dev_comp = doctor._fallback_composition(dev_doc, {})
+        self.assertTrue(dev_comp["foss_only"])
+        self.assertEqual(dev_comp["classification"], "FOSS-only")
+        self.assertEqual(dev_comp["caveats"], [])
+        self.assertIn("linux-firmware", dev_comp["scope_note"])
+
+        class LegacyValidator:
+            @staticmethod
+            def license_composition(profile, catalog):
+                return {
+                    "counts": {"FOSS": 2, "Mixed": 0, "Proprietary": 0, "Unknown": 0},
+                    "default_counts": {
+                        "FOSS": 2,
+                        "Mixed": 0,
+                        "Proprietary": 0,
+                        "Unknown": 0,
+                    },
+                    "total": 2,
+                    "foss_only": True,
+                    "has_nonfree": False,
+                    "classification": "FOSS-only",
+                    "nonfree_packages": [],
+                    "unknown_packages": [],
+                }
+
+        normalized = doctor._profile_composition(LegacyValidator, base_doc, {})
+        self.assertTrue(normalized["manifest_foss_only"])
+        self.assertFalse(normalized["foss_only"])
+        self.assertNotEqual(normalized["classification"], "FOSS-only")
+        self.assertTrue(normalized["caveats"])
+        self.assertIn("linux-firmware", normalized["scope_note"])
+        self.assertIn("FOSS_POLICY", normalized["scope_note"])
+        # El contrato JSON del doctor conserva solo claves mínimas y checks.
+        report = self._report()
+        self.assertEqual(
+            set(report),
+            {"schema_version", "status", "code", "summary", "checks"},
+        )
+        comp_check = next(item for item in report["checks"] if item["id"] == "composition")
+        self.assertEqual(set(comp_check), {"id", "name", "status", "detail"})
+        self.assertNotIn("FOSS-only=base", comp_check["detail"])
+        self.assertIn("linux-firmware", comp_check["detail"])
+        self.assertIn("FOSS_POLICY", comp_check["detail"])
 
     def test_real_profiles_corrupt_state_degrades_without_losing_composition(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -534,7 +657,9 @@ class TestDoctorDiagnostics(unittest.TestCase):
         self.assertFalse(report["ok"])
         self.assertIn("STATE_INVALID", report["status_error"])
         self.assertTrue(report["profiles"])
-        self.assertIn("base", report["foss_only_profiles"])
+        self.assertNotIn("base", report["foss_only_profiles"])
+        self.assertIn("base", report["manifest_foss_only_profiles"])
+        self.assertIn("base", [item["id"] for item in report["caveat_profiles"]])
         self.assertEqual(report["installed_composition"]["unmapped"], 1)
         profiles_state = report
         payload = self._report(profiles_state=profiles_state)
@@ -542,9 +667,10 @@ class TestDoctorDiagnostics(unittest.TestCase):
         self.assertEqual(by_id["profiles"]["status"], doctor.WARN)
         self.assertIn("STATE_INVALID", by_id["profiles"]["detail"])
         detail = by_id["composition"]["detail"]
-        foss_list = detail.split("perfiles FOSS-only=", 1)[1].split(";", 1)[0]
-        self.assertIn("base", foss_list.split(", "))
-        self.assertNotIn("nvidia-gpu-compute", foss_list)
+        self.assertIn("perfiles con excepción de firmware/sistema=base", detail)
+        self.assertIn("linux-firmware", detail)
+        self.assertIn("FOSS_POLICY", detail)
+        self.assertNotIn("FOSS-only=base", detail)
 
     def test_report_json_and_text_contract(self):
         payload = self._report()

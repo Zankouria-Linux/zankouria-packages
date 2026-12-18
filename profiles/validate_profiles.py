@@ -48,6 +48,20 @@ CATALOG_SOURCES = ("core", "extra", "multilib", "zankouria", "upstream")
 LICENSE_CLASSES = ("FOSS", "Mixed", "Proprietary", "Unknown")
 CATALOG_LICENSE_CLASSES = ("FOSS", "Mixed", "Proprietary")
 NONFREE_CLASSES = ("Mixed", "Proprietary")
+COMPOSITION_SCOPE_NOTE = (
+    "Alcance de la composición: solo paquetes declarados en el manifiesto/catálogo; "
+    "no incluye dependencias del sistema/PKGBUILD, firmware ni microcódigo "
+    "(p. ej. linux-firmware y deps de red/Bluetooth de zankouria-base, excepción "
+    "de firmware no FOSS documentada en FOSS_POLICY; intel-ucode/amd-ucode se "
+    "seleccionan por CPU en los instaladores y no están en el catálogo)."
+)
+BASE_COMPOSITION_CAVEAT = (
+    "Base declara 9 paquetes FOSS en el manifiesto, pero zankouria-base depende "
+    "de linux-firmware (firmware por fabricante Mixed/Propietario; excepción "
+    "documentada en FOSS_POLICY) y de NetworkManager/Wi-Fi/Bluetooth; los "
+    "microcódigos se eligen por CPU en el instalador. No es un perfil "
+    "totalmente FOSS en la práctica."
+)
 GPU_VENDORS = ("amd", "intel", "nvidia")
 COMPUTE_STACKS = ("rocm", "cuda", "oneapi")
 GPU_STACKS = {"amd": "rocm", "nvidia": "cuda", "intel": "oneapi"}
@@ -750,8 +764,17 @@ def validate_all(
     return catalog, profiles
 
 
+def composition_scope_note() -> str:
+    """Nota de alcance: la composición no cubre deps de sistema/firmware/microcódigo."""
+    return COMPOSITION_SCOPE_NOTE
+
+
 def catalog_composition(catalog: dict[str, dict]) -> dict[str, int]:
-    """Conteo real de clases de licencia del catálogo (clases inválidas → Unknown)."""
+    """Conteo real de clases de licencia del catálogo (clases inválidas → Unknown).
+
+    El catálogo no contiene firmware/microcódigo ni dependencias de PKGBUILD
+    (p. ej. linux-firmware vía zankouria-base): ver COMPOSITION_SCOPE_NOTE.
+    """
     counts = {label: 0 for label in LICENSE_CLASSES}
     if not isinstance(catalog, dict):
         return counts
@@ -768,7 +791,11 @@ def license_composition(
 
     Prefiere la clase del catálogo verificado; si falta o es inválida usa la del
     manifiesto; si tampoco es válida clasifica `Unknown` (nunca FOSS por defecto).
-    `foss_only` solo es True con total > 0 y Mixed=Proprietary=Unknown=0.
+    La composición es solo de paquetes declarados en el manifiesto/catálogo: no
+    incluye dependencias del sistema/PKGBUILD, firmware ni microcódigo
+    (`scope_note`). `manifest_foss_only` indica si los paquetes declarados son
+    todos FOSS; `foss_only` exige además que no haya excepciones conocidas
+    (Base depende de linux-firmware vía zankouria-base → `caveats`).
     """
     counts = {label: 0 for label in LICENSE_CLASSES}
     default_counts = {label: 0 for label in LICENSE_CLASSES}
@@ -806,23 +833,40 @@ def license_composition(
         elif label == "Unknown":
             unknown_packages.append(name)
     total = sum(counts.values())
-    foss_only = (
+    manifest_foss_only = (
         total > 0
         and counts["Mixed"] == 0
         and counts["Proprietary"] == 0
         and counts["Unknown"] == 0
     )
+    is_base = isinstance(profile, dict) and (
+        profile.get("kind") == "base" or profile.get("id") == "base"
+    )
+    caveats = [BASE_COMPOSITION_CAVEAT] if is_base else []
+    foss_only = manifest_foss_only and not caveats
     parts = [label for label in ("Mixed", "Proprietary", "Unknown") if counts[label]]
-    classification = "FOSS-only" if foss_only else ("/".join(parts) if parts else "Unknown")
+    if caveats and manifest_foss_only:
+        classification = "FOSS declarado con excepción de firmware/sistema"
+    elif foss_only:
+        classification = "FOSS-only"
+    else:
+        classification = "/".join(parts) if parts else "Unknown"
     return {
         "counts": counts,
         "default_counts": default_counts,
         "total": total,
+        "manifest_foss_only": manifest_foss_only,
         "foss_only": foss_only,
         "has_nonfree": bool(counts["Mixed"] or counts["Proprietary"]),
         "classification": classification,
         "nonfree_packages": nonfree_packages,
         "unknown_packages": unknown_packages,
+        "scope": "manifest-declared",
+        "declared_only": True,
+        "includes_system_dependencies": False,
+        "includes_firmware_microcode": False,
+        "caveats": caveats,
+        "scope_note": COMPOSITION_SCOPE_NOTE,
     }
 
 
