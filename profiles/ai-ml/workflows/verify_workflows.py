@@ -92,6 +92,7 @@ def check_template_layout(workflow: str, project: Path) -> None:
     required = {
         "python-project": [
             "pyproject.toml", "requirements.txt", "requirements-dev.txt",
+            "src/example_project/__init__.py",
             "src/example_project/core.py", "tests/test_example.py", "README.md",
             ".gitignore",
         ],
@@ -101,17 +102,23 @@ def check_template_layout(workflow: str, project: Path) -> None:
         ],
         "ml-experiment": [
             "pyproject.toml", "requirements.txt", "requirements-dev.txt",
-            "configs/experiment.json", "src/ml_experiment/run.py",
+            "configs/experiment.json",
+            "src/ml_experiment/__init__.py",
+            "src/ml_experiment/__main__.py",
+            "src/ml_experiment/run.py",
             "tests/test_experiment.py", "README.md", ".gitignore",
         ],
         "sklearn-project": [
             "pyproject.toml", "requirements.txt", "requirements-dev.txt",
+            "src/sklearn_project/__init__.py",
             "src/sklearn_project/model.py", "src/sklearn_project/train.py",
             "tests/test_model.py", "README.md", ".gitignore",
         ],
         "pytorch-project": [
             "pyproject.toml", "requirements.txt", "requirements-dev.txt",
-            "requirements-torch-cpu.txt", "src/pytorch_project/model.py",
+            "requirements-torch-cpu.txt",
+            "src/pytorch_project/__init__.py",
+            "src/pytorch_project/model.py",
             "tests/test_smoke.py", "README.md", ".gitignore",
         ],
     }[workflow]

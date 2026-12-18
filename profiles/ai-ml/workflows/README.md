@@ -90,6 +90,11 @@ script no lo descarga ni ejecuta instaladores remotos (`curl | sh` prohibido).
   ```
 - `tests/ci/test_profile_ai_ml.py` ejecuta la verificación offline (sin red) y
   valida estructura, pines y contrato de las plantillas.
+- Nota de mantenimiento: el `.gitignore` raíz ignora `src/`; los archivos de
+  `template/src/` están versionados explícitamente (añadidos con `git add -f`).
+  Al añadir nuevos archivos bajo `template/src/`, versionarlos explícitamente y
+  ejecutar `tests/ci/test_profile_ai_ml.py`, que exige que todas las plantillas
+  esperadas existan y estén trackeadas en git.
 
 ## PyTorch/TensorFlow: licencias y límites
 

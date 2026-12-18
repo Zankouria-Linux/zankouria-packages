@@ -13,6 +13,7 @@ Pruebas autocontenidas y offline:
 import copy
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -73,32 +74,44 @@ GPU_SUBPROFILES = {
 }
 WORKFLOWS = {
     "python-project": {
-        "files": ["pyproject.toml", "requirements.txt", "requirements-dev.txt",
-                  "src/example_project/core.py", "tests/test_example.py",
-                  "README.md", ".gitignore"],
+        "files": [".gitignore", "README.md", "pyproject.toml",
+                  "requirements.txt", "requirements-dev.txt",
+                  "src/example_project/__init__.py",
+                  "src/example_project/core.py",
+                  "tests/test_example.py"],
         "pins": [],
     },
     "jupyter-notebook": {
-        "files": ["notebook.ipynb", "requirements.txt", "requirements-dev.txt",
-                  "README.md", ".gitignore"],
+        "files": [".gitignore", "README.md", "notebook.ipynb",
+                  "requirements.txt", "requirements-dev.txt"],
         "pins": ["requirements.txt", "requirements-dev.txt"],
     },
     "ml-experiment": {
-        "files": ["pyproject.toml", "requirements.txt", "requirements-dev.txt",
-                  "configs/experiment.json", "src/ml_experiment/run.py",
-                  "tests/test_experiment.py", "README.md", ".gitignore"],
+        "files": [".gitignore", "README.md", "pyproject.toml",
+                  "requirements.txt", "requirements-dev.txt",
+                  "configs/experiment.json",
+                  "src/ml_experiment/__init__.py",
+                  "src/ml_experiment/__main__.py",
+                  "src/ml_experiment/run.py",
+                  "tests/test_experiment.py"],
         "pins": ["requirements.txt", "requirements-dev.txt"],
     },
     "sklearn-project": {
-        "files": ["pyproject.toml", "requirements.txt", "requirements-dev.txt",
-                  "src/sklearn_project/model.py", "src/sklearn_project/train.py",
-                  "tests/test_model.py", "README.md", ".gitignore"],
+        "files": [".gitignore", "README.md", "pyproject.toml",
+                  "requirements.txt", "requirements-dev.txt",
+                  "src/sklearn_project/__init__.py",
+                  "src/sklearn_project/model.py",
+                  "src/sklearn_project/train.py",
+                  "tests/test_model.py"],
         "pins": ["requirements.txt", "requirements-dev.txt"],
     },
     "pytorch-project": {
-        "files": ["pyproject.toml", "requirements.txt", "requirements-dev.txt",
-                  "requirements-torch-cpu.txt", "src/pytorch_project/model.py",
-                  "tests/test_smoke.py", "README.md", ".gitignore"],
+        "files": [".gitignore", "README.md", "pyproject.toml",
+                  "requirements.txt", "requirements-dev.txt",
+                  "requirements-torch-cpu.txt",
+                  "src/pytorch_project/__init__.py",
+                  "src/pytorch_project/model.py",
+                  "tests/test_smoke.py"],
         "pins": ["requirements-dev.txt"],
     },
 }
@@ -756,8 +769,19 @@ class ProfileAiMlTest(unittest.TestCase):
             for forbidden in ("sudo", "pacman -S", "curl ", "| sh", "| bash"):
                 self.assertNotIn(forbidden, script_text, f"comando prohibido en {script}")
             template = wdir / "template"
+            actual_files = {
+                p.relative_to(template).as_posix()
+                for p in template.rglob("*")
+                if p.is_file()
+            }
+            self.assertEqual(
+                actual_files, set(spec["files"]),
+                f"{workflow}: archivos de plantilla ausentes o inesperados",
+            )
             for rel in spec["files"]:
-                self.assertTrue((template / rel).is_file(), f"{workflow}: falta {rel}")
+                path = template / rel
+                self.assertTrue(path.is_file(), f"{workflow}: falta {rel}")
+                self.assertGreater(path.stat().st_size, 0, f"{workflow}: {rel} vacio")
             readme = (template / "README.md").read_text(encoding="utf-8")
             self.assertIn("source .venv/bin/activate", readme)
             self.assertIn("deactivate", readme)
@@ -802,6 +826,43 @@ class ProfileAiMlTest(unittest.TestCase):
         ):
             self.assertIn(token, workflows_readme)
         self.assertIn("no se afirma", workflows_readme.lower())
+
+    def test_workflow_template_sources_are_tracked_in_git(self):
+        git = shutil.which("git")
+        if not git or not (ROOT / ".git").exists():
+            self.skipTest("sin checkout git; no se puede comprobar tracking")
+        probe = subprocess.run(
+            [git, "-C", str(ROOT), "rev-parse", "--is-inside-work-tree"],
+            capture_output=True, text=True,
+        )
+        if probe.returncode != 0:
+            self.skipTest("no es arbol de trabajo git")
+        expected = []
+        for workflow, spec in WORKFLOWS.items():
+            expected.extend(
+                f"profiles/ai-ml/workflows/{workflow}/template/{rel}"
+                for rel in spec["files"]
+            )
+        tracked = subprocess.run(
+            [git, "-C", str(ROOT), "ls-files", "--", *expected],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(tracked.returncode, 0, tracked.stderr)
+        tracked_files = set(tracked.stdout.splitlines())
+        missing = sorted(set(expected) - tracked_files)
+        self.assertEqual(
+            missing, [],
+            f"archivos de plantillas no versionados (revisar .gitignore src/): {missing}",
+        )
+        for rel in expected:
+            path = ROOT / rel
+            self.assertTrue(path.is_file(), rel)
+            self.assertGreater(path.stat().st_size, 0, rel)
+
+    def test_no_generated_or_ignored_artifacts_in_profile(self):
+        for path in PROFILE_DIR.rglob("*"):
+            self.assertNotIn(path.name, {"__pycache__", ".venv", ".pytest_cache"})
+            self.assertNotIn(path.suffix.lower(), {".pyc", ".pyo", ".pkg.tar.zst"})
 
     def test_workflows_verify_real_temp_venvs_offline(self):
         proc = subprocess.run(
