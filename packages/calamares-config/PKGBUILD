@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Maintainer: Zankouria Linux contributors <build@zankouria.invalid>
+pkgname=zankouria-calamares-config
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Calamares configuration, module settings and target hooks for Zankouria Linux"
+arch=('any')
+url="https://zankouria.example"
+license=('GPL-3.0-or-later')
+depends=(
+    'zankouria-calamares'
+    'zankouria-branding'
+    'bash'
+    'coreutils'
+    'gawk'
+    'grep'
+    'sed'
+    'pacman'
+    'archlinux-keyring'
+    'systemd'
+)
+optdepends=()
+backup=()
+source=("zankouria-calamares-config-$pkgver.tar.gz" 'NOTICE')
+sha256sums=(
+    '89201bc1d5e962831eab5d35bc0e2f99b0555386e7f27ebd349c0139d89ab1e9'
+    'e3bb2f3be91c08a26798e33d5ea75be7d5234f5cde8fe674cb75df19a6740d01'
+)
+
+package() {
+    local src="$srcdir/zankouria-calamares-config-$pkgver"
+
+    install -Dm644 "$src/etc/calamares/settings.conf" \
+        "$pkgdir/etc/calamares/settings.conf"
+    local module
+    for module in "$src/etc/calamares/modules/"*.conf; do
+        install -Dm644 "$module" \
+            "$pkgdir/etc/calamares/modules/$(basename "$module")"
+    done
+
+    install -Dm755 "$src/usr/lib/zankouria/calamares/install-microcode.sh" \
+        "$pkgdir/usr/lib/zankouria/calamares/install-microcode.sh"
+    install -Dm755 "$src/usr/lib/zankouria/calamares/finalize-target.sh" \
+        "$pkgdir/usr/lib/zankouria/calamares/finalize-target.sh"
+    install -Dm755 "$src/usr/lib/zankouria/calamares/write-profile-selection.sh" \
+        "$pkgdir/usr/lib/zankouria/calamares/write-profile-selection.sh"
+    install -Dm755 "$src/usr/lib/zankouria/calamares/install-kernel.sh" \
+        "$pkgdir/usr/lib/zankouria/calamares/install-kernel.sh"
+
+    install -Dm644 "$src/usr/share/doc/zankouria-calamares-config/README.md" \
+        "$pkgdir/usr/share/doc/zankouria-calamares-config/README.md"
+    install -Dm644 "$src/usr/share/doc/zankouria-calamares-config/PRUEBAS.md" \
+        "$pkgdir/usr/share/doc/zankouria-calamares-config/PRUEBAS.md"
+
+    install -Dm644 "$srcdir/NOTICE" \
+        "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
+}

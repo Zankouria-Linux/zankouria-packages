@@ -1,0 +1,12 @@
+Zankouria Linux Calamares configuration
+Copyright (C) 2026 Zankouria Linux contributors
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Este paquete contiene configuración propia de Calamares para Zankouria Linux
+(settings.conf, módulos oficiales configurados, scripts de selección de
+microcódigo y finalización del destino, y documentación). No contiene archivos
+del paquete upstream de Calamares ni recursos gráficos de marca; el branding
+Calamares lo aporta zankouria-branding en /usr/share/calamares/branding/zankouria.
+
+Zankouria Linux está basada en Arch Linux y no está afiliada ni patrocinada por el
+proyecto Arch Linux ni por el proyecto Calamares.
