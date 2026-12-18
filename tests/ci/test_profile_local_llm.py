@@ -63,7 +63,7 @@ OFFICIAL_SOURCES = {"core", "extra", "multilib", "zankouria"}
 LICENSE_CLASSES = {"FOSS", "Mixed", "Proprietary", "Unknown"}
 ROLES = {"required", "recommended", "optional"}
 WEIGHT_SUFFIXES = {".gguf", ".safetensors", ".bin", ".pt", ".pth", ".onnx", ".ckpt", ".pkl"}
-ALLOWED_SUFFIXES = {".yaml", ".yml", ".md", ".json"}
+ALLOWED_SUFFIXES = {".yaml", ".yml", ".md", ".json", ".py", ".env"}
 GPU_PROTECTED = (
     r"^nvidia(?:-|$)",
     r"^lib32-nvidia(?:-|$)",
@@ -268,25 +268,51 @@ class LocalLlmProfileTest(unittest.TestCase):
             self.assertIn(path.suffix.lower(), ALLOWED_SUFFIXES, f"archivo no permitido: {path}")
         schema = json.loads((MODELS_DIR / "model-metadata.schema.json").read_text(encoding="utf-8"))
         self.assertEqual(schema["$schema"], "https://json-schema.org/draft/2020-12/schema")
+        self.assertTrue(schema["$id"].startswith("urn:zankouria:"))
         self.assertIs(schema["additionalProperties"], False)
         required = set(schema["required"])
         self.assertTrue(
-            {"id", "format", "source", "size_bytes", "license", "checksum", "provenance"}
+            {
+                "id",
+                "format",
+                "quantization",
+                "source",
+                "size_bytes",
+                "license",
+                "checksum",
+                "provenance",
+                "available",
+                "recommended_hardware",
+            }
             <= required
         )
         props = schema["properties"]
         self.assertIn("gguf", props["format"]["enum"])
+        self.assertIn("available", props)
+        self.assertIn("recommended_hardware", props)
         self.assertIn("sha256", props["checksum"]["properties"]["algorithm"]["const"])
         self.assertIn("license", props)
         self.assertIn("size_bytes", props)
         example = json.loads((MODELS_DIR / "example-metadata.json").read_text(encoding="utf-8"))
         self.assertTrue(required <= set(example))
+        self.assertIs(example["available"], False)
+        self.assertTrue(example["unavailable_reason"].strip())
         self.assertEqual(example["checksum"]["algorithm"], "sha256")
         self.assertRegex(example["checksum"]["value"], r"^[0-9a-f]{64}$")
-        self.assertIn("example.invalid", example["source"]["model_card_url"])
-        self.assertIn("example.invalid", example["license"]["url"])
+        self.assertIs(example["license"]["redistribution_allowed"], False)
         self.assertNotIn("artifact_url", example["source"])
+        self.assertNotIn("model_card_url", example["source"])
+        self.assertNotIn("url", example["license"])
+        self.assertIn("min_ram_gb", example["recommended_hardware"])
         self.assertNotIn("download", json.dumps(example).lower().replace("model-card", ""))
+        # Sin URLs ficticias .invalid en el perfil (ni plantillas ni fixture).
+        for profile_file in files:
+            if profile_file.suffix.lower() in {".md", ".json", ".yaml", ".yml", ".env"}:
+                text = profile_file.read_text(encoding="utf-8")
+                self.assertIsNone(
+                    re.search(r"https?://[^\"'\s)]*\.invalid", text),
+                    f"URL .invalid en {profile_file}",
+                )
         docs = "\n".join(
             p.read_text(encoding="utf-8") for p in DOCS_DIR.glob("*.md")
         )

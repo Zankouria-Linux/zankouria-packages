@@ -1,5 +1,5 @@
 # Inventario verificado del perfil local-llm (2026-12-17).
-# El catalogo central `profiles/catalog/verified-packages.yaml` (Agente 1) es la
+# El catalogo central `profiles/catalog/verified-packages.yaml` es la
 # unica fuente que valida `profile.yaml`; este archivo documenta el inventario
 # ampliado del perfil, incluidos backends GPU y prerequisitos que aun no estan
 # en el catalogo central. No incluye pesos de modelos ni binarios.

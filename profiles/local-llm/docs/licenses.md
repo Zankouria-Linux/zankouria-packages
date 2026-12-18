@@ -54,3 +54,7 @@ Resumen de licencias declaradas por AUR RPC v5:
    `redistribution_allowed` y `acceptance_required` se registran en
    [`../models/model-metadata.schema.json`](../models/model-metadata.schema.json).
 5. No se usan scripts remotos no auditados ni descargas silenciosas.
+6. El fixture [`../models/example-metadata.json`](../models/example-metadata.json)
+   solo contiene metadatos (`available: false`), no pesos ni licencia de uso de
+   un modelo; no se descarga. El gestor [`../tools/model-manager.py`](../tools/model-manager.py)
+   rechaza licencias `Unknown`/ausentes y no incluye fuentes ficticias.
