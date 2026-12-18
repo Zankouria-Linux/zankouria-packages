@@ -209,14 +209,14 @@ remove_live_only_packages() {
         python-cryptography
         python-cffi
         python-wheel
-        python-markdown-it-py
         python-mdit_py_plugins
+        python-markdown-it-py
+        python-mdurl
+        python-pygments
         python-annotated-types
         python-typing_extensions
         python-linkify-it-py
         python-platformdirs
-        python-mdurl
-        python-pygments
         python-attrs
         python-filelock
         python-pycparser
@@ -243,13 +243,25 @@ remove_live_only_packages() {
         syslinux
         zankouria-keyring
     )
-    local pkg
-    for pkg in "${packages[@]}"; do
-        if chroot "$root" /usr/bin/pacman -Qq "$pkg" >/dev/null 2>&1; then
-            chroot "$root" /usr/bin/pacman -R --noconfirm "$pkg" >/dev/null || \
-                die "no se pudo retirar paquete live-only del destino: $pkg"
-        fi
+    local pkg progress=1
+    local -a pending=()
+    while [ "${#packages[@]}" -gt 0 ] && [ "$progress" -eq 1 ]; do
+        progress=0
+        pending=()
+        for pkg in "${packages[@]}"; do
+            if ! chroot "$root" /usr/bin/pacman -Qq "$pkg" >/dev/null 2>&1; then
+                continue
+            fi
+            if chroot "$root" /usr/bin/pacman -R --noconfirm "$pkg" >/dev/null 2>&1; then
+                progress=1
+            else
+                pending+=("$pkg")
+            fi
+        done
+        packages=("${pending[@]}")
     done
+    [ "${#packages[@]}" -eq 0 ] || \
+        die "no se pudieron retirar paquetes live-only del destino: ${packages[*]}"
 }
 
 remove_live_files() {
