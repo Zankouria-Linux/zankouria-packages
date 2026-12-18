@@ -1,129 +1,41 @@
-"""Perfiles Zankouria: lectura, validación, resolución, check, plan e instalación seca.
+"""Adaptador CLI al validador central instalado y transacción segura de perfiles.
 
-Contrato de perfiles v1.0 (Zankouria packages): manifiestos YAML en
-``profiles/<id>/profile.yaml`` (add-ons en ``profiles/addons/<id>/profile.yaml``)
-y catálogo verificado en ``profiles/catalog/verified-packages.yaml``.
-Consulta y planificación son solo lectura y no requieren root. La aplicación
-real de cambios queda detrás de ``StrategicBackend`` (modo seco): nunca ejecuta
-pacman ni escribe en el sistema.
+La única autoridad de reglas es `/usr/share/zankouria/profiles/validate_profiles.py`
+(empaquetado por `zankouria-profiles`). Este módulo NO recodifica reglas de
+schema, dependencias, licencias, hardware, GPU, multilib ni repositorios: carga
+el validador instalado por ruta explícita/instalada (sin fallback a Git) y
+orquesta estado, formato y transacción pacman.
+
+Estado root-owned: `/var/lib/zankouria/profiles/state.json` (escritura atómica).
+Selección pendiente de instaladores: `/etc/zankouria/profile-selection.json`.
 """
 
 from __future__ import annotations
 
-import fnmatch
+import hashlib
+import importlib.util
+import json
 import os
-import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
 from pathlib import Path
 
-from .util import run
+from . import system
+from .repo import repo_summary
+from .util import human_bytes, run
 
-try:
-    import yaml
-except ImportError:  # pragma: no cover - se prueba con mock
-    yaml = None
-
-SCHEMA_VERSION = "1.0"
-PROFILE_KINDS = {
-    "base",
-    "development",
-    "ai-ml",
-    "data-engineering",
-    "local-llm",
-    "gaming",
-    "gpu-compute",
-}
-SOURCES = {"core", "extra", "multilib", "zankouria", "AUR revisado", "upstream"}
-PACMAN_SOURCES = {"core", "extra", "multilib", "zankouria"}
-LICENSE_CLASSES = ("FOSS", "Mixed", "Proprietary", "Unknown")
-NONFREE_CLASSES = ("Mixed", "Proprietary")
+DEFAULT_PROFILES_ROOT = "/usr/share/zankouria/profiles"
+DEFAULT_STATE_DIR = "/var/lib/zankouria/profiles"
+DEFAULT_SELECTION_PATH = "/etc/zankouria/profile-selection.json"
 ROLES = ("required", "recommended", "optional")
 ROLE_RANK = {"required": 3, "recommended": 2, "optional": 1}
-GPU_VENDORS = {"amd", "intel", "nvidia"}
-GPU_STACKS = {"amd": "rocm", "nvidia": "cuda", "intel": "oneapi"}
-ZANKOURIA_PROFILE_PACKAGES = {
-    "zankouria-base",
-    "zankouria-cli",
-    "zankouria-branding",
-    "zankouria-kde-theme",
-    "zankouria-wallpapers",
-}
-GPU_PROTECTED = {
-    "nvidia": (
-        "nvidia*",
-        "lib32-nvidia*",
-        "opencl-nvidia",
-        "cuda",
-        "cudnn",
-        "nccl",
-        "cudss",
-        "cutensor*",
-        "tensorrt*",
-    ),
-    "amd": (
-        "rocm-*",
-        "hip-*",
-        "rocminfo",
-        "amdsmi",
-        "hsa-rocr",
-        "comgr",
-        "miopen*",
-        "rocblas*",
-        "rocfft*",
-        "rocsolver*",
-        "rocsparse*",
-        "roctracer*",
-        "rocprofiler*",
-    ),
-    "intel": (
-        "intel-compute-runtime*",
-        "intel-oneapi*",
-        "level-zero*",
-        "oneapi*",
-        "intel-pti*",
-        "intel-level-zero*",
-        "intel-opencl*",
-    ),
-}
-PROFILE_KEYS = {
-    "schema_version",
-    "id",
-    "name",
-    "description",
-    "kind",
-    "default_enabled",
-    "depends_on",
-    "conflicts_with",
-    "packages",
-    "hardware_requirements",
-    "warnings",
-    "documentation",
-}
-PACKAGE_KEYS = {
-    "name",
-    "source",
-    "license_class",
-    "role",
-    "dependencies",
-    "hardware_conditions",
-    "justification",
-}
-HARDWARE_KEYS = {
-    "architectures",
-    "min_ram_gb",
-    "min_disk_gb",
-    "requires_gpu",
-    "gpu_vendors",
-    "notes",
-}
-GPU_ADDON_KEYS = {
-    "vendor",
-    "compute_stack",
-    "driver_auto_install",
-    "requires_explicit_consent",
-    "driver_packages",
-}
-ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+NONFREE_CLASSES = ("Mixed", "Proprietary")
+PACKAGE_NAME_SAFE = set("abcdefghijklmnopqrstuvwxyz0123456789@._+-")
+_UNSET = object()
+_VALIDATORS: dict[str, tuple[int, object]] = {}
 
 
 class ProfileError(Exception):
@@ -132,862 +44,1152 @@ class ProfileError(Exception):
         self.code = code
         self.message = message
 
-
-def _fail(code: str, message: str) -> None:
-    raise ProfileError(code, message)
-
-
-def _is_number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    def __str__(self) -> str:
+        return f"{self.code}: {self.message}"
 
 
-def _is_str_list(value: object) -> bool:
-    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+# ---------------------------------------------------------------------------
+# Resolución de rutas y carga del validador central instalado
 
 
-def _is_nonempty_str_list(value: object) -> bool:
-    return _is_str_list(value) and all(item.strip() for item in value)
+def profiles_root(explicit=None) -> str:
+    """Raíz de perfiles: flag explícito -> env override documentado -> instalado.
 
-
-def _has_duplicates(items: list) -> bool:
-    return len(items) != len(set(items))
-
-
-def default_profiles_dir() -> str:
-    env = os.environ.get("ZANKOURIA_PROFILES_DIR")
+    Sin override se usa exactamente `/usr/share/zankouria/profiles`; nunca hay
+    fallback a Git/worktree/cwd/profiles del repo.
+    """
+    if explicit:
+        return str(explicit)
+    env = os.environ.get("ZANKOURIA_PROFILES_ROOT") or os.environ.get(
+        "ZANKOURIA_PROFILES_DIR"
+    )
     if env:
         return env
-    candidates = [Path("/usr/share/zankouria/profiles")]
-    module = Path(__file__).resolve()
-    if len(module.parents) > 4:
-        candidates.append(module.parents[4] / "profiles")
-    candidates.append(Path.cwd() / "profiles")
-    for candidate in candidates:
-        if candidate.is_dir():
-            return str(candidate)
-    return "/usr/share/zankouria/profiles"
+    return DEFAULT_PROFILES_ROOT
 
 
 def catalog_dir(profiles_dir=None) -> str:
-    return str(profiles_dir) if profiles_dir else default_profiles_dir()
+    return profiles_root(profiles_dir)
 
 
 def state_dir_path(state_dir=None) -> str:
     if state_dir:
         return str(state_dir)
-    return os.environ.get("ZANKOURIA_PROFILE_STATE_DIR", "/var/lib/zankouria/profiles")
+    return os.environ.get("ZANKOURIA_PROFILE_STATE_DIR", DEFAULT_STATE_DIR)
 
 
-_state_dir = state_dir_path
+def _state_dir(state_dir=None) -> str:
+    return state_dir_path(state_dir)
 
 
-def _load_yaml(path: Path) -> dict:
-    if yaml is None:
-        _fail("PYYAML_MISSING", "PyYAML no está disponible; instala python-yaml para leer perfiles")
+def state_file_path(state_dir=None) -> Path:
+    return Path(state_dir_path(state_dir)) / "state.json"
+
+
+def selection_path(explicit=None) -> Path:
+    if explicit:
+        return Path(explicit)
+    env = os.environ.get("ZANKOURIA_PROFILE_SELECTION_PATH")
+    if env:
+        return Path(env)
+    return Path(DEFAULT_SELECTION_PATH)
+
+
+def load_validator(root=None):
+    """Carga y cachea el validador central instalado en la raíz de perfiles."""
+    root_path = Path(profiles_root(root))
+    if not root_path.is_dir():
+        raise ProfileError(
+            "PROFILES_DIR_MISSING",
+            f"no se encontró el catálogo de perfiles instalado en {root_path}; "
+            "instala el paquete zankouria-profiles o usa --profiles-root",
+        )
+    validator_path = root_path / "validate_profiles.py"
+    if not validator_path.is_file():
+        raise ProfileError(
+            "VALIDATOR_MISSING",
+            f"no se encontró el validador central en {validator_path}; "
+            "instala/actualiza el paquete zankouria-profiles",
+        )
+    key = str(validator_path.resolve())
+    mtime = validator_path.stat().st_mtime_ns
+    cached = _VALIDATORS.get(key)
+    if cached and cached[0] == mtime:
+        return cached[1]
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
+    module_name = f"zankouria_central_validate_profiles_{digest}"
     try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        _fail("PROFILE_READ_ERROR", f"no se pudo leer {path}: {exc}")
+        spec = importlib.util.spec_from_file_location(module_name, validator_path)
+        if spec is None or spec.loader is None:
+            raise ImportError("spec nulo")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
+    except Exception as exc:
+        raise ProfileError(
+            "VALIDATOR_INVALID",
+            f"no se pudo cargar el validador central {validator_path}: {type(exc).__name__}: {exc}",
+        ) from exc
+    _VALIDATORS[key] = (mtime, module)
+    return module
+
+
+def load_assets(root=None):
+    v = load_validator(root)
+    pdir = Path(profiles_root(root))
     try:
-        data = yaml.safe_load(raw)
-    except Exception as exc:  # yaml.YAMLError y errores de parser
-        _fail("YAML_INVALID", f"YAML inválido en {path}: {exc}")
-    if not isinstance(data, dict):
-        _fail("YAML_INVALID", f"{path} no contiene un objeto YAML")
-    return data
-
-
-def _validate_catalog_entry(entry: object, index: int) -> dict:
-    where = f"catálogo entrada #{index}"
-    if not isinstance(entry, dict):
-        _fail("CATALOG_INVALID", f"{where}: debe ser un objeto")
-    name = entry.get("name")
-    if not isinstance(name, str) or not name.strip():
-        _fail("CATALOG_INVALID", f"{where}: name inválido")
-    where = f"catálogo paquete {name}"
-    source = entry.get("source")
-    if source not in SOURCES:
-        _fail("CATALOG_INVALID", f"{where}: source inválido {source!r}")
-    license_class = entry.get("license_class")
-    if license_class not in ("FOSS", "Mixed", "Proprietary"):
-        _fail("CATALOG_INVALID", f"{where}: license_class inválido {license_class!r}")
-    license_raw = entry.get("license_raw")
-    if not _is_nonempty_str_list(license_raw):
-        _fail("CATALOG_INVALID", f"{where}: license_raw debe ser lista de strings no vacía")
-    version_checked = entry.get("version_checked")
-    if not isinstance(version_checked, str) or not version_checked.strip():
-        _fail("CATALOG_INVALID", f"{where}: version_checked inválido")
-    checked_at = entry.get("checked_at")
-    if not isinstance(checked_at, str) or not DATE_RE.match(checked_at):
-        _fail("CATALOG_INVALID", f"{where}: checked_at debe ser YYYY-MM-DD")
-    url = entry.get("url")
-    if not isinstance(url, str) or not url.startswith("https://"):
-        _fail("CATALOG_INVALID", f"{where}: url debe empezar por https://")
-    size = entry.get("installed_size_bytes")
-    if size is not None and (not isinstance(size, int) or isinstance(size, bool) or size < 0):
-        _fail("CATALOG_INVALID", f"{where}: installed_size_bytes debe ser entero >= 0 o null")
-    return {
-        "name": name,
-        "source": source,
-        "license_class": license_class,
-        "license_raw": list(license_raw),
-        "version_checked": version_checked,
-        "checked_at": checked_at,
-        "url": url,
-        "installed_size_bytes": size,
-        "notes": entry.get("notes", ""),
-    }
-
-
-def load_catalog(profiles_dir, required: bool = True) -> dict[str, dict] | None:
-    path = Path(catalog_dir(profiles_dir)) / "catalog" / "verified-packages.yaml"
-    if not path.is_file():
-        if required:
-            _fail("CATALOG_MISSING", f"no se encontró catálogo verificado en {path}")
-        return None
-    data = _load_yaml(path)
-    if data.get("schema_version") != SCHEMA_VERSION:
-        _fail(
-            "UNSUPPORTED_SCHEMA_VERSION",
-            f"catálogo con schema_version {data.get('schema_version')!r}; se espera {SCHEMA_VERSION!r}",
+        catalog, profiles = v.validate_all(
+            pdir, pdir / "catalog" / "verified-packages.yaml"
         )
-    entries = data.get("packages")
-    if not isinstance(entries, list):
-        _fail("CATALOG_INVALID", "catálogo sin lista packages")
-    catalog: dict[str, dict] = {}
-    for index, entry in enumerate(entries, start=1):
-        item = _validate_catalog_entry(entry, index)
-        if item["name"] in catalog:
-            _fail("CATALOG_INVALID", f"paquete duplicado en catálogo: {item['name']}")
-        catalog[item["name"]] = item
-    return catalog
+    except v.ProfileError as exc:
+        raise ProfileError(exc.code, exc.message) from exc
+    return v, pdir, catalog, profiles
 
 
-def _discover_profile_paths(root: Path) -> list[Path]:
-    if not root.is_dir():
-        return []
-    return sorted(path for path in root.rglob("profile.yaml") if path.is_file())
-
-
-def _validate_package(entry: object, index: int, profile_id: str) -> dict:
-    where = f"perfil {profile_id}, paquete #{index}"
-    if not isinstance(entry, dict):
-        _fail("PACKAGE_INVALID", f"{where}: debe ser un objeto")
-    missing = PACKAGE_KEYS - set(entry)
-    if missing:
-        _fail("PACKAGE_INVALID", f"{where}: faltan campos {sorted(missing)}")
-    extra = set(entry) - PACKAGE_KEYS
-    if extra:
-        _fail("PACKAGE_INVALID", f"{where}: campos no permitidos {sorted(extra)}")
-    name = entry["name"]
-    if not isinstance(name, str) or not name.strip():
-        _fail("PACKAGE_INVALID", f"{where}: name inválido")
-    where = f"perfil {profile_id}, paquete {name}"
-    source = entry["source"]
-    if source not in SOURCES:
-        _fail("PACKAGE_INVALID", f"{where}: source inválido {source!r}")
-    license_class = entry["license_class"]
-    if license_class not in LICENSE_CLASSES:
-        _fail("PACKAGE_INVALID", f"{where}: license_class inválido {license_class!r}")
-    if license_class == "Unknown":
-        _fail("LICENSE_UNKNOWN_FORBIDDEN", f"{where}: licencia Unknown prohibida")
-    role = entry["role"]
-    if role not in ROLES:
-        _fail("PACKAGE_INVALID", f"{where}: role inválido {role!r}")
-    dependencies = entry["dependencies"]
-    if not _is_nonempty_str_list(dependencies) and not (isinstance(dependencies, list) and not dependencies):
-        _fail("PACKAGE_INVALID", f"{where}: dependencies debe ser lista de strings no vacíos")
-    if _has_duplicates(dependencies) or name in dependencies:
-        _fail("PACKAGE_INVALID", f"{where}: dependencies duplicadas o autorreferencia")
-    hardware_conditions = entry["hardware_conditions"]
-    if not isinstance(hardware_conditions, list) or not all(
-        isinstance(item, str) for item in hardware_conditions
-    ):
-        _fail("PACKAGE_INVALID", f"{where}: hardware_conditions debe ser lista de strings")
-    justification = entry["justification"]
-    if not isinstance(justification, str) or not justification.strip():
-        _fail("PACKAGE_INVALID", f"{where}: justification vacía")
-    if source == "AUR revisado":
-        _fail("SOURCE_NOT_ADMISSIBLE", f"{where}: AUR no es fuente admitida en perfiles activos")
-    if source == "upstream" and role == "required":
-        _fail("SOURCE_NOT_ADMISSIBLE", f"{where}: upstream solo puede ser recommended/optional")
-    if source == "zankouria" and name not in ZANKOURIA_PROFILE_PACKAGES:
-        _fail("ZANKOURIA_PACKAGE_NOT_ADMISSIBLE", f"{where}: paquete zankouria no admitido")
-    for vendor, patterns in GPU_PROTECTED.items():
-        if any(fnmatch.fnmatch(name, pattern) for pattern in patterns):
-            entry = dict(entry)
-            entry["_gpu_vendor"] = vendor
-            break
-    return dict(entry)
-
-
-def _validate_hardware(raw: object, profile_id: str) -> dict:
-    where = f"perfil {profile_id}, hardware_requirements"
-    if not isinstance(raw, dict):
-        _fail("HARDWARE_INVALID", f"{where}: debe ser un objeto")
-    if set(raw) != HARDWARE_KEYS:
-        _fail(
-            "HARDWARE_INVALID",
-            f"{where}: campos obligatorios/exactos {sorted(HARDWARE_KEYS)}, recibidos {sorted(raw)}",
-        )
-    architectures = raw["architectures"]
-    if not _is_nonempty_str_list(architectures) or _has_duplicates(architectures):
-        _fail("HARDWARE_INVALID", f"{where}: architectures inválido")
-    min_ram_gb = raw["min_ram_gb"]
-    min_disk_gb = raw["min_disk_gb"]
-    if not _is_number(min_ram_gb) or min_ram_gb < 0:
-        _fail("HARDWARE_INVALID", f"{where}: min_ram_gb inválido")
-    if not _is_number(min_disk_gb) or min_disk_gb < 0:
-        _fail("HARDWARE_INVALID", f"{where}: min_disk_gb inválido")
-    requires_gpu = raw["requires_gpu"]
-    if not isinstance(requires_gpu, bool):
-        _fail("HARDWARE_INVALID", f"{where}: requires_gpu debe ser bool")
-    gpu_vendors = raw["gpu_vendors"]
-    if (
-        not _is_str_list(gpu_vendors)
-        or _has_duplicates(gpu_vendors)
-        or any(vendor not in GPU_VENDORS for vendor in gpu_vendors)
-    ):
-        _fail("HARDWARE_INVALID", f"{where}: gpu_vendors inválido")
-    if requires_gpu and not gpu_vendors:
-        _fail("HARDWARE_INVALID", f"{where}: requires_gpu=true exige gpu_vendors no vacío")
-    if not requires_gpu and gpu_vendors:
-        _fail("HARDWARE_INVALID", f"{where}: requires_gpu=false exige gpu_vendors vacío")
-    notes = raw["notes"]
-    if not _is_str_list(notes):
-        _fail("HARDWARE_INVALID", f"{where}: notes debe ser lista de strings")
-    return {
-        "architectures": list(architectures),
-        "min_ram_gb": min_ram_gb,
-        "min_disk_gb": min_disk_gb,
-        "requires_gpu": requires_gpu,
-        "gpu_vendors": list(gpu_vendors),
-        "notes": list(notes),
-    }
-
-
-def _validate_gpu_addon(raw: object, profile: dict) -> dict:
-    profile_id = profile["id"]
-    where = f"perfil {profile_id}, gpu_addon"
-    if not isinstance(raw, dict) or set(raw) != GPU_ADDON_KEYS:
-        _fail("GPU_ADDON_INVALID", f"{where}: campos obligatorios/exactos {sorted(GPU_ADDON_KEYS)}")
-    vendor = raw["vendor"]
-    if vendor not in GPU_VENDORS:
-        _fail("GPU_ADDON_INVALID", f"{where}: vendor inválido")
-    if raw["compute_stack"] != GPU_STACKS[vendor]:
-        _fail("GPU_ADDON_INVALID", f"{where}: compute_stack incoherente con vendor")
-    if raw["driver_auto_install"] is not False:
-        _fail("DRIVER_AUTO_INSTALL_FORBIDDEN", f"{where}: driver_auto_install debe ser false")
-    if not isinstance(raw["requires_explicit_consent"], bool):
-        _fail("GPU_ADDON_INVALID", f"{where}: requires_explicit_consent debe ser bool")
-    has_nonfree = any(pkg["license_class"] in NONFREE_CLASSES for pkg in profile["packages"])
-    if raw["requires_explicit_consent"] != has_nonfree:
-        _fail(
-            "GPU_ADDON_INVALID",
-            f"{where}: requires_explicit_consent debe ser {str(has_nonfree).lower()} según licencias",
-        )
-    package_names = {pkg["name"] for pkg in profile["packages"]}
-    driver_packages = raw["driver_packages"]
-    if not _is_str_list(driver_packages) or _has_duplicates(driver_packages):
-        _fail("GPU_ADDON_INVALID", f"{where}: driver_packages inválido")
-    if any(name not in package_names for name in driver_packages):
-        _fail("GPU_ADDON_INVALID", f"{where}: driver_packages debe estar declarado en packages")
-    hardware = profile["hardware_requirements"]
-    if not hardware["requires_gpu"] or vendor not in hardware["gpu_vendors"]:
-        _fail("GPU_ADDON_INVALID", f"{where}: hardware_requirements debe exigir GPU {vendor}")
-    for pkg in profile["packages"]:
-        protected_vendor = pkg.get("_gpu_vendor")
-        if protected_vendor and protected_vendor != vendor:
-            _fail(
-                "GPU_ADDON_INCOHERENT",
-                f"{where}: paquete {pkg['name']} corresponde a {protected_vendor}, no a {vendor}",
-            )
-    return {
-        "vendor": vendor,
-        "compute_stack": raw["compute_stack"],
-        "driver_auto_install": False,
-        "requires_explicit_consent": raw["requires_explicit_consent"],
-        "driver_packages": list(driver_packages),
-    }
-
-
-def load_profile(path: Path, catalog: dict[str, dict] | None = None) -> dict:
-    raw = _load_yaml(path)
-    if raw.get("schema_version") != SCHEMA_VERSION:
-        _fail(
-            "UNSUPPORTED_SCHEMA_VERSION",
-            f"{path}: schema_version {raw.get('schema_version')!r}; se espera {SCHEMA_VERSION!r}",
-        )
-    missing = PROFILE_KEYS - set(raw)
-    if missing:
-        _fail("PROFILE_INVALID", f"{path}: faltan campos {sorted(missing)}")
-    kind = raw["kind"]
-    if kind not in PROFILE_KINDS:
-        _fail("PROFILE_INVALID", f"{path}: kind inválido {kind!r}")
-    required_keys = set(PROFILE_KEYS) | ({"gpu_addon"} if kind == "gpu-compute" else set())
-    if "gpu_addon" in raw and kind != "gpu-compute":
-        _fail("GPU_ADDON_FORBIDDEN", f"{path}: gpu_addon solo permitido en kind gpu-compute")
-    explored = set(raw)
-    if explored != required_keys:
-        missing = required_keys - explored
-        extra = explored - required_keys
-        _fail(
-            "PROFILE_INVALID",
-            f"{path}: campos incorrectos (faltan {sorted(missing)}, sobran {sorted(extra)})",
-        )
-    profile_id = raw["id"]
-    if not isinstance(profile_id, str) or not ID_RE.match(profile_id):
-        _fail("PROFILE_ID_INVALID", f"{path}: id inválido {profile_id!r}")
-    if profile_id != path.parent.name:
-        _fail(
-            "PROFILE_ID_MISMATCH",
-            f"{path}: id {profile_id!r} no coincide con directorio {path.parent.name!r}",
-        )
-    name = raw["name"]
-    description = raw["description"]
-    if not isinstance(name, str) or not name.strip():
-        _fail("PROFILE_INVALID", f"{path}: name vacío")
-    if not isinstance(description, str) or not description.strip():
-        _fail("PROFILE_INVALID", f"{path}: description vacía")
-    default_enabled = raw["default_enabled"]
-    if not isinstance(default_enabled, bool):
-        _fail("PROFILE_INVALID", f"{path}: default_enabled debe ser bool")
-    if kind == "base":
-        if profile_id != "base":
-            _fail("PROFILE_INVALID", f"{path}: el perfil base debe tener id base")
-        if default_enabled is not True:
-            _fail("PROFILE_INVALID", f"{path}: el perfil base debe tener default_enabled true")
-    elif default_enabled is not False:
-        _fail("PROFILE_INVALID", f"{path}: perfil no-base debe tener default_enabled false")
-    depends_on = raw["depends_on"]
-    conflicts_with = raw["conflicts_with"]
-    for field_name, values in (("depends_on", depends_on), ("conflicts_with", conflicts_with)):
-        if not _is_nonempty_str_list(values) and not (isinstance(values, list) and not values):
-            _fail("PROFILE_INVALID", f"{path}: {field_name} debe ser lista de strings")
-        if _has_duplicates(values):
-            _fail("PROFILE_INVALID", f"{path}: {field_name} contiene duplicados")
-        if profile_id in values:
-            _fail("PROFILE_INVALID", f"{path}: {field_name} contiene autorreferencia")
-    if kind == "base" and depends_on:
-        _fail("PROFILE_INVALID", f"{path}: base no puede depender de otros perfiles")
-    packages_raw = raw["packages"]
-    if not isinstance(packages_raw, list) or not packages_raw:
-        _fail("PROFILE_INVALID", f"{path}: packages debe ser lista no vacía")
-    packages = []
-    seen = set()
-    for index, entry in enumerate(packages_raw, start=1):
-        pkg = _validate_package(entry, index, profile_id)
-        if pkg["name"] in seen:
-            _fail("DUPLICATE_PACKAGE", f"{path}: paquete duplicado {pkg['name']}")
-        seen.add(pkg["name"])
-        packages.append(pkg)
-    warnings = raw["warnings"]
-    if not _is_nonempty_str_list(warnings) and not (isinstance(warnings, list) and not warnings):
-        _fail("PROFILE_INVALID", f"{path}: warnings debe ser lista de strings")
-    documentation = raw["documentation"]
-    if not _is_nonempty_str_list(documentation) or not documentation:
-        _fail("PROFILE_INVALID", f"{path}: documentation debe ser lista no vacía")
-    for doc in documentation:
-        if doc.startswith("https://"):
-            continue
-        if (
-            doc.startswith("/")
-            or "://" in doc
-            or "\n" in doc
-            or ".." in doc.split("/")
-        ):
-            _fail("PROFILE_INVALID", f"{path}: documentación inválida {doc!r}")
-    hardware = _validate_hardware(raw["hardware_requirements"], profile_id)
-    has_nonfree = any(pkg["license_class"] in NONFREE_CLASSES for pkg in packages)
-    needs_warning = (
-        has_nonfree
-        or any(pkg["source"] in ("multilib", "upstream") for pkg in packages)
-        or kind == "gpu-compute"
-    )
-    if needs_warning and not warnings:
-        _fail("WARNINGS_REQUIRED", f"{path}: warnings no puede estar vacío para este perfil")
-    if has_nonfree:
-        for pkg in packages:
-            if pkg["license_class"] in NONFREE_CLASSES and not pkg["justification"].strip():
-                _fail("PACKAGE_INVALID", f"{path}: {pkg['name']} requiere justification")
-    multilib = [pkg for pkg in packages if pkg["source"] == "multilib"]
-    if multilib:
-        if not any(
-            "multilib" in warning.lower() and "pacman.conf" in warning.lower()
-            for warning in warnings
-        ):
-            _fail(
-                "MULTILIB_WARNING_REQUIRED",
-                f"{path}: warnings debe indicar habilitar [multilib] en pacman.conf",
-            )
-    if kind != "gpu-compute":
-        for pkg in packages:
-            if pkg.get("_gpu_vendor"):
-                _fail(
-                    "GPU_PACKAGE_OUTSIDE_ADDON",
-                    f"{path}: {pkg['name']} es paquete GPU protegido fuera de add-on gpu-compute",
-                )
-    profile = {
-        "schema_version": SCHEMA_VERSION,
-        "id": profile_id,
-        "name": name,
-        "description": description,
-        "kind": kind,
-        "default_enabled": default_enabled,
-        "depends_on": list(depends_on),
-        "conflicts_with": list(conflicts_with),
-        "packages": packages,
-        "hardware_requirements": hardware,
-        "warnings": list(warnings),
-        "documentation": list(documentation),
-    }
-    if kind == "gpu-compute":
-        profile["gpu_addon"] = _validate_gpu_addon(raw["gpu_addon"], profile)
-    for pkg in profile["packages"]:
-        pkg.pop("_gpu_vendor", None)
-    if catalog is not None:
-        _verify_profile_catalog(profile, catalog, str(path))
-    return profile
-
-
-def _verify_profile_catalog(profile: dict, catalog: dict[str, dict], where: str = "") -> None:
-    for pkg in profile["packages"]:
-        entry = catalog.get(pkg["name"])
-        if entry is None:
-            _fail(
-                "PACKAGE_NOT_VERIFIED",
-                f"{where + ': ' if where else ''}paquete {pkg['name']} ausente del catálogo verificado",
-            )
-        if entry["source"] != pkg["source"] or entry["license_class"] != pkg["license_class"]:
-            _fail(
-                "PACKAGE_METADATA_CONFLICT",
-                f"{where + ': ' if where else ''}paquete {pkg['name']} no coincide con catálogo "
-                f"(perfil {pkg['source']}/{pkg['license_class']}, "
-                f"catálogo {entry['source']}/{entry['license_class']})",
-            )
-
-
-def load_profiles(profiles_dir=None, catalog: dict[str, dict] | None = None) -> dict[str, dict]:
-    root = Path(catalog_dir(profiles_dir))
-    if not root.is_dir():
-        _fail("PROFILES_DIR_MISSING", f"no se encontró directorio de perfiles en {root}")
-    profiles: dict[str, dict] = {}
-    for path in _discover_profile_paths(root):
-        profile = load_profile(path, catalog=catalog)
-        if profile["id"] in profiles:
-            _fail("DUPLICATE_PROFILE_ID", f"id de perfil duplicado: {profile['id']}")
-        profiles[profile["id"]] = profile
-    return profiles
-
-
-def list_profiles(profiles_dir=None) -> list[dict]:
-    root = Path(catalog_dir(profiles_dir))
-    if not root.is_dir():
-        return []
-    catalog = load_catalog(root, required=False)
-    profiles = load_profiles(root, catalog=catalog)
-    return sorted(profiles.values(), key=lambda item: (item["id"] != "base", item["id"]))
-
-
-def get_profile(profiles_dir, profile_id: str, catalog=None) -> dict:
-    root = Path(catalog_dir(profiles_dir))
-    if not root.is_dir():
-        _fail("PROFILES_DIR_MISSING", f"no se encontró directorio de perfiles en {root}")
-    if catalog is None:
-        catalog = load_catalog(root, required=False)
-    items = load_profiles(root, catalog=catalog)
-    if profile_id not in items:
-        _fail("UNKNOWN_PROFILE", f"perfil desconocido: {profile_id}")
-    return items[profile_id]
+def _wrap(v, func, *args, **kwargs):
+    try:
+        return func(*args, **kwargs)
+    except v.ProfileError as exc:
+        raise ProfileError(exc.code, exc.message) from exc
 
 
 def _installed_package_names() -> set[str] | None:
-    code, output = run(["pacman", "-Qq"], timeout=10)
-    if code != 0:
-        return None
-    return {line.strip() for line in output.splitlines() if line.strip()}
+    """Consulta real `pacman -Qq` (solo lectura). Inyectable en tests."""
+    return system.installed_package_names()
 
 
-def installed_report(profiles_dir=None, state_dir=None, installed_packages=None) -> list[dict]:
-    root = Path(catalog_dir(profiles_dir))
-    profiles = load_profiles(root, catalog=load_catalog(root, required=False))
-    state = Path(_state_dir(state_dir))
-    registered_ids = set()
+def installed_package_names() -> set[str] | None:
+    return _installed_package_names()
+
+
+# ---------------------------------------------------------------------------
+# Estado y selección pendiente
+
+
+def read_state(state_dir=None, root=None) -> dict:
+    v = load_validator(root)
     try:
-        if state.is_dir():
-            for item in state.iterdir():
-                if item.is_file() and item.suffix in (".json", ".yaml", ".yml"):
-                    registered_ids.add(item.stem)
-    except OSError:
-        pass
-    installed = installed_packages if installed_packages is not None else _installed_package_names()
-    report = []
-    for profile in sorted(profiles.values(), key=lambda item: (item["id"] != "base", item["id"])):
-        required = [
-            pkg["name"]
-            for pkg in profile["packages"]
-            if pkg["role"] == "required" and pkg["source"] != "upstream"
-        ]
-        total = len(required)
-        present = None
-        if installed is not None:
-            present = sum(1 for name in required if name in installed)
-        registered = profile["id"] in registered_ids
-        if registered:
-            status = "registered"
-        elif present is None:
-            status = "unknown"
-        elif total > 0 and present == total:
-            status = "complete"
-        elif present:
-            status = "partial"
-        else:
-            status = "absent"
-        report.append(
-            {
-                "id": profile["id"],
-                "name": profile["name"],
-                "kind": profile["kind"],
-                "registered": registered,
-                "status": status,
-                "packages_present": present,
-                "packages_required": total,
-            }
+        return v.read_state(state_file_path(state_dir))
+    except v.ProfileError as exc:
+        raise ProfileError(exc.code, exc.message) from exc
+
+
+def write_state(state: dict, state_dir=None, root=None) -> None:
+    v = load_validator(root)
+    try:
+        v.write_state(state_file_path(state_dir), state)
+    except v.ProfileError as exc:
+        raise ProfileError(exc.code, exc.message) from exc
+
+
+def empty_state(v) -> dict:
+    return v.empty_state()
+
+
+def read_pending_selection(
+    root=None, selection_file=None, profiles: dict | None = None
+) -> dict:
+    v = load_validator(root)
+    path = selection_path(selection_file)
+    try:
+        return v.read_pending_selection(path, profiles=profiles)
+    except v.ProfileError as exc:
+        raise ProfileError(exc.code, exc.message) from exc
+
+
+# ---------------------------------------------------------------------------
+# Plan, estados y listado
+
+
+def _status_rows(v, profiles, catalog, installed, records, pending):
+    if installed is None:
+        # Solo list/show toleran pacman ausente mostrando estado no verificable.
+        rows = []
+        for pid in sorted(profiles, key=lambda p: (p != "base", p)):
+            rows.append(
+                {
+                    "id": pid,
+                    "name": profiles[pid]["name"],
+                    "kind": profiles[pid]["kind"],
+                    "status": "unknown",
+                    "status_label": "Unknown",
+                    "installed": False,
+                    "registered": pid in (records or {}),
+                    "intent_state": "unknown",
+                    "packages_present": None,
+                    "packages_required": None,
+                    "packages_expected": [],
+                    "missing": [],
+                    "detail": "pacman -Qq no disponible; estado real no verificable",
+                    "corrective": "",
+                    "optional_selected": [],
+                    "selection": [],
+                    "consent": {},
+                    "transaction": {},
+                }
+            )
+        return rows
+    return _wrap(
+        v,
+        v.installed_status,
+        profiles,
+        catalog,
+        installed,
+        records=records,
+        pending_selection=pending,
+    )
+
+
+def status_report(
+    profiles_dir=None,
+    state_dir=None,
+    installed_packages=_UNSET,
+    selection_file=None,
+    root=None,
+    allow_unknown_packages: bool = False,
+) -> list[dict]:
+    eff_root = root or profiles_dir
+    v, pdir, catalog, profiles = load_assets(eff_root)
+    state = read_state(state_dir=state_dir, root=eff_root)
+    pending = read_pending_selection(
+        root=eff_root, selection_file=selection_file, profiles=profiles
+    )
+    installed = (
+        _installed_package_names()
+        if installed_packages is _UNSET
+        else installed_packages
+    )
+    if installed is None and not allow_unknown_packages:
+        raise ProfileError(
+            "PACKAGE_QUERY_UNAVAILABLE",
+            "no se pudo consultar pacman -Qq; no se puede verificar el estado real",
         )
-    return report
+    return _status_rows(
+        v, profiles, catalog, installed, state.get("profiles", {}), pending
+    )
 
 
-def installed_profiles(profiles_dir=None) -> list[dict]:
-    root = Path(catalog_dir(profiles_dir))
-    if not root.is_dir():
-        return []
-    report = installed_report(root)
+def installed_report(
+    profiles_dir=None,
+    state_dir=None,
+    installed_packages=_UNSET,
+    selection_file=None,
+    root=None,
+    allow_unknown_packages: bool = False,
+) -> list[dict]:
+    return status_report(
+        profiles_dir=profiles_dir,
+        state_dir=state_dir,
+        installed_packages=installed_packages,
+        selection_file=selection_file,
+        root=root,
+        allow_unknown_packages=allow_unknown_packages,
+    )
+
+
+def installed_profiles(profiles_dir=None, **kwargs) -> list[dict]:
+    report = installed_report(profiles_dir, allow_unknown_packages=True, **kwargs)
     return [
-        item for item in report if item["registered"] or item["status"] == "complete"
+        item
+        for item in report
+        if item["status"] in ("installed", "partially_installed", "pending")
     ]
 
 
-def resolve_profiles(
+def list_profiles(
     profiles_dir=None,
-    profile_ids=(),
-    catalog: dict[str, dict] | None = None,
-    require_catalog: bool = True,
+    state_dir=None,
+    installed_packages=_UNSET,
+    selection_file=None,
+    root=None,
+) -> list[dict]:
+    eff_root = root or profiles_dir
+    v, pdir, catalog, profiles = load_assets(eff_root)
+    rows = status_report(
+        root=eff_root,
+        state_dir=state_dir,
+        installed_packages=installed_packages,
+        selection_file=selection_file,
+        allow_unknown_packages=True,
+    )
+    by_id = {row["id"]: row for row in rows}
+    items = []
+    for pid in sorted(profiles, key=lambda p: (p != "base", p)):
+        doc = dict(profiles[pid])
+        row = by_id[pid]
+        for key in (
+            "status",
+            "status_label",
+            "installed",
+            "registered",
+            "intent_state",
+            "packages_present",
+            "packages_required",
+            "missing",
+            "detail",
+            "corrective",
+        ):
+            doc[key] = row[key]
+        items.append(doc)
+    return items
+
+
+def get_profile(
+    profiles_dir=None,
+    profile_id: str = "",
+    state_dir=None,
+    installed_packages=_UNSET,
+    selection_file=None,
+    root=None,
 ) -> dict:
-    root = Path(catalog_dir(profiles_dir))
-    if not root.is_dir():
-        _fail("PROFILES_DIR_MISSING", f"no se encontró directorio de perfiles en {root}")
-    if catalog is None:
-        catalog = load_catalog(root, required=require_catalog)
-    profiles = load_profiles(root, catalog=catalog)
-    if "base" not in profiles:
-        _fail("BASE_PROFILE_MISSING", "no existe el perfil base en el catálogo")
-    requested = list(dict.fromkeys(profile_ids))
-    for profile_id in requested:
-        if profile_id not in profiles:
-            _fail("UNKNOWN_PROFILE", f"perfil desconocido: {profile_id}")
-    selected: set[str] = {"base"}
-    visiting: set[str] = set()
-    visited: set[str] = set()
+    eff_root = root or profiles_dir
+    v, pdir, catalog, profiles = load_assets(eff_root)
+    if profile_id not in profiles:
+        raise ProfileError("UNKNOWN_PROFILE", f"perfil desconocido: {profile_id}")
+    rows = status_report(
+        root=eff_root,
+        state_dir=state_dir,
+        installed_packages=installed_packages,
+        selection_file=selection_file,
+        allow_unknown_packages=True,
+    )
+    row = next(item for item in rows if item["id"] == profile_id)
+    doc = profiles[profile_id]
+    packages = []
+    for pkg in doc["packages"]:
+        entry = catalog[pkg["name"]]
+        packages.append(
+            {
+                **pkg,
+                "license_raw": list(entry.get("license_raw", [])),
+                "version_checked": entry.get("version_checked", ""),
+                "checked_at": entry.get("checked_at", ""),
+                "url": entry.get("url", ""),
+                "installed_size_bytes": entry.get("installed_size_bytes"),
+                "catalog_notes": entry.get("notes", ""),
+            }
+        )
+    default_names = [
+        pkg["name"] for pkg in packages if pkg["role"] in ("required", "recommended")
+    ]
+    all_names = [pkg["name"] for pkg in packages]
+    optional_names = [pkg["name"] for pkg in packages if pkg["role"] == "optional"]
 
-    def visit(profile_id: str, chain: list[str]) -> None:
-        if profile_id in visiting:
-            cycle = " -> ".join(chain + [profile_id])
-            _fail("DEPENDENCY_CYCLE", f"ciclo de dependencias: {cycle}")
-        if profile_id in visited:
-            return
-        if profile_id not in profiles:
-            _fail("UNKNOWN_DEPENDENCY", f"dependencia desconocida: {profile_id}")
-        visiting.add(profile_id)
-        for dep in profiles[profile_id]["depends_on"]:
-            if dep not in profiles:
-                _fail(
-                    "UNKNOWN_DEPENDENCY",
-                    f"perfil {profile_id} depende de perfil inexistente {dep}",
-                )
-            visit(dep, chain + [profile_id])
-        visiting.remove(profile_id)
-        visited.add(profile_id)
-        selected.add(profile_id)
+    def size_of(names):
+        total = 0
+        known = 0
+        unknown = []
+        for name in names:
+            entry = catalog.get(name, {})
+            size = entry.get("installed_size_bytes")
+            if isinstance(size, int) and not isinstance(size, bool) and size >= 0:
+                total += size
+                known += 1
+            else:
+                unknown.append(name)
+        return {
+            "estimated_install_bytes": total if known else None,
+            "known_packages": known,
+            "unknown_packages": unknown,
+        }
 
-    for profile_id in ["base"] + requested:
-        visit(profile_id, [])
-    ordered = ["base"] + sorted(item for item in selected if item != "base")
-    for profile_id in ordered:
-        profile = profiles[profile_id]
-        for conflict in profile["conflicts_with"]:
-            if conflict not in profiles:
-                _fail(
-                    "UNKNOWN_PROFILE",
-                    f"perfil {profile_id} declara conflicto con perfil inexistente {conflict}",
-                )
-    for index, left in enumerate(ordered):
-        for right in ordered[index + 1 :]:
-            if (
-                right in profiles[left]["conflicts_with"]
-                or left in profiles[right]["conflicts_with"]
-            ):
-                _fail("PROFILE_CONFLICT", f"conflicto entre perfiles: {left} y {right}")
-    combined: dict[str, str] = {}
-    merged_packages: dict[str, dict] = {}
-    warnings: list[str] = []
-    documentation: list[str] = []
-    architectures: list[str] | None = None
-    min_ram_gb = 0
-    min_disk_gb = 0
-    requires_gpu = False
-    gpu_vendors: set[str] = set()
-    notes: list[str] = []
-    requires_consent = False
-    for profile_id in ordered:
-        profile = profiles[profile_id]
-        hw = profile["hardware_requirements"]
-        combined[profile_id] = profile["kind"]
-        if architectures is None:
-            architectures = list(hw["architectures"])
-        else:
-            architectures = [arch for arch in architectures if arch in hw["architectures"]]
-        min_ram_gb = max(min_ram_gb, hw["min_ram_gb"])
-        min_disk_gb = max(min_disk_gb, hw["min_disk_gb"])
-        requires_gpu = requires_gpu or hw["requires_gpu"]
-        gpu_vendors.update(hw["gpu_vendors"])
-        for note in hw["notes"]:
-            if note not in notes:
-                notes.append(note)
-        for warning in profile["warnings"]:
-            if warning not in warnings:
-                warnings.append(warning)
-        for doc in profile["documentation"]:
-            if doc not in documentation:
-                documentation.append(doc)
-        if profile.get("gpu_addon", {}).get("requires_explicit_consent"):
-            requires_consent = True
-        for pkg in profile["packages"]:
-            if pkg["license_class"] in NONFREE_CLASSES:
-                requires_consent = True
-            existing = merged_packages.get(pkg["name"])
-            if existing is None:
-                merged_packages[pkg["name"]] = {**pkg, "profiles": [profile_id]}
-                continue
-            if existing["source"] != pkg["source"] or existing["license_class"] != pkg["license_class"]:
-                _fail(
-                    "PACKAGE_METADATA_CONFLICT",
-                    f"metadatos contradictorios para {pkg['name']} entre perfiles",
-                )
-            if ROLE_RANK[pkg["role"]] > ROLE_RANK[existing["role"]]:
-                existing["role"] = pkg["role"]
-            if profile_id not in existing["profiles"]:
-                existing["profiles"].append(profile_id)
-            for dep in pkg["dependencies"]:
-                if dep not in existing["dependencies"]:
-                    existing["dependencies"].append(dep)
-            for condition in pkg["hardware_conditions"]:
-                if condition not in existing["hardware_conditions"]:
-                    existing["hardware_conditions"].append(condition)
-    if not architectures:
-        _fail("ARCHITECTURE_INCOMPATIBLE", "los perfiles seleccionados no comparten arquitectura")
-    details = sorted(merged_packages.values(), key=lambda item: item["name"])
-    packages_by_role = {
-        role: [pkg for pkg in details if pkg["role"] == role]
-        for role in ROLES
-    }
-    pacman_packages = sorted(pkg["name"] for pkg in details if pkg["source"] != "upstream")
-    upstream_packages = sorted(pkg["name"] for pkg in details if pkg["source"] == "upstream")
-    license_summary = {
-        license_class: sum(1 for pkg in details if pkg["license_class"] == license_class)
-        for license_class in ("FOSS", "Mixed", "Proprietary")
-    }
+    license_summary = {"FOSS": 0, "Mixed": 0, "Proprietary": 0}
+    for pkg in packages:
+        license_summary[pkg["license_class"]] += 1
     nonfree = [
         {
             "name": pkg["name"],
             "source": pkg["source"],
             "license_class": pkg["license_class"],
+            "license_raw": pkg["license_raw"],
             "justification": pkg["justification"],
         }
-        for pkg in details
+        for pkg in packages
         if pkg["license_class"] in NONFREE_CLASSES
     ]
-    return {
-        "ok": True,
-        "schema_version": SCHEMA_VERSION,
-        "profiles": ordered,
-        "packages": packages_by_role,
-        "package_details": details,
-        "pacman_packages": pacman_packages,
-        "upstream_packages": upstream_packages,
-        "warnings": warnings,
-        "hardware_requirements": {
-            "architectures": sorted(architectures),
-            "min_ram_gb": min_ram_gb,
-            "min_disk_gb": min_disk_gb,
-            "requires_gpu": requires_gpu,
-            "gpu_vendors": sorted(gpu_vendors),
-            "notes": notes,
-        },
-        "license_summary": license_summary,
-        "requires_explicit_consent": requires_consent,
-        "nonfree_packages": nonfree,
-        "documentation": documentation,
-    }
+    multilib = sorted(pkg["name"] for pkg in packages if pkg["source"] == "multilib")
+    sources = sorted({pkg["source"] for pkg in packages})
+    view = dict(doc)
+    view.update(
+        {
+            "purpose": doc["description"],
+            "packages": packages,
+            "required_packages": [p["name"] for p in packages if p["role"] == "required"],
+            "recommended_packages": [
+                p["name"] for p in packages if p["role"] == "recommended"
+            ],
+            "optional_packages": optional_names,
+            "default_selection": default_names,
+            "dependencies": list(doc["depends_on"]),
+            "size": {
+                "default": size_of(default_names),
+                "optional": size_of(optional_names),
+                "full": size_of(all_names),
+                "source": "catálogo verificado installed_size_bytes",
+            },
+            "estimated_default_size_bytes": size_of(default_names)["estimated_install_bytes"],
+            "estimated_full_size_bytes": size_of(all_names)["estimated_install_bytes"],
+            "license_summary": license_summary,
+            "nonfree_packages": nonfree,
+            "sources": sources,
+            "provides": sources,
+            "multilib_packages": multilib,
+            "requires_multilib": bool(multilib),
+            "gpu": {
+                "required": doc["hardware_requirements"]["requires_gpu"],
+                "vendors": list(doc["hardware_requirements"]["gpu_vendors"]),
+                "addon": doc.get("gpu_addon"),
+            },
+            "status": row["status"],
+            "status_label": row["status_label"],
+            "installed": row["installed"],
+            "registered": row["registered"],
+            "intent_state": row["intent_state"],
+            "packages_present": row["packages_present"],
+            "packages_required": row["packages_required"],
+            "missing": row["missing"],
+            "detail": row["detail"],
+            "corrective": row["corrective"],
+        }
+    )
+    return view
 
 
-def _vendor_of(gpu: dict) -> str:
-    vendor = str(gpu.get("vendor", "")).lower()
-    if vendor in GPU_VENDORS:
-        return vendor
-    vendor_id = str(gpu.get("vendor_id", "")).lower()
-    return {"0x1002": "amd", "0x8086": "intel", "0x10de": "nvidia"}.get(vendor_id, "")
-
-
-def compatibility_issues(resolved: dict, info, repo_data=None) -> list[dict]:
-    issues: list[dict] = []
-
-    def add(code: str, message: str) -> None:
-        issues.append({"code": code, "message": message})
-
-    hw = resolved["hardware_requirements"]
-    if info.arch not in hw["architectures"]:
-        add(
-            "ARCHITECTURE_INCOMPATIBLE",
-            f"arquitectura detectada {info.arch or 'desconocida'}; soportadas: "
-            f"{', '.join(hw['architectures'])}",
-        )
-    ram_needed = int(hw["min_ram_gb"] * 1024**3)
-    if info.memory_total < ram_needed:
-        add(
-            "RAM_INSUFFICIENT",
-            f"memoria insuficiente: se requieren {hw['min_ram_gb']} GiB y hay "
-            f"{info.memory_total / 1024**3:.1f} GiB",
-        )
-    disk_needed = int(hw["min_disk_gb"] * 1024**3)
-    if info.storage_free < disk_needed:
-        add(
-            "DISK_INSUFFICIENT",
-            f"espacio libre insuficiente: se requieren {hw['min_disk_gb']} GiB y hay "
-            f"{info.storage_free / 1024**3:.1f} GiB",
-        )
-    detected_vendors = sorted({vendor for vendor in (_vendor_of(gpu) for gpu in info.gpus) if vendor})
-    if hw["requires_gpu"]:
-        if not info.gpus:
-            add("GPU_REQUIRED", "el perfil requiere GPU y no se detectó ninguna en /sys/class/drm")
-        elif hw["gpu_vendors"] and not (set(detected_vendors) & set(hw["gpu_vendors"])):
-            add(
-                "GPU_VENDOR_INCOMPATIBLE",
-                f"GPU requerida {', '.join(hw['gpu_vendors'])}; detectadas: "
-                f"{', '.join(detected_vendors) or 'ninguna'}",
-            )
-    has_multilib = any(pkg["source"] == "multilib" for pkg in resolved["package_details"])
-    if has_multilib:
-        if repo_data is not None:
-            names = (
-                repo_data.get("names", [])
-                if isinstance(repo_data, dict)
-                else list(repo_data)
-            )
-            if "multilib" not in names:
-                add(
-                    "MULTILIB_DISABLED",
-                    "el perfil usa paquetes de [multilib] y el repositorio no está configurado en "
-                    "pacman.conf; habilítalo manualmente (no se modifica pacman.conf)",
-                )
-    return issues
-
-
-def check_profiles(profiles_dir, profile_ids, info, repo_data=None, catalog=None) -> dict:
-    resolved = resolve_profiles(profiles_dir, profile_ids, catalog=catalog)
-    issues = compatibility_issues(resolved, info, repo_data)
-    return {"ok": not issues, "resolved": resolved, "issues": issues}
+def build_plan(
+    profiles_dir=None,
+    profile_ids=(),
+    info=None,
+    repo_data=None,
+    *,
+    include_optional=(),
+    installed_packages=_UNSET,
+    state=None,
+    root=None,
+) -> dict:
+    eff_root = root or profiles_dir
+    v, pdir, catalog, profiles = load_assets(eff_root)
+    if info is None:
+        info = system.collect()
+    if repo_data is None:
+        repo_data = repo_summary()
+    installed = (
+        _installed_package_names()
+        if installed_packages is _UNSET
+        else installed_packages
+    )
+    plan = _wrap(
+        v,
+        v.build_plan,
+        catalog,
+        profiles,
+        list(profile_ids),
+        system_info=info,
+        repo_data=repo_data,
+        include_optional=list(include_optional),
+        installed_packages=installed,
+        state=state,
+    )
+    plan["profiles_root"] = str(pdir)
+    return plan
 
 
 def plan_profiles(
-    profiles_dir,
-    profile_ids,
-    info,
+    profiles_dir=None,
+    profile_ids=(),
+    info=None,
     repo_data=None,
     catalog=None,
-    installed_packages=None,
+    installed_packages=_UNSET,
+    include_optional=(),
+    root=None,
 ) -> dict:
-    resolved = resolve_profiles(profiles_dir, profile_ids, catalog=catalog)
-    issues = compatibility_issues(resolved, info, repo_data)
-    installed = (
-        installed_packages if installed_packages is not None else _installed_package_names()
+    return build_plan(
+        profiles_dir,
+        profile_ids,
+        info,
+        repo_data,
+        include_optional=include_optional,
+        installed_packages=installed_packages,
+        root=root,
     )
-    pacman_packages = resolved["pacman_packages"]
-    if installed is None:
-        already_installed: list[str] = []
-        to_install = list(pacman_packages)
-    else:
-        already_installed = [name for name in pacman_packages if name in installed]
-        to_install = [name for name in pacman_packages if name not in installed]
-    commands = []
-    if to_install:
-        commands.append("sudo pacman -S --needed -- " + " ".join(to_install))
-    return {
-        "ok": not issues,
-        "resolved": resolved,
-        "issues": issues,
-        "installed_known": installed is not None,
-        "already_installed": already_installed,
-        "to_install": to_install,
-        "commands": commands,
-        "has_changes": bool(to_install),
-    }
 
 
-class StrategicBackend:
-    """Backend de ejecución seco/estratégico.
+def check_profiles(
+    profiles_dir=None,
+    profile_ids=(),
+    info=None,
+    repo_data=None,
+    catalog=None,
+    include_optional=(),
+    root=None,
+) -> dict:
+    return build_plan(
+        profiles_dir,
+        profile_ids,
+        info,
+        repo_data,
+        include_optional=include_optional,
+        installed_packages=None,
+        root=root,
+    )
 
-    No ejecuta comandos ni escribe en el sistema: solo calcula la transacción
-    prevista tras una confirmación explícita. Un backend real futuro debe
-    respetar la misma puerta ``confirmed is True``.
+
+def resolve_profiles(
+    profiles_dir=None,
+    profile_ids=(),
+    catalog=None,
+    require_catalog: bool = True,
+    include_optional=(),
+    root=None,
+) -> dict:
+    eff_root = root or profiles_dir
+    v, pdir, catalog_loaded, profiles = load_assets(eff_root)
+    return _wrap(
+        v,
+        v.resolve_profiles,
+        catalog_loaded,
+        profiles,
+        list(profile_ids),
+        include_optional=list(include_optional),
+    )
+
+
+def load_profile(path, catalog=None) -> dict:
+    """Compatibilidad: delega en el validador del repo indicado o instalado."""
+    v = load_validator(DEFAULT_PROFILES_ROOT)
+    return _wrap(v, v.load_profile, path, catalog)
+
+
+# ---------------------------------------------------------------------------
+# Transacción segura (backend pacman aislado)
+
+
+def _sanitize_package_name(name: str) -> bool:
+    return (
+        isinstance(name, str)
+        and bool(name)
+        and all(ch in PACKAGE_NAME_SAFE for ch in name)
+        and not name.startswith("-")
+    )
+
+
+class PacmanTransactionBackend:
+    """Backend real pacman (aislado) + commit atómico del estado.
+
+    - `pacman_runner` inyectable para tests/fake root; nunca ejecuta pacman real
+      en tests.
+    - Sin root y sin runner inyectado, ejecuta UN único helper privilegiado
+      (`pkexec` o `sudo --`) después de la confirmación; el helper revalida
+      catálogo/manifiestos y ejecuta pacman con argv fijo sin shell.
+    - Sin `--skipinteg`, sin TrustAll, sin AUR/upstream/scripts remotos.
     """
 
-    name = "strategic-dry-run"
+    name = "pacman"
 
-    def apply(self, plan: dict, *, confirmed: bool) -> dict:
+    def __init__(self, pacman_runner=None, privilege_runner=None):
+        self._pacman_runner = pacman_runner
+        self._privilege_runner = privilege_runner
+
+    def execute(self, request: dict, *, confirmed: bool) -> dict:
         if confirmed is not True:
-            _fail("CONFIRMATION_REQUIRED", "se requiere confirmación explícita para aplicar el plan")
+            raise ProfileError(
+                "CONFIRMATION_REQUIRED",
+                "se requiere confirmación explícita para aplicar el plan",
+            )
+        if self._pacman_runner is not None:
+            return commit_install(request, pacman_runner=self._pacman_runner)
+        if getattr(os, "geteuid", lambda: 1)() == 0:
+            return commit_install(
+                request, pacman_runner=self._run_pacman_subprocess
+            )
+        return self._execute_privileged(request)
+
+    @staticmethod
+    def _run_pacman_subprocess(packages: list[str]) -> dict:
+        """Ejecuta pacman -S --needed --noconfirm -- <paquetes> sin shell."""
+        for name in packages:
+            if not _sanitize_package_name(name):
+                raise ProfileError("INVALID_PACKAGE_NAME", f"paquete inválido {name!r}")
+        if not packages:
+            return {
+                "returncode": 0,
+                "stdout": "",
+                "stderr": "",
+                "interrupted": False,
+                "command": [],
+                "skipped": True,
+            }
+        argv = ["pacman", "-S", "--needed", "--noconfirm", "--", *packages]
+        try:
+            proc = subprocess.Popen(
+                argv,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                shell=False,
+            )
+        except OSError as exc:
+            return {
+                "returncode": 127,
+                "stdout": "",
+                "stderr": f"no se pudo ejecutar pacman: {exc}",
+                "interrupted": False,
+                "command": argv,
+                "skipped": False,
+            }
+        interrupted = False
+        try:
+            stdout, stderr = proc.communicate()
+            rc = proc.returncode
+        except KeyboardInterrupt:
+            interrupted = True
+            try:
+                proc.send_signal(signal.SIGINT)
+            except OSError:
+                pass
+            try:
+                stdout, stderr = proc.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                stdout, stderr = proc.communicate()
+            rc = proc.returncode if proc.returncode is not None else 130
         return {
-            "applied": False,
-            "mode": "dry-run",
+            "returncode": rc,
+            "stdout": stdout or "",
+            "stderr": stderr or "",
+            "interrupted": interrupted,
+            "command": argv,
+            "skipped": False,
+        }
+
+    def _privileged_command(self, request: dict) -> list[str] | None:
+        root_path = str(profiles_root(request.get("root")))
+        state_dir = state_dir_path(request.get("state_dir"))
+        zankouria_bin = shutil.which("zankouria")
+        if not zankouria_bin:
+            argv0 = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
+            if argv0 and os.path.isfile(argv0):
+                zankouria_bin = argv0
+        if not zankouria_bin:
+            return None
+        helper = [
+            zankouria_bin,
+            "profile",
+            "_commit",
+            "--profiles-root",
+            root_path,
+            "--state-dir",
+            state_dir,
+        ]
+        if request.get("accept_mixed"):
+            helper.append("--accept-mixed")
+        if request.get("accept_proprietary"):
+            helper.append("--accept-proprietary")
+        for name in request.get("include_optional", []):
+            helper.extend(["--include-optional", str(name)])
+        helper.append("--")
+        helper.extend(str(pid) for pid in request.get("profile_ids", []))
+        pkexec = shutil.which("pkexec")
+        graphical = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+        if pkexec and graphical:
+            return [pkexec, *helper]
+        sudo = shutil.which("sudo")
+        if sudo:
+            return [sudo, "--", *helper]
+        return None
+
+    def _execute_privileged(self, request: dict) -> dict:
+        cmd = self._privileged_command(request)
+        if cmd is None:
+            raise ProfileError(
+                "PRIVILEGE_REQUIRED",
+                "se requieren privilegios para la transacción y no hay elevación "
+                "disponible (pkexec/sudo); no se modificó el sistema",
+            )
+        state_file = state_file_path(request.get("state_dir"))
+        before = None
+        try:
+            if state_file.is_file():
+                before = state_file.stat().st_mtime_ns
+        except OSError:
+            before = None
+        try:
+            if self._privilege_runner is not None:
+                rc = int(self._privilege_runner(cmd))
+            else:
+                completed = subprocess.run(cmd, check=False)
+                rc = int(completed.returncode)
+        except (OSError, ValueError) as exc:
+            raise ProfileError(
+                "PRIVILEGE_REQUIRED",
+                f"no se pudo solicitar elevación de privilegios: {exc}",
+            ) from exc
+        if rc == 0:
+            return {
+                "ok": True,
+                "applied": True,
+                "mode": "pacman",
+                "backend": self.name,
+                "returncode": 0,
+                "exit_code": 0,
+                "error_code": "",
+                "error_message": "",
+                "privileged": True,
+            }
+        # Si el helper llegó a escribir estado/transacción, reflejar su error real.
+        transaction = None
+        transaction_interrupted = False
+        try:
+            if state_file.is_file():
+                after = state_file.stat().st_mtime_ns
+                v = load_validator(request.get("root"))
+                doc = v.read_state(state_file)
+                for pid in request.get("profile_ids", []):
+                    rec = doc.get("profiles", {}).get(pid)
+                    if rec:
+                        transaction = rec.get("transaction", {})
+                        transaction_interrupted = transaction.get("status") == "interrupted"
+                if after == before and transaction is None:
+                    raise ProfileError(
+                        "PRIVILEGE_REQUIRED",
+                        "la elevación de privilegios fue cancelada o falló; no se modificó el sistema",
+                    )
+        except ProfileError:
+            raise
+        except Exception:
+            pass
+        if transaction is None:
+            raise ProfileError(
+                "PRIVILEGE_REQUIRED",
+                "la elevación de privilegios no completó la transacción; no se modificó el sistema",
+            )
+        code = "TRANSACTION_INTERRUPTED" if transaction_interrupted else "PACMAN_FAILED"
+        message = (
+            transaction.get("error")
+            or f"la transacción pacman falló (código {rc})"
+        )
+        return {
+            "ok": False,
+            "applied": True,
+            "mode": "pacman",
             "backend": self.name,
-            "commands": list(plan.get("commands", [])),
-            "message": "Backend estratégico en modo seco: no se ejecutaron cambios.",
+            "returncode": transaction.get("returncode", rc),
+            "exit_code": 5,
+            "error_code": code,
+            "error_message": message,
+            "privileged": True,
         }
 
 
-def _installed_known(plan: dict) -> str:
-    return "sí" if plan["installed_known"] else "no (se asume plan completo)"
+def transaction_backend():
+    """Punto de inyección para tests (sin pacman/sudo reales)."""
+    return PacmanTransactionBackend()
 
 
-def format_profile_list(profiles: list[dict]) -> str:
-    if not profiles:
-        return "No hay perfiles disponibles en el catálogo."
-    lines = ["Perfiles Zankouria disponibles:"]
-    for profile in profiles:
-        state = "activado" if profile["default_enabled"] else "desactivado"
-        lines.append(
-            f"- {profile['id']} ({profile['name']}) [{profile['kind']}, {state} por defecto] — "
-            f"{profile['description']}"
+def _record_for_plan(
+    pid: str,
+    plan: dict,
+    *,
+    include_optional,
+    consent: dict,
+    now: str,
+    existing: dict | None = None,
+) -> dict:
+    available = set(plan.get("pacman_packages", []))
+    package_roles = {role: [] for role in ROLES}
+    for role in ROLES:
+        for item in plan["packages"].get(role, []):
+            if item.get("selected") and item["name"] in available:
+                package_roles[role].append(item["name"])
+        package_roles[role] = sorted(set(package_roles[role]))
+    packages = sorted(
+        set(name for role in ROLES for name in package_roles[role])
+    )
+    created = existing.get("created_at") if isinstance(existing, dict) else now
+    consent_record = {
+        "plan_confirmed": bool(consent.get("plan_confirmed", True)),
+        "mixed_accepted": bool(consent.get("mixed_accepted")),
+        "proprietary_accepted": bool(consent.get("proprietary_accepted")),
+        "accepted_at": consent.get("accepted_at") or now,
+        "packages": sorted(consent.get("packages", [])),
+    }
+    return {
+        "status": "pending",
+        "created_at": created or now,
+        "updated_at": now,
+        "requested_profile": pid,
+        "selection": list(plan["profiles"]),
+        "packages": packages,
+        "package_roles": package_roles,
+        "optional_selected": list(package_roles["optional"]),
+        "options": {"include_optional": sorted(include_optional)},
+        "consent": consent_record,
+        "transaction": {
+            "backend": "pacman",
+            "status": "pending",
+            "returncode": None,
+            "started_at": now,
+            "finished_at": None,
+            "error": "",
+        },
+        "verification": {
+            "checked_at": None,
+            "present": [],
+            "missing": [],
+        },
+    }
+
+
+def _updated_record(
+    record: dict, plan: dict, result: dict, installed_after: set[str] | None, now: str
+) -> dict:
+    updated = json.loads(json.dumps(record))
+    packages = list(updated["packages"])
+    if installed_after is None:
+        present: list[str] = []
+        missing = list(packages)
+    else:
+        present = sorted(name for name in packages if name in installed_after)
+        missing = sorted(name for name in packages if name not in installed_after)
+    updated["verification"] = {
+        "checked_at": now,
+        "present": present,
+        "missing": missing,
+    }
+    rc = result.get("returncode")
+    interrupted = bool(result.get("interrupted"))
+    stderr = str(result.get("stderr", "") or "")
+    stdout = str(result.get("stdout", "") or "")
+    error = ""
+    if interrupted:
+        tstatus = "interrupted"
+        error = "transacción interrumpida por señal"
+    elif installed_after is None:
+        tstatus = "failed"
+        error = "no se pudo consultar pacman -Qq para verificar el estado final"
+    elif rc != 0:
+        tstatus = "failed"
+        error = (stderr.strip() or stdout.strip() or f"pacman salió con código {rc}")[:500]
+    elif missing:
+        tstatus = "failed"
+        error = f"verificación final: faltan paquetes {', '.join(missing)}"
+    else:
+        tstatus = "completed"
+    updated["transaction"] = {
+        "backend": "pacman",
+        "status": tstatus,
+        "returncode": rc if isinstance(rc, int) else None,
+        "started_at": updated["transaction"].get("started_at", now),
+        "finished_at": now,
+        "error": error,
+    }
+    if tstatus == "completed" and not missing:
+        updated["status"] = "installed"
+    elif present:
+        updated["status"] = "partial"
+    else:
+        updated["status"] = "failed"
+    updated["updated_at"] = now
+    return updated
+
+
+def commit_install(request: dict, *, pacman_runner) -> dict:
+    """Revalida catálogo/manifiestos/plan, registra pending y ejecuta pacman.
+
+    Orden seguro: validar → escribir estado `pending` atómico → ejecutar
+    pacman → verificar con pacman -Qq → escribir estado final atómico.
+    La interrupción conserva el registro pending/parcial real; no hay rollback
+    automático.
+    """
+    root_path = profiles_root(request.get("root"))
+    v, pdir, catalog, profiles = load_assets(root_path)
+    info = system.collect()
+    repo_data = repo_summary()
+    installed_before = _installed_package_names()
+    plan = _wrap(
+        v,
+        v.build_plan,
+        catalog,
+        profiles,
+        list(request.get("profile_ids", [])),
+        system_info=info,
+        repo_data=repo_data,
+        include_optional=list(request.get("include_optional", [])),
+        installed_packages=installed_before,
+    )
+    if not plan["ok"]:
+        issues = "; ".join(
+            f"{item['code']}: {item['message']}"
+            for item in plan["issues"]
+            if item.get("severity", "error") == "error"
         )
+        raise ProfileError("PLAN_INVALID", f"plan inválido en revalidación: {issues}")
+    mixed_present = bool(plan.get("mixed_packages"))
+    proprietary_present = bool(plan.get("proprietary_packages"))
+    if plan.get("requires_explicit_consent"):
+        if mixed_present and not request.get("accept_mixed"):
+            raise ProfileError(
+                "CONSENT_REQUIRED",
+                "el plan contiene paquetes Mixed y no se aceptó explícitamente (--accept-mixed / prompt)",
+            )
+        if proprietary_present and not request.get("accept_proprietary"):
+            raise ProfileError(
+                "CONSENT_REQUIRED",
+                "el plan contiene paquetes Proprietary y no se aceptó explícitamente "
+                "(--accept-proprietary / prompt)",
+            )
+
+    state_path = state_file_path(request.get("state_dir"))
+    try:
+        state = v.read_state(state_path)
+    except v.ProfileError as exc:
+        raise ProfileError(exc.code, exc.message) from exc
+    now = v.utc_now()
+    requested_ids = list(dict.fromkeys(request.get("profile_ids", [])))
+    for pid in requested_ids:
+        if pid not in profiles:
+            raise ProfileError("UNKNOWN_PROFILE", f"perfil desconocido {pid!r}")
+    nonfree_accepted = sorted(
+        (plan.get("mixed_packages", []) if request.get("accept_mixed") else [])
+        + (plan.get("proprietary_packages", []) if request.get("accept_proprietary") else [])
+    )
+    consent = {
+        "plan_confirmed": True,
+        "mixed_accepted": bool(request.get("accept_mixed")) and mixed_present,
+        "proprietary_accepted": bool(request.get("accept_proprietary")) and proprietary_present,
+        "accepted_at": now,
+        "packages": nonfree_accepted,
+    }
+    new_state = json.loads(json.dumps(state))
+    new_state["updated_at"] = now
+    for pid in requested_ids:
+        new_state["profiles"][pid] = _record_for_plan(
+            pid,
+            plan,
+            include_optional=request.get("include_optional", []),
+            consent=consent,
+            now=now,
+            existing=state.get("profiles", {}).get(pid),
+        )
+    try:
+        v.write_state(state_path, new_state)
+    except v.ProfileError as exc:
+        raise ProfileError(exc.code, exc.message) from exc
+
+    packages = list(plan.get("to_install", []))
+    result = None
+    try:
+        result = pacman_runner(packages)
+    except KeyboardInterrupt:
+        result = {
+            "returncode": 130,
+            "stdout": "",
+            "stderr": "",
+            "interrupted": True,
+            "command": [],
+            "skipped": False,
+        }
+    except ProfileError as exc:
+        # Errores internos de invocación (p.ej. nombre inválido) tras pending:
+        # registrar fallo real antes de propagar.
+        now_fail = v.utc_now()
+        fail_state = json.loads(json.dumps(new_state))
+        fail_state["updated_at"] = now_fail
+        for pid in requested_ids:
+            rec = json.loads(json.dumps(fail_state["profiles"][pid]))
+            rec["status"] = "failed"
+            rec["updated_at"] = now_fail
+            rec["transaction"].update(
+                {
+                    "status": "failed",
+                    "returncode": None,
+                    "finished_at": now_fail,
+                    "error": f"{exc.code}: {exc.message}"[:500],
+                }
+            )
+            fail_state["profiles"][pid] = rec
+        try:
+            v.write_state(state_path, fail_state)
+        except v.ProfileError:
+            pass
+        raise
+    if not isinstance(result, dict):
+        result = {
+            "returncode": 1,
+            "stdout": "",
+            "stderr": "backend no devolvió resultado válido",
+            "interrupted": False,
+            "command": [],
+        }
+    installed_after = _installed_package_names()
+    now_final = v.utc_now()
+    final_state = json.loads(json.dumps(new_state))
+    final_state["updated_at"] = now_final
+    for pid in requested_ids:
+        final_state["profiles"][pid] = _updated_record(
+            new_state["profiles"][pid], plan, result, installed_after, now_final
+        )
+    try:
+        v.write_state(state_path, final_state)
+    except v.ProfileError as exc:
+        return {
+            "ok": False,
+            "applied": True,
+            "mode": "pacman",
+            "backend": "pacman",
+            "returncode": result.get("returncode"),
+            "exit_code": 5,
+            "error_code": exc.code,
+            "error_message": f"transacción ejecutada pero no se pudo escribir estado final: {exc.message}",
+            "stdout": result.get("stdout", ""),
+            "stderr": result.get("stderr", ""),
+            "interrupted": bool(result.get("interrupted")),
+            "rollback": "none",
+            "records": final_state["profiles"],
+        }
+    missing = [
+        name
+        for pid in requested_ids
+        for name in final_state["profiles"][pid]["verification"]["missing"]
+    ]
+    interrupted = bool(result.get("interrupted"))
+    rc = result.get("returncode")
+    if interrupted:
+        ok = False
+        code = "TRANSACTION_INTERRUPTED"
+        exit_code = 5
+        message = "transacción interrumpida; estado parcial registrado"
+    elif installed_after is None:
+        ok = False
+        code = "PACKAGE_QUERY_UNAVAILABLE"
+        exit_code = 5
+        message = "transacción ejecutada pero pacman -Qq no disponible para verificar"
+    elif rc != 0:
+        ok = False
+        code = "PACMAN_FAILED"
+        exit_code = 5
+        message = "pacman falló; " + (
+            str(result.get("stderr", "")).strip()
+            or str(result.get("stdout", "")).strip()
+            or f"código {rc}"
+        )
+    elif missing:
+        ok = False
+        code = "VERIFICATION_FAILED"
+        exit_code = 5
+        message = f"verificación final: faltan paquetes {', '.join(missing)}"
+    else:
+        ok = True
+        code = ""
+        exit_code = 0
+        message = "transacción completada y verificada con pacman -Qq"
+    return {
+        "ok": ok,
+        "applied": True,
+        "mode": "pacman",
+        "backend": "pacman",
+        "returncode": rc,
+        "exit_code": exit_code,
+        "error_code": code,
+        "error_message": message,
+        "stdout": result.get("stdout", ""),
+        "stderr": result.get("stderr", ""),
+        "interrupted": interrupted,
+        "command": result.get("command", []),
+        "skipped": bool(result.get("skipped")),
+        "rollback": "none",
+        "missing": missing,
+        "records": {
+            pid: final_state["profiles"][pid] for pid in requested_ids
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# Formato humano y errores
+
+
+def format_resolved_json_error(exc: ProfileError) -> dict:
+    return {"ok": False, "error": {"code": exc.code, "message": exc.message}}
+
+
+def format_profile_list(items: list[dict], profiles_root_path=None, pending=None) -> str:
+    if not items:
+        return "No hay perfiles disponibles en el catálogo."
+    lines = []
+    if profiles_root_path:
+        lines.append(f"Perfiles Zankouria disponibles (catálogo: {profiles_root_path}):")
+    else:
+        lines.append("Perfiles Zankouria disponibles:")
+    if pending and pending.get("status") == "pending":
+        lines.append(
+            "Selección pendiente ("
+            + str(pending.get("source", "instalador"))
+            + "): "
+            + ", ".join(pending.get("profiles", []))
+            + " — planifica/confirma con `zankouria profile plan <id>` y `install <id>`."
+        )
+    installed_count = 0
+    partial_count = 0
+    pending_count = 0
+    for profile in items:
+        status = profile.get("status", "unknown")
+        if status == "installed":
+            installed_count += 1
+        elif status == "partially_installed":
+            partial_count += 1
+        elif status == "pending":
+            pending_count += 1
+        default = "por defecto" if profile.get("default_enabled") else "opcional"
+        lines.append(
+            f"- {profile['id']} ({profile['name']}) [{profile.get('kind', '?')}, {default}] "
+            f"— estado: {profile.get('status_label', status)} · disponible"
+        )
+        if profile.get("description"):
+            lines.append(f"  {profile['description']}")
+        if profile.get("missing"):
+            lines.append(f"  Faltan: {', '.join(profile['missing'])}")
+    lines.append("")
+    lines.append(
+        f"Resumen: {len(items)} disponibles · {installed_count} instalados · "
+        f"{partial_count} parciales · {pending_count} pendientes"
+    )
     return "\n".join(lines)
 
 
 def format_profile_detail(profile: dict) -> str:
     lines = [
         f"Perfil: {profile['id']} — {profile['name']}",
+        f"Estado: {profile.get('status_label', profile.get('status', 'desconocido'))}"
+        + (
+            f" · paquetes {profile.get('packages_present')}/{profile.get('packages_required')}"
+            if profile.get("packages_required") is not None
+            else ""
+        )
+        + (f" — {profile.get('detail')}" if profile.get("detail") else ""),
         f"Schema: {profile['schema_version']} · Kind: {profile['kind']} · "
         f"Default: {'sí' if profile['default_enabled'] else 'no'}",
-        f"Descripción: {profile['description']}",
-        "Dependencias: " + (", ".join(profile["depends_on"]) or "ninguna"),
+        f"Descripción / finalidad: {profile['description']}",
+        "Dependencias de perfil: " + (", ".join(profile.get("dependencies", [])) or "ninguna"),
         "Conflictos: " + (", ".join(profile["conflicts_with"]) or "ningunos"),
+        "Paquetes principales (required): "
+        + (", ".join(profile.get("required_packages", [])) or "ninguno"),
+        "Recomendados: " + (", ".join(profile.get("recommended_packages", [])) or "ninguno"),
+        "Opcionales (no instalados por defecto): "
+        + (", ".join(profile.get("optional_packages", [])) or "ninguno"),
         "Paquetes:",
     ]
     for pkg in profile["packages"]:
+        size = pkg.get("installed_size_bytes")
+        size_txt = human_bytes(size) if isinstance(size, int) and not isinstance(size, bool) else "desconocido"
         deps = ", ".join(pkg["dependencies"]) or "-"
         conditions = "; ".join(pkg["hardware_conditions"]) or "-"
+        license_raw = "/".join(pkg.get("license_raw", [])) or "-"
         lines.append(
-            f"- {pkg['name']} [{pkg['role']}] {pkg['source']}/{pkg['license_class']} · "
-            f"deps: {deps} · hardware: {conditions} — {pkg['justification']}"
+            f"- {pkg['name']} [{pkg['role']}] {pkg['source']}/{pkg['license_class']} "
+            f"({license_raw}) · tamaño catálogo: {size_txt} · deps: {deps} · "
+            f"hardware: {conditions} · versión verificada: {pkg.get('version_checked') or '-'} — "
+            f"{pkg['justification']}"
         )
     hw = profile["hardware_requirements"]
     lines.append(
@@ -1006,95 +1208,326 @@ def format_profile_detail(profile: dict) -> str:
             f"driver_auto_install=false consent={str(addon['requires_explicit_consent']).lower()} "
             f"driver_packages={', '.join(addon['driver_packages']) or 'ninguno'}"
         )
+    lines.append(
+        "Multilib: requiere paquetes [multilib]: "
+        + ("sí" if profile.get("requires_multilib") else "no")
+        + (f" ({', '.join(profile.get('multilib_packages', []))})" if profile.get("multilib_packages") else "")
+    )
+    sizes = profile.get("size", {})
+    default_size = sizes.get("default", {})
+    full_size = sizes.get("full", {})
+    est = default_size.get("estimated_install_bytes")
+    lines.append(
+        "Tamaño (origen: installed_size_bytes del catálogo; estimación, no tamaño real de disco)"
+    )
+    lines.append(
+        "Tamaño aproximado (selección por defecto required+recommended): "
+        + (human_bytes(est) if isinstance(est, int) else "desconocido")
+        + f" · paquetes con tamaño conocido: {default_size.get('known_packages', 0)} · "
+        f"desconocidos: {len(default_size.get('unknown_packages', []))}"
+    )
+    full_est = full_size.get("estimated_install_bytes")
+    lines.append(
+        "Tamaño aproximado (todos los paquetes del perfil, incluidos opcionales): "
+        + (human_bytes(full_est) if isinstance(full_est, int) else "desconocido")
+    )
+    lines.append(
+        "Licencias: "
+        + ", ".join(f"{k}={v}" for k, v in sorted(profile["license_summary"].items()))
+    )
+    if profile.get("nonfree_packages"):
+        lines.append("Paquetes no libres (requieren consentimiento explícito si se seleccionan):")
+        for item in profile["nonfree_packages"]:
+            lines.append(
+                f"  - {item['name']} ({item['license_class']}, {item['source']}; "
+                f"{'/'.join(item['license_raw'])}): {item['justification']}"
+            )
+    lines.append("Procedencia/fuentes: " + (", ".join(profile.get("sources", [])) or "ninguna"))
     lines.append("Warnings: " + ("; ".join(profile["warnings"]) or "ninguno"))
     lines.append("Documentación: " + ", ".join(profile["documentation"]))
+    if profile.get("corrective"):
+        lines.append("Acción sugerida: " + profile["corrective"])
+    else:
+        lines.append(
+            f"Planificar/instalar: zankouria profile plan {profile['id']} && "
+            f"zankouria profile install {profile['id']}"
+        )
     return "\n".join(lines)
 
 
-def format_check_result(result: dict) -> str:
-    resolved = result["resolved"]
+def format_check_result(plan: dict) -> str:
     lines = [
-        "Perfiles seleccionados: " + ", ".join(resolved["profiles"]),
-        "Paquetes pacman: " + (", ".join(resolved["pacman_packages"]) or "ninguno"),
-        "Paquetes upstream: " + (", ".join(resolved["upstream_packages"]) or "ninguno"),
+        "Compatibilidad de perfiles:",
+        "Perfiles resueltos: " + ", ".join(plan["profiles"]),
+        "Paquetes por rol: "
+        + ", ".join(f"{role}={len(plan['packages'].get(role, []))}" for role in ROLES),
+        "Paquetes seleccionados (required+recommended+optional elegidos): "
+        + ", ".join(plan.get("selected_packages", []))
+        if plan.get("selected_packages")
+        else "Paquetes seleccionados: ninguno",
         "Licencias: "
-        + ", ".join(f"{key}={value}" for key, value in resolved["license_summary"].items()),
-        "Warnings: " + ("; ".join(resolved["warnings"]) or "ninguno"),
+        + ", ".join(f"{k}={v}" for k, v in sorted(plan["license_summary"].items())),
+        "Consentimiento explícito requerido: "
+        + ("sí" if plan.get("requires_explicit_consent") else "no"),
+        "Multilib: requerido="
+        + ("sí" if plan["multilib"]["required"] else "no")
+        + " · habilitado="
+        + (
+            "sí"
+            if plan["multilib"]["enabled"] is True
+            else "no"
+            if plan["multilib"]["enabled"] is False
+            else "desconocido"
+        ),
+        "Warnings: " + ("; ".join(plan["warnings"]) or "ninguno"),
     ]
-    if result["issues"]:
-        lines.append("Compatibilidad: INCOMPATIBLE")
-        for issue in result["issues"]:
-            lines.append(f"ERROR[{issue['code']}]: {issue['message']}")
+    if plan["issues"]:
+        lines.append("Compatibilidad: INCOMPATIBLE" if not plan["ok"] else "Compatibilidad: OK (avisos)")
+        for issue in plan["issues"]:
+            tag = "WARN" if issue.get("severity") == "warning" else "ERROR"
+            lines.append(f"{tag}[{issue['code']}]: {issue['message']}")
     else:
         lines.append("Compatibilidad: OK")
     return "\n".join(lines)
 
 
 def format_plan(plan: dict) -> str:
-    resolved = plan["resolved"]
     lines = [
-        "Plan (solo lectura; no se aplican cambios):",
-        "Perfiles incluidos: " + ", ".join(resolved["profiles"]),
-        "Licencias: "
-        + ", ".join(f"{key}={value}" for key, value in resolved["license_summary"].items()),
+        "Plan de instalación (solo lectura; no instala ni modifica el sistema):",
+        "Perfiles resueltos: " + ", ".join(plan["profiles"]),
+        "Perfiles solicitados: "
+        + (", ".join(plan.get("selected_profiles", [])) or "ninguno")
+        + " · dependencias transitivas de perfil: "
+        + (", ".join(plan.get("transitive_profiles", [])) or "ninguna"),
     ]
-    if resolved["nonfree_packages"]:
-        lines.append("Inventario no libre:")
-        for item in resolved["nonfree_packages"]:
-            lines.append(
-                f"- {item['name']} ({item['license_class']}, {item['source']}): {item['justification']}"
-            )
-    hw = resolved["hardware_requirements"]
+    hw = plan["hardware_requirements"]
+    arch = plan.get("architecture", {})
     lines.append(
-        f"Requisitos hardware: arquitecturas {', '.join(hw['architectures'])}; "
-        f"RAM mín. {hw['min_ram_gb']} GiB; disco mín. {hw['min_disk_gb']} GiB; "
-        f"GPU: {'sí ' + ','.join(hw['gpu_vendors']) if hw['requires_gpu'] else 'no'}"
+        f"Arquitectura detectada: {arch.get('detected') or 'desconocida'} · requeridas: "
+        f"{', '.join(arch.get('required', hw['architectures']))} · "
+        f"compatible: {'sí' if arch.get('compatible') else 'no'}"
     )
-    if resolved["warnings"]:
-        lines.append("Warnings:")
-        lines.extend(f"- {warning}" for warning in resolved["warnings"])
-    if resolved["upstream_packages"]:
-        lines.append(
-            "Paquetes upstream (no instalados por pacman): "
-            + ", ".join(resolved["upstream_packages"])
+    sysinfo = plan.get("system", {})
+    lines.append(
+        f"Hardware: RAM total {human_bytes(sysinfo.get('memory_total', 0))}, "
+        f"disco libre {human_bytes(sysinfo.get('storage_free', 0))}; mínimos: "
+        f"RAM {hw['min_ram_gb']} GiB, disco {hw['min_disk_gb']} GiB"
+    )
+    gpu = plan.get("gpu", {})
+    detected = gpu.get("detected", [])
+    if detected:
+        gpus_txt = ", ".join(
+            f"{item.get('vendor') or '?'} {item.get('device_id') or '?'} "
+            f"({item.get('driver') or 'sin driver'})"
+            for item in detected
         )
-    lines.append(f"Paquetes ya instalados conocidos: {'sí' if plan['installed_known'] else 'no'}")
-    lines.append(
-        "Ya instalados: " + (", ".join(plan["already_installed"]) or "ninguno")
-        if plan["installed_known"]
-        else "Ya instalados: desconocido (pacman no disponible)"
-    )
-    lines.append(
-        "Se instalarían (pacman): " + (", ".join(plan["to_install"]) or "ninguno")
-    )
-    if plan["commands"]:
-        lines.append("Comando previsto (no ejecutado): " + plan["commands"][0])
     else:
-        lines.append("Sin cambios de paquetes que aplicar.")
-    lines.append("No se modifica pacman.conf ni se habilitan repositorios automáticamente.")
+        gpus_txt = "ninguna detectada"
+    lines.append(
+        f"GPU detectada: {gpus_txt} · GPU requerida por el plan: "
+        f"{'sí' if gpu.get('required') else 'no'}"
+        + (f" ({', '.join(gpu.get('vendors', []))})" if gpu.get("vendors") else "")
+        + f" · compatible: {'sí' if gpu.get('compatible') else 'no'}"
+    )
+    addons = gpu.get("compatible_addons", [])
+    if addons:
+        lines.append(
+            "Add-ons GPU compatibles con la GPU detectada (no se instalan automáticamente): "
+            + ", ".join(
+                f"{item['id']} ({item['vendor']}/{item['compute_stack']}"
+                + (", seleccionado" if item.get("selected") else ", opcional")
+                + ")"
+                for item in addons
+            )
+        )
+    repos = plan.get("repositories", {})
+    configured = repos.get("configured", [])
+    insecure = repos.get("insecure", [])
+    lines.append(
+        "Repositorios configurados: " + (", ".join(configured) or "ninguno")
+        + " · multilib: "
+        + (
+            "habilitado"
+            if plan["multilib"]["enabled"] is True
+            else "no habilitado"
+            if plan["multilib"]["enabled"] is False
+            else "desconocido"
+        )
+        + (" · repos inseguros: " + ", ".join(insecure) if insecure else " · firmas: OK")
+    )
+    lines.append(
+        "Verificación: catálogo="
+        + ("OK" if plan["verification"]["catalog_ok"] else "ERROR")
+        + " · manifiestos="
+        + ("OK" if plan["verification"]["manifest_ok"] else "ERROR")
+        + " · paquetes verificados="
+        + ("OK" if plan["verification"]["packages_verified"] else "ERROR")
+        + " · fuentes admitidas: core/extra/multilib/zankouria; AUR/Unknown/upstream no admitidos"
+    )
+    for role, label in (
+        ("required", "Paquetes requeridos"),
+        ("recommended", "Paquetes recomendados"),
+        ("optional", "Paquetes opcionales"),
+    ):
+        names = [item["name"] for item in plan["packages"].get(role, [])]
+        if role == "optional":
+            selected = plan.get("optional_selected", [])
+            excluded = plan.get("excluded_optional_names", [])
+            lines.append(
+                f"{label} ({len(names)}): seleccionados: {', '.join(selected) or 'ninguno'} · "
+                f"excluidos por defecto (no se instalan): {', '.join(excluded) or 'ninguno'}"
+            )
+        else:
+            lines.append(f"{label} ({len(names)}): " + (", ".join(names) or "ninguno"))
+    lines.append(
+        "Dependencias transitivas declaradas: "
+        + (", ".join(plan.get("transitive_packages", [])) or "ninguna")
+    )
+    excluded = plan.get("excluded", [])
+    if excluded:
+        lines.append(
+            "Excluidos: "
+            + ", ".join(f"{item['name']} ({item['reason']})" for item in excluded)
+        )
+    unavailable = plan.get("excluded_unavailable", [])
+    if unavailable:
+        lines.append("No disponibles / no instalables:")
+        for item in unavailable:
+            lines.append(f"- {item['name']} ({item['reason']}): {item.get('message', '')}")
+    if plan.get("installed_known"):
+        lines.append(
+            "Ya instalados (según pacman -Qq): "
+            + (", ".join(plan.get("already_installed", [])) or "ninguno")
+        )
+        lines.append(
+            "Nuevos a instalar (pacman): " + (", ".join(plan.get("to_install", [])) or "ninguno")
+        )
+    else:
+        lines.append(
+            "Ya instalados: desconocido (pacman -Qq no disponible); no se asume nada instalado"
+        )
+        lines.append(
+            "Nuevos a instalar (pacman, plan completo): "
+            + (", ".join(plan.get("to_install", [])) or "ninguno")
+        )
+    if plan.get("upstream_packages"):
+        lines.append(
+            "Paquetes upstream seleccionados (no instalables por pacman): "
+            + ", ".join(plan["upstream_packages"])
+        )
+    size = plan.get("size", {})
+    est = size.get("estimated_install_bytes")
+    lines.append(
+        "Tamaño estimado a instalar: "
+        + (human_bytes(est) if isinstance(est, int) else "desconocido")
+        + f" · paquetes con tamaño conocido: {size.get('known_packages', 0)} · "
+        f"desconocidos: {size.get('unknown_packages', 0)} (estimación de catálogo, no tamaño real de disco)"
+    )
+    lines.append(
+        "Licencias: "
+        + ", ".join(f"{k}={v}" for k, v in sorted(plan["license_summary"].items()))
+    )
+    nonfree = plan.get("nonfree_packages", [])
+    if nonfree:
+        lines.append("Inventario no libre seleccionado (requiere consentimiento explícito):")
+        for item in nonfree:
+            lines.append(
+                f"- {item['name']} ({item['license_class']}, {item['source']}): "
+                f"{item['justification']}"
+            )
+    else:
+        lines.append(
+            "Inventario no libre seleccionado: ninguno (Mixed/Proprietary requieren "
+            "consentimiento explícito si se seleccionan)"
+        )
+    consent = plan.get("consent", {})
+    lines.append(
+        "Consentimiento explícito requerido: "
+        + ("sí" if consent.get("required") else "no")
+        + (" · motivos: " + "; ".join(consent.get("reasons", [])) if consent.get("reasons") else "")
+    )
+    lines.append(
+        "Multilib: selección requiere multilib="
+        + ("sí" if plan["multilib"]["required"] else "no")
+        + " · habilitado="
+        + (
+            "sí"
+            if plan["multilib"]["enabled"] is True
+            else "no"
+            if plan["multilib"]["enabled"] is False
+            else "desconocido"
+        )
+        + " · paquetes multilib del plan: "
+        + (", ".join(plan["multilib"]["packages"]) or "ninguno")
+    )
+    if plan["warnings"]:
+        lines.append("Warnings:")
+        lines.extend(f"- {warning}" for warning in plan["warnings"])
+    lines.append("Conflictos de perfiles: ninguno" if not plan.get("conflicts") else f"Conflictos: {plan['conflicts']}")
     if plan["issues"]:
-        lines.append("Compatibilidad: INCOMPATIBLE")
+        lines.append("Compatibilidad: INCOMPATIBLE" if not plan["ok"] else "Compatibilidad: OK (avisos)")
         for issue in plan["issues"]:
-            lines.append(f"ERROR[{issue['code']}]: {issue['message']}")
+            tag = "WARN" if issue.get("severity") == "warning" else "ERROR"
+            lines.append(f"{tag}[{issue['code']}]: {issue['message']}")
     else:
         lines.append("Compatibilidad: OK")
+    if plan.get("commands"):
+        lines.append(
+            "Comando previsto (NO ejecutado; la transacción privilegiada solo se solicita tras confirmación): "
+            + plan["commands"][0]
+        )
+    else:
+        lines.append("Sin cambios de paquetes pendientes; no se ejecutará pacman.")
+    lines.append(
+        "No se modifica pacman.conf, no se habilitan repositorios, no se usa AUR/scripts remotos "
+        "ni se desactivan firmas. No hay reversión automática de la transacción; pacman deja el estado real."
+    )
     return "\n".join(lines)
 
 
-def format_installed_report(report: list[dict], state_dir: str) -> str:
+def format_installed_report(
+    report: list[dict], state_path: str = "", pending: dict | None = None
+) -> str:
     if not report:
         return "No hay perfiles en el catálogo para consultar."
-    lines = [f"Estado de perfiles (registro: {state_dir}):"]
+    header = f"Estado real de perfiles (verificado con pacman -Qq; registro: {state_path}):"
+    lines = [header]
+    if pending and pending.get("status") == "pending":
+        lines.append(
+            "Selección pendiente ("
+            + str(pending.get("source", "instalador"))
+            + "): "
+            + ", ".join(pending.get("profiles", []))
+            + " — no instalada automáticamente; ejecuta plan/install."
+        )
+    counts: dict[str, int] = {}
     for item in report:
-        if item["registered"]:
-            detail = "registrado en estado local"
-        elif item["packages_present"] is None:
-            detail = "estado de paquetes no disponible"
-        else:
-            detail = f"{item['packages_present']}/{item['packages_required']} paquetes requeridos presentes"
-        lines.append(f"- {item['id']}: {item['status']} · {detail}")
+        status = item["status"]
+        counts[status] = counts.get(status, 0) + 1
+        lines.append(
+            f"- {item['id']} ({item['name']}): {item['status_label']} · "
+            f"paquetes {item['packages_present']}/{item['packages_required']}"
+        )
+        if item.get("detail"):
+            lines.append(f"  {item['detail']}")
+        if item.get("missing"):
+            lines.append("  Paquetes faltantes: " + ", ".join(item["missing"]))
+        if item.get("corrective"):
+            lines.append("  Qué corregir: " + item["corrective"])
+    lines.append("")
+    lines.append(
+        "Resumen: "
+        + ", ".join(
+            f"{label}={counts.get(code, 0)}"
+            for code, label in (
+                ("installed", "Installed"),
+                ("partially_installed", "Partially installed"),
+                ("pending", "Pending"),
+                ("not_installed", "Not installed"),
+                ("inconsistent", "Inconsistent"),
+                ("unknown", "Unknown"),
+            )
+        )
+    )
+    lines.append("No se asume que el registro local equivalga a paquetes instalados.")
     return "\n".join(lines)
-
-
-def format_resolved_json_error(exc: ProfileError) -> dict:
-    return {"ok": False, "error": {"code": exc.code, "message": exc.message}}

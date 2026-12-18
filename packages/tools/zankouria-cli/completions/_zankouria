@@ -1,28 +1,49 @@
 #compdef zankouria
 _zankouria() {
-  local -a commands
+  local -a commands profile_commands common_opts
   commands=(
     'info:identidad de la distribución'
     'system:información del sistema'
     'doctor:diagnóstico del sistema'
     'gpu:información de GPU'
-    'repo:estado de repositorios'
+    'repo:estado de repositorios y firmas'
     'welcome:bienvenida de primer arranque (solo lectura)'
-    'profile:perfiles disponibles y planificación'
+    'profile:perfiles disponibles, plan e instalación'
+  )
+  profile_commands=(
+    'list:listar perfiles disponibles e instalados'
+    'show:detalle de un perfil'
+    'check:comprobar compatibilidad y conflictos'
+    'plan:plan completo (solo lectura)'
+    'install:revalidar, confirmar y ejecutar transacción pacman segura'
+    'installed:consultar estado real de perfiles'
+  )
+  common_opts=(
+    '--json[salida JSON]'
+    '--profiles-root[raíz de perfiles]:ruta:_files -/'
+    '--profiles-dir[alias de --profiles-root]:ruta:_files -/'
+    '--state-dir[directorio de state.json]:ruta:_files -/'
+    '--selection-file[ruta profile-selection.json]:ruta:_files'
+    '--include-optional[incluir paquete opcional explícito]:paquete:'
+    '--accept-mixed[aceptar paquetes Mixed explícitamente]'
+    '--accept-proprietary[aceptar paquetes Proprietary explícitamente]'
+    '--help[ayuda]'
   )
   if (( CURRENT == 2 )); then
     _describe 'command' commands
   elif (( CURRENT == 3 )) && [[ $words[2] == "profile" ]]; then
-    local -a profile_commands
-    profile_commands=(
-      'list:listar perfiles disponibles'
-      'show:detalle de un perfil'
-      'check:comprobar compatibilidad y conflictos'
-      'plan:previsualizar paquetes y cambios'
-      'install:plan con confirmación y backend seco'
-      'installed:consultar perfiles instalados'
-    )
     _describe 'profile command' profile_commands
+  else
+    case $words[2] in
+      welcome) _arguments "${common_opts[@]}" ;;
+      profile)
+        case $words[3] in
+          list|show|installed) _arguments '--json[salida JSON]' '--profiles-root[raíz de perfiles]:ruta:_files -/' '--profiles-dir[alias]:ruta:_files -/' '--state-dir[registro]:ruta:_files -/' '--selection-file[selección]:ruta:_files' '--help[ayuda]' ;;
+          check|plan) _arguments '--json[salida JSON]' '--profiles-root[raíz de perfiles]:ruta:_files -/' '--profiles-dir[alias]:ruta:_files -/' '--include-optional[opcional explícito]:paquete:' '--help[ayuda]' ;;
+          install|apply) _arguments '--profiles-root[raíz de perfiles]:ruta:_files -/' '--profiles-dir[alias]:ruta:_files -/' '--state-dir[registro]:ruta:_files -/' '--include-optional[opcional explícito]:paquete:' '--accept-mixed[aceptar Mixed]' '--accept-proprietary[aceptar Proprietary]' '--help[ayuda]' ;;
+        esac
+        ;;
+    esac
   fi
 }
 _zankouria "$@"

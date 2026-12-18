@@ -126,6 +126,30 @@ def zankouria_config(base: str = "/etc/zankouria") -> dict[str, object]:
     }
 
 
+def installed_package_names() -> set[str] | None:
+    """Lista real de paquetes instalados con `pacman -Qq` (solo lectura)."""
+    code, output = run(["pacman", "-Qq"], timeout=10)
+    if code != 0:
+        return None
+    return {line.strip() for line in output.splitlines() if line.strip()}
+
+
+def network_interfaces(base: str = "/sys/class/net") -> list[dict[str, str]]:
+    """Interfaces de red visibles en sysfs (lectura, sin probar conectividad)."""
+    result: list[dict[str, str]] = []
+    try:
+        entries = sorted(os.listdir(base))
+    except OSError:
+        return result
+    for entry in entries:
+        if entry == "lo":
+            continue
+        state = read_text(os.path.join(base, entry, "operstate")).strip() or "unknown"
+        address = read_text(os.path.join(base, entry, "address")).strip()
+        result.append({"name": entry, "state": state, "address": address})
+    return result
+
+
 def gpu_devices(base: str = "/sys/class/drm") -> list[dict[str, str]]:
     """Detecta GPUs y driver vinculado desde sysfs. No consulta runtimes."""
     devices: list[dict[str, str]] = []
