@@ -1,9 +1,10 @@
 # Arquitectura de perfiles y composición de instalación
 
-**Alcance (H-03):** contrato experimental y hoja de ruta futura. No modifica el
-alcance formal de Zankouria 0.1 (ADR-0017; perfiles especializados fuera de
-0.1, ZK-046 en M4 como tarea futura) ni declara 0.1 finalizada. No se modifican
-ADR aprobadas ni `docs/TASK_BACKLOG.md`.
+**Alcance:** contrato experimental de perfiles v1.0 y documentación de producto.
+No modifica el alcance formal de Zankouria 0.1 (ADR-0017 se mantiene) ni declara
+0.1 finalizada. No se modifican ADR aprobadas ni el backlog de
+`zankouria-linux`. Los perfiles y add-ons están presentes en `main` y se
+distribuyen mediante `zankouria-profiles` en `/usr/share/zankouria/profiles/`.
 
 ## Principios
 
@@ -26,8 +27,9 @@ ADR aprobadas ni `docs/TASK_BACKLOG.md`.
 ## Capas del producto
 
 ```text
-archinstall 0.1 (instalador de referencia; KDE Plasma por defecto en la capa
-de escritorio/ISO, fuera del perfil Base ligero)
+Instaladores experimentales: Archinstall 4.5 (ruta de referencia) y Calamares
+3.4.3 (ruta gráfica alternativa; zankouria-calamares + zankouria-calamares-config)
+KDE Plasma por defecto en la capa de escritorio/ISO, fuera del perfil Base ligero
         │
         ├── perfil Base (siempre) ── sistema mínimo Arch + zankouria-base/cli
         ├── perfiles de dominio opcionales (Development, AI/ML, Data Eng., Local LLM, Gaming)
@@ -35,12 +37,13 @@ de escritorio/ISO, fuera del perfil Base ligero)
 ```
 
 KDE Plasma sigue siendo el escritorio por defecto del producto y se gestiona en
-la selección de escritorio de `archinstall`/ISO (donde ya viven
+la selección de escritorio de los instaladores/ISO (donde viven
 `zankouria-branding`, `zankouria-kde-theme`, `zankouria-wallpapers`). El perfil
-Base no incluye KDE ni `linux-firmware`/drivers GPU: el firmware es una
-excepción explícita de hardware (`FOSS_POLICY`) que se decide aparte. Esto
-mantiene Base pequeño y auditable; no reduce el compromiso de KDE por defecto
-en la instalación de escritorio.
+Base no incluye KDE ni `linux-firmware`/drivers GPU como paquetes del contrato:
+el firmware es una excepción explícita de hardware (`FOSS_POLICY`) que la
+instalación Base de escritorio aporta vía `zankouria-base`/instaladores y que
+se decide aparte en el contrato ligero. Esto mantiene Base pequeño y auditable;
+no reduce el compromiso de KDE por defecto en la instalación de escritorio.
 
 Los repositorios funcionales (`core`, `system`, `ai`, `gpu`, `dev`, `gaming`,
 `desktop`, `nvidia`) son destinos de artefactos; el perfil declara procedencia
@@ -62,7 +65,7 @@ y licencia por paquete, no por repositorio.
   upstream futura requeriría entrada verificada propia, `role` recommended u
   optional y aviso de instalación vía venv/upstream, nunca required.
 - La matriz humana y evidencia de la consulta Arch del 2026-12-17 está en
-  `profiles/docs/CATALOG.md` y `agent-01-evidence/arch-packages-2026-12-17.json`.
+  `profiles/docs/CATALOG.md` y la evidencia de la consulta Arch del ciclo (no versionada aquí).
 - Clasificación de licencias: se registra la licencia propia verificada y se
   anotan cierres conocidos (p. ej. `nvidia-open-dkms`/`nvidia-settings` Mixed
   por `nvidia-utils`; `python-pytorch`/`tensorflow` Mixed por `intel-oneapi-*`
@@ -140,25 +143,30 @@ Algoritmo en `profiles/validate_profiles.py::resolve_profiles` (fail-closed):
 
 ## Consumo por CLI e instalador (sin tocar el instalador central)
 
-1. Los consumidores (CLI `zankouria` o wrapper de `archinstall`) invocan
-   `python3 profiles/validate_profiles.py resolve --profile <id>... --json` o
-   importan `load_catalog`, `load_profiles`, `validate_all`, `resolve_profiles`.
-2. El plan JSON es el contrato de salida: el consumidor instala
-   `pacman_packages` (o el subconjunto según rol) con pacman/archinstall,
-   muestra `warnings`, `license_summary` y `hardware_requirements`, y exige
-   confirmación explícita cuando `requires_explicit_consent` es `true`. Los
-   `upstream_packages` (si existieran) no se instalan con pacman: requerirán
-   plantillas/venv `uv` futuras y no están cubiertos por el instalador 0.1.
+1. Los consumidores (CLI `zankouria` y el validador central instalado en
+   `/usr/share/zankouria/profiles/`) invocan
+   `python3 /usr/share/zankouria/profiles/validate_profiles.py resolve --profile <id>... --json`
+   o importan `load_catalog`, `load_profiles`, `validate_all`, `resolve_profiles`.
+   La CLI no hace fallback a Git, worktrees, `cwd` ni al `profiles/` del repo.
+2. El plan JSON es el contrato de salida: `zankouria profile list/show/check/plan`
+   son solo lectura; `zankouria profile install <id>` (alias temporal
+   `zankouria profile apply <id>`, con aviso de deprecación) revalida el plan,
+   muestra `warnings`, `license_summary`, inventario no libre y
+   `hardware_requirements`, exige confirmación y consentimiento explícito cuando
+   `requires_explicit_consent` es `true`, y ejecuta pacman de forma aislada. El
+   registro de estado vive en `/var/lib/zankouria/profiles/state.json` y la
+   selección pendiente del instalador en `/etc/zankouria/profile-selection.json`.
+   Los `upstream_packages` (si existieran) no se instalan con pacman: requerirán
+   plantillas/venv `uv` futuras y no están cubiertos por el instalador actual.
 3. Añadir un perfil nuevo solo requiere crear `profiles/<id>/profile.yaml`
    validado contra schema/catálogo; no se parchea el instalador ni la CLI. Los
-   perfiles de Agentes 4–8 se incorporan como datos cuando se integren sus
-   ramas/PRs; cualquier cambio de CLI/instalador para consumir el plan es un
-   trabajo posterior separado.
-4. La validación de `profiles/` se puede ejecutar en CI (test
-   `tests/ci/test_profiles_contract.py` incluido en `tests/ci` y por tanto en
-   `make test`/`ci.yml` vía `unittest discover -s tests/ci`) y localmente. En
-   esta rama no se modifica `Makefile`, `.github/workflows/**`, PKGBUILDs ni
-   `packages/tools/zankouria-cli/**`.
+   perfiles `development`, `ai-ml`, `data-engineering`, `local-llm` y `gaming` y
+   los add-ons GPU ya están integrados como datos en `main`; cualquier cambio de
+   CLI/instalador para consumir nuevas reglas es un trabajo posterior separado.
+4. La validación de `profiles/` se ejecuta en CI (`tests/ci` en
+   `zankouria-packages`) y localmente; el snapshot de `zankouria-profiles` debe
+   regenerarse con `update-snapshot.sh` cuando cambie cualquier archivo de
+   `profiles/` (incluidos estos documentos).
 
 ## Requisitos de hardware, licencias y modelos
 

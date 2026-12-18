@@ -8,26 +8,40 @@ repositorio de build (`zankouria-linux`) y no se versionan aquí.
 
 | Ruta | Paquete |
 |---|---|
-| `packages/core/zankouria-base/` | Identidad del sistema y defaults |
-| `packages/keyring/zankouria-keyring/` | Clave pública de desarrollo |
-| `packages/tools/zankouria-cli/` | CLI `zankouria` (Python, stdlib) |
-| `packages/profiles/zankouria-profiles/` | Catálogo, manifiestos de perfiles, schema y validador central instalados en `/usr/share/zankouria/profiles/` |
-| `tests/unit/` | Pruebas unitarias de la CLI |
+| `packages/core/zankouria-base/` | Identidad del sistema, defaults, dependencias hardware base y helpers de microcódigo |
+| `packages/keyring/zankouria-keyring/` | Clave pública de desarrollo (no es ancla de producción) |
+| `packages/tools/zankouria-cli/` | CLI `zankouria` (`welcome`, `profile`, `doctor`, `system`, `gpu`, `repo`; Python + `python-yaml`, `zankouria-profiles` y `kdialog`) |
+| `packages/profiles/zankouria-profiles/` | Snapshot determinista del catálogo, manifiestos de perfiles, schema y validador central instalados en `/usr/share/zankouria/profiles/` |
+| `packages/calamares/` | `zankouria-calamares` 3.4.3-1 (`provides=('calamares')`): binarios y módulos upstream Calamares |
+| `packages/calamares-config/` | `zankouria-calamares-config`: configuración `/etc/calamares` y hooks de destino |
+| `tests/unit/` | Pruebas unitarias de CLI, perfiles y validadores propios |
+| `tests/ci/` | Contratos de perfiles, validación pacman/offline bundle, Calamares, snapshots y coherencia |
+
+Herramientas experimentales de las PRs del ciclo, pendientes de integración en `main` en este
+snapshot de la rama de documentación (no presentes aún en este checkout): `packages/tools/license-audit/`
+(auditoría de licencias y SBOM experimental, PR #30) y `packages/tools/hardware-probe/` (sonda de
+hardware de solo lectura, PR #31). Se documentan aquí para no presentar el repositorio como si
+solo contuviera la CLI.
 
 ## Pruebas
 
 ```bash
 make test
 make test-coverage
+python3 -m unittest discover -s tests/ci -p 'test_*.py' -v
 make validate
 make validate-pacman
 make validate-offline-bundle
 ```
 
-`make validate` comprueba la sintaxis de los PKGBUILDs con
-`makepkg --printsrcinfo`, ejecuta `make validate-pacman` sobre los fixtures
-representativos de `tests/ci/fixtures/pacman/` y valida el bundle offline de
-referencia con `make validate-offline-bundle`; no construye paquetes.
+`make test` ejecuta `tests/unit/`. `tests/ci/` cubre perfiles, validadores,
+Calamares/configuración, contratos pacman/offline-bundle, snapshots y coherencia; en un
+checkout aislado de esta rama de documentación los 3 tests de sincronía de
+`zankouria-profiles` fallan hasta que el snapshot combinado de la PR #23 esté integrado.
+`make validate` comprueba la sintaxis de los PKGBUILDs con `makepkg --printsrcinfo`, ejecuta
+`make validate-pacman` sobre los fixtures representativos de `tests/ci/fixtures/pacman/` y
+valida el bundle offline de referencia con `make validate-offline-bundle`; no construye
+paquetes.
 
 ## Build reproducible
 
@@ -119,18 +133,17 @@ junto con `NOTICE` en `/usr/share/licenses/zankouria-profiles/`. Declara
 `depends=('python' 'python-yaml')` para el validador central y no depende de
 `zankouria-cli`, Git, worktrees, `$startdir` ni red.
 
-El validator empaquetado es el final de PR #8
-(`next/profile-resolver-cli-welcome`, commit
-`2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d`); PR #7 debe integrarse con #8 para
-que la CLI y el catálogo instalado compartan exactamente las mismas reglas. El
-test propio falla si el árbol `profiles/` local deriva del snapshot y exige
-igualdad byte a byte cuando `profiles/validate_profiles.py` local ya coincide
-con el empaquetado (post-integración de #8). Ante cambios en `profiles/`,
+El validator empaquetado y el snapshot se regeneran de forma determinista desde
+`profiles/` con `packages/profiles/zankouria-profiles/update-snapshot.sh`; el SHA-256 vigente
+del validador y el manifiesto quedan en `snapshot-manifest.json` y `PKGBUILD` (el snapshot
+combinado del ciclo corresponde a la rama de perfiles/validator, PR #23, con validator
+`cd760de0…` y 133 archivos). Esta rama de documentación no regenera el snapshot de Agent 3:
+el test propio falla si el árbol `profiles/` local deriva del snapshot y exige igualdad byte a
+byte cuando el validator local coincide con el empaquetado. Ante cambios en `profiles/`,
 regenerar tarball/manifiesto, `sha256sums` y `.SRCINFO`:
 
 ```bash
-packages/profiles/zankouria-profiles/update-snapshot.sh \
-  [--validator /ruta/validate_profiles.py]   # override solo pre-integración #8
+packages/profiles/zankouria-profiles/update-snapshot.sh
 # actualizar sha256sums[0] en packages/profiles/zankouria-profiles/PKGBUILD
 ( cd packages/profiles/zankouria-profiles && makepkg --printsrcinfo > .SRCINFO )
 python3 -m unittest tests/ci/test_zankouria_profiles_package.py -v

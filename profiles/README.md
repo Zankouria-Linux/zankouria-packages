@@ -2,10 +2,10 @@
 
 Contrato de datos para describir perfiles de software opcionales sobre una base
 mínima, con procedencia y licencia por paquete, validación fail-closed y
-composición determinista. **Estado experimental / hoja de ruta futura:** estos
-perfiles no cambian el alcance formal de Zankouria 0.1 (ADR-0017: perfiles
-especializados fuera de 0.1, ZK-046 en M4 como tarea futura) y no declaran 0.1
-finalizada; ver [docs/ROADMAP.md](docs/ROADMAP.md).
+composición determinista. **Estado experimental de producto:** estos perfiles
+no cambian el alcance formal de Zankouria 0.1 (ADR-0017 se mantiene) y no
+declaran 0.1 finalizada; ver [docs/ROADMAP.md](docs/ROADMAP.md). El paquete
+`zankouria-profiles` distribuye este árbol en `/usr/share/zankouria/profiles/`.
 
 ## Estructura
 
@@ -17,6 +17,11 @@ profiles/
   validate_profiles.py            validador/resolutor reutilizable (Python 3 + PyYAML)
   catalog/verified-packages.yaml  catálogo verificado (solo Arch oficial/Zankouria)
   base/profile.yaml               perfil Base (default_enabled: true)
+  development/profile.yaml        perfil Development opcional
+  ai-ml/profile.yaml              perfil AI/ML opcional
+  data-engineering/profile.yaml   perfil Data Engineering opcional
+  local-llm/profile.yaml          perfil Local LLM opcional
+  gaming/profile.yaml             perfil Gaming opcional
   addons/amd-gpu-compute/profile.yaml
   addons/nvidia-gpu-compute/profile.yaml
   addons/intel-gpu-compute/profile.yaml
@@ -26,11 +31,13 @@ profiles/
 ```
 
 Los perfiles de dominio (`profiles/development/`, `profiles/ai-ml/`,
-`profiles/data-engineering/`, `profiles/local-llm/`, `profiles/gaming/`) los
-implementan los Agentes 4–8 en sus ramas; esta rama solo define el contrato,
-Base, add-ons GPU, catálogo, documentación y pruebas. **Añadir un perfil no
-modifica el instalador central, la CLI, el schema ni el validador**: el
-consumidor descubre `profiles/**/profile.yaml` por datos.
+`profiles/data-engineering/`, `profiles/local-llm/`, `profiles/gaming/`) y los
+add-ons GPU están integrados como datos en `main`, además de Base, catálogo,
+schema, validador, documentación y pruebas. **Añadir un perfil no modifica el
+instalador central, la CLI, el schema ni el validador**: el consumidor descubre
+`profiles/**/profile.yaml` por datos y la CLI lee únicamente la copia instalada
+en `/usr/share/zankouria/profiles/` (sin fallback a este repositorio, `cwd` ni
+worktrees; si falta, falla cerrado indicando instalar `zankouria-profiles`).
 
 ## Manifest `profile.yaml` (contrato v1.0)
 
@@ -131,10 +138,15 @@ PyYAML falta, falla cerrado. El resolutor siempre incluye `base`, expande
   (`FOSS`/`Mixed`/`Proprietary`), `requires_explicit_consent`,
   `documentation`.
 
-La CLI/instalador consumen ese plan JSON (subproceso o importando
+La CLI `zankouria` consume ese plan JSON (subproceso o importando
 `load_catalog`/`load_profiles`/`validate_all`/`resolve_profiles`) sin lógica de
-perfiles embebida; el instalador `archinstall` conserva KDE Plasma como
-escritorio por defecto fuera del perfil Base ligero. Ver
+perfiles embebida: `profile list/show/check/plan/install/installed` y el alias
+temporal `profile apply` (con aviso de deprecación), con estado en
+`/var/lib/zankouria/profiles/state.json` y selección pendiente en
+`/etc/zankouria/profile-selection.json` (ver `packages/tools/zankouria-cli/README.md`).
+Los instaladores Archinstall 4.5 (ruta de referencia) y Calamares 3.4.3
+(experimental) conservan KDE Plasma como escritorio por defecto fuera del perfil
+Base ligero y no instalan perfiles automáticamente. Ver
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para el flujo de integración.
 
 ## Catálogo verificado
@@ -179,6 +191,5 @@ Mixed/Proprietary reales), `intel-gpu-compute` (`intel`, `oneapi` como stack
 mínimo FOSS Level Zero/OpenCL, `false`, `false`). Todos son opcionales,
 `default_enabled: false`, exigen `requires_gpu: true` y nunca se instalan
 automáticamente por detectar GPU; `nvidia-580xx-*` no existe en repos oficiales
-Arch y no se incluye. Ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
-[docs/ROADMAP.md](docs/ROADMAP.md) y la evidencia
-`agent-01-evidence/profile-contract-handoff.md`.
+Arch y no se incluye. Ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) y
+[docs/ROADMAP.md](docs/ROADMAP.md).
