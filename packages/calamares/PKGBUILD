@@ -93,6 +93,7 @@ optdepends=(
     'xfsprogs: partition XFS support'
     'cryptsetup: partition LUKS support'
 )
+options=('!debug')
 source=(
     "https://codeberg.org/Calamares/calamares/releases/download/v${pkgver}/calamares-${pkgver}.tar.gz"
     "https://codeberg.org/Calamares/calamares/releases/download/v${pkgver}/calamares-${pkgver}.tar.gz.asc"
