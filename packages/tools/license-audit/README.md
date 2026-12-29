@@ -200,11 +200,13 @@ del ownership de Agent 11; si se autoriza, el punto exacto es añadir un target
   --output out/license-gate.json
 ```
 
-Mientras L-14 siga abierto (13 paquetes FOSS con raw ambiguo ⇒ `Unknown` en el
-catálogo de main al corte del ciclo), ese comando estricto devuelve 3; para
-seguimiento informativo en CI puede añadirse `--allow-open-l14`, pero el release
-gate debe ejecutarse **sin** ese flag y permanecer bloqueado hasta que Agent 10
-normalice el catálogo con evidencia trazable.
+Mientras L-14 siga abierto (paquetes con `license_raw` ambiguo ⇒ `Unknown` en el
+catálogo vigente; 13 FOSS en main 254 y 15 Unknown efectivos con el catálogo
+combinado M-11 260), ese comando estricto devuelve 3; para seguimiento informativo
+en CI puede añadirse `--allow-open-l14`, pero el release gate debe ejecutarse
+**sin** ese flag y permanecer bloqueado hasta que Agent 10 normalice el catálogo
+con evidencia trazable. Los tests de catálogo real derivan sus conteos del YAML
+validado, no de constantes fijas.
 
 ## Limitaciones conocidas
 
@@ -217,8 +219,8 @@ normalice el catálogo con evidencia trazable.
   contiene hashes sintéticos marcados como tales.
 - `custom`/`LicenseRef-*` verificados solo en `notes` del catálogo quedan como
   `Unknown` fail-closed; no se automatiza su aceptación. La normalización del
-  catálogo (13 paquetes al corte) corresponde a Agent 10 y no se toca desde el
-  tooling.
+  catálogo (13 FOSS con raw ambiguo en main y 15 Unknown efectivos con M-11 al
+  corte del ciclo) corresponde a Agent 10 y no se toca desde el tooling.
 - `installed-example.json` es un fixture sintético: el hash SHA-256 de
   `local-example-tool` es el de payload vacío y se valida hexadecimal/longitud;
   no representa un artefacto real.

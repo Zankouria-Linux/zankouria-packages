@@ -55,6 +55,8 @@ Agent 10; owner del tooling: Agent 11.
   anterior. Mientras L-14 siga abierto el comando estricto devuelve 3; para CI
   informativo usar `--allow-open-l14`, pero el release gate debe ejecutarse sin
   ese flag.
-- **Pendiente ajeno:** normalización trazable de los 13 paquetes FOSS con raw
-  ambiguo (`custom`, `custom:vim`, `LicenseRef-*` verificados solo en `notes`) en
-  el catálogo por Agent 10; el tooling no los acepta como FOSS.
+- **Pendiente ajeno:** normalización trazable de los paquetes con raw ambiguo
+  (`custom`, `custom:vim`, `LicenseRef-*` verificados solo en `notes` y nuevas
+  entradas ucode/firmware); 13 FOSS en main 254 y 15 Unknown efectivos con el
+  catálogo M-11 260. El tooling no los acepta como FOSS y los tests derivan sus
+  conteos del catálogo validado.
