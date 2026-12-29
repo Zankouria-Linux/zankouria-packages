@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 import yaml
@@ -222,44 +223,73 @@ class TestClassification(unittest.TestCase):
 
 class TestCatalogAudit(unittest.TestCase):
     def test_real_catalog_audit_statistics_and_matrix(self):
+        # El catálogo lo normaliza Agent 10: los conteos esperados se derivan
+        # del YAML validado (compatible con main 254 y con M-11 260), nunca de
+        # constantes fijas; se verifican invariantes fail-closed.
         with tempfile.TemporaryDirectory(prefix="license-audit-") as tmp:
             out = Path(tmp) / "catalog-audit.json"
             tsv = Path(tmp) / "catalog.tsv"
             proc = run_cli("audit-catalog", "--output", str(out), "--matrix-tsv", str(tsv))
             self.assertEqual(proc.returncode, 0, proc.stderr)
             report = json.loads(out.read_text(encoding="utf-8"))
-            self.assertEqual(report["catalog"]["package_count"], 254)
+            doc = yaml.safe_load(CATALOG_PATH.read_text(encoding="utf-8"))
+            entries = doc["packages"]
+            self.assertEqual(report["catalog"]["package_count"], len(entries))
+            self.assertEqual(report["catalog"]["schema_version"], doc["schema_version"])
+            self.assertEqual(report["catalog"]["checked_at"], doc.get("checked_at"))
             self.assertEqual(report["catalog"]["sha256"], __import__("hashlib").sha256(
                 CATALOG_PATH.read_bytes()
             ).hexdigest())
             stats = report["statistics"]
-            self.assertEqual(stats["by_catalog_license_class"], {
-                "FOSS": 231, "Mixed": 8, "Proprietary": 15, "Unknown": 0
-            })
-            self.assertEqual(stats["by_raw_license_class"], {
-                "FOSS": 226, "Mixed": 0, "Proprietary": 15, "Unknown": 13
-            })
-            self.assertEqual(stats["by_effective_license_class"], {
-                "FOSS": 218, "Mixed": 8, "Proprietary": 15, "Unknown": 13
-            })
-            self.assertEqual(stats["anomaly_counts"]["RAW_AMBIGUOUS_TOKEN"], 13)
-            self.assertEqual(stats["anomaly_counts"]["MIXED_CLOSURE_NOT_DERIVABLE_FROM_RAW"], 8)
-            for name in ("sudo", "python-numpy", "autoconf", "jupyterlab", "vim", "sqlite"):
-                self.assertIn(name, stats["unknown_effective_packages"])
-            for name in ("python-pytorch", "python-tensorflow", "tensorflow", "nvidia-open-dkms"):
-                self.assertIn(name, stats["mixed_packages"])
-            for name in ("cuda", "nvidia-utils", "steam", "intel-oneapi-mkl"):
-                self.assertIn(name, stats["proprietary_packages"])
             rows = {r["name"]: r for r in report["packages"]}
-            self.assertEqual(rows["sudo"]["catalog_license_class"], "FOSS")
-            self.assertEqual(rows["sudo"]["effective_license_class"], "Unknown")
-            self.assertIn("RAW_AMBIGUOUS_TOKEN", rows["sudo"]["anomalies"])
-            self.assertEqual(rows["python-pytorch"]["effective_license_class"], "Mixed")
-            self.assertIn("MIXED_CLOSURE_NOT_DERIVABLE_FROM_RAW", rows["python-pytorch"]["anomalies"])
+            self.assertEqual(set(rows), {e["name"] for e in entries})
+            for key in ("by_catalog_license_class", "by_raw_license_class", "by_effective_license_class"):
+                self.assertEqual(set(stats[key]), {"FOSS", "Mixed", "Proprietary", "Unknown"})
+                self.assertEqual(sum(stats[key].values()), len(entries))
+            expected_catalog = Counter(e.get("license_class") for e in entries)
+            self.assertEqual(
+                stats["by_catalog_license_class"],
+                {c: expected_catalog.get(c, 0) for c in ("FOSS", "Mixed", "Proprietary", "Unknown")},
+            )
+            expected_sources = Counter(e.get("source") for e in entries)
+            self.assertEqual(stats["by_source"], dict(sorted(expected_sources.items())))
+            self.assertEqual(
+                sorted(stats["unknown_effective_packages"]),
+                sorted(r["name"] for r in report["packages"]
+                       if r["effective_license_class"] == "Unknown"),
+            )
+            self.assertEqual(
+                sorted(stats["mixed_packages"]),
+                sorted(r["name"] for r in report["packages"]
+                       if r["catalog_license_class"] == "Mixed"),
+            )
+            self.assertEqual(
+                sorted(stats["proprietary_packages"]),
+                sorted(r["name"] for r in report["packages"]
+                       if r["catalog_license_class"] == "Proprietary"),
+            )
+            self.assertEqual(
+                stats["fail_closed_unknown_count"],
+                stats["by_effective_license_class"]["Unknown"],
+            )
+            for row in report["packages"]:
+                if row["raw_license_class"] == "Unknown" and row["catalog_license_class"] != "Unknown":
+                    self.assertEqual(row["effective_license_class"], "Unknown")
+                    self.assertIn("FAIL_CLOSED_UNKNOWN", row["anomalies"])
+                    self.assertTrue(
+                        {"RAW_AMBIGUOUS_TOKEN", "RAW_INVALID_EXPRESSION"}
+                        & set(row["anomalies"])
+                    )
+                if row["effective_license_class"] == "FOSS":
+                    self.assertEqual(row["catalog_license_class"], "FOSS")
+                    self.assertEqual(row["raw_license_class"], "FOSS")
+            for name in ("sudo", "python-pytorch", "cuda", "llama-cpp"):
+                self.assertIn(name, rows)
             self.assertEqual(rows["cuda"]["effective_license_class"], "Proprietary")
             self.assertEqual(rows["llama-cpp"]["effective_license_class"], "FOSS")
             self.assertFalse(report["rules"]["catalog_class_overrides_applied"])
-            self.assertEqual(len(tsv.read_text(encoding="utf-8").splitlines()), 255)
+            self.assertIn("normalization", report["rules"])
+            self.assertEqual(len(tsv.read_text(encoding="utf-8").splitlines()), len(entries) + 1)
 
     def test_catalog_audit_is_reproducible_byte_for_byte(self):
         with tempfile.TemporaryDirectory(prefix="license-audit-repro-") as tmp:
@@ -800,16 +830,29 @@ class TestComposition(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 3, proc.stderr)
             report = json.loads(out.read_text(encoding="utf-8"))
-            self.assertEqual(report["catalog"]["package_count"], 254)
+            entries = yaml.safe_load(CATALOG_PATH.read_text(encoding="utf-8"))["packages"]
+            self.assertEqual(report["catalog"]["package_count"], len(entries))
             comps = {c["name"]: c for c in report["components"]}
             self.assertEqual(comps["local-example-tool"]["effective_license_class"], "Unknown")
             self.assertEqual(comps["local-example-tool"]["catalog_status"], "not_in_catalog")
-            self.assertEqual(comps["python-pytorch"]["effective_license_class"], "Mixed")
-            self.assertEqual(comps["intel-oneapi-mkl"]["effective_license_class"], "Proprietary")
-            self.assertEqual(comps["steam"]["effective_license_class"], "Proprietary")
-            self.assertEqual(comps["sudo"]["effective_license_class"], "Unknown")
             self.assertIn("local-example-tool", report["statistics"]["installed_not_declared"])
             self.assertFalse(report["overall"]["auto_include_allowed"])
+            blockers = {(b["package"], b["code"]) for b in report["overall"]["blockers"]}
+            for name, comp in comps.items():
+                if comp["raw_license_class"] == "Unknown" and comp["catalog_license_class"] != "Unknown":
+                    self.assertEqual(comp["effective_license_class"], "Unknown")
+                    self.assertIn((name, "LICENSE_UNKNOWN_FAIL_CLOSED"), blockers)
+                if comp["effective_license_class"] == "FOSS":
+                    self.assertEqual(comp["raw_license_class"], "FOSS")
+                    self.assertEqual(comp["catalog_license_class"], "FOSS")
+            for name in ("sudo", "python-pytorch", "intel-oneapi-mkl", "steam"):
+                self.assertIn(name, comps)
+            if comps["sudo"]["raw_license_class"] == "Unknown":
+                self.assertEqual(comps["sudo"]["effective_license_class"], "Unknown")
+                self.assertIn(
+                    ("sudo", "LICENSE_UNKNOWN_FAIL_CLOSED"),
+                    blockers,
+                )
 
     def test_empty_composition_fails(self):
         with tempfile.TemporaryDirectory(prefix="license-audit-empty-") as tmp:

@@ -159,7 +159,7 @@ class TestSchemaAndCatalog(unittest.TestCase):
         self.assertEqual(catalog["python-pytorch"]["license_class"], "Mixed")
         self.assertEqual(catalog["python-tensorflow"]["license_class"], "Mixed")
         self.assertEqual(catalog["python-numpy"]["license_class"], "FOSS")
-        self.assertEqual(catalog["python-numpy"]["license_raw"], ["custom"])
+        self.assertEqual(catalog["python-numpy"]["license_raw"], ["BSD-3-Clause"])
         for zid in (
             "zankouria-base",
             "zankouria-cli",

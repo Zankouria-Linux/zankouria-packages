@@ -1,8 +1,16 @@
 """Clasificación conservadora de licencias a partir de `license_raw`.
 
 No se infiere licencia por nombre de paquete ni por repositorio. Solo se
-interpretan tokens declarados en `license_raw`; cualquier token desconocido o
-ambiguo (`custom`, `LicenseRef-*` no reconocido, vacío) da `Unknown`.
+interpretan tokens declarados en `license_raw`; cualquier token desconocido,
+expresión malformada o ambigua (`custom`, `LicenseRef-*` no reconocido, vacío,
+`custom:vim`, `None`) da `Unknown`.
+
+Límites de normalización (deliberadamente mínimos y fail-closed):
+- se divide por espacios y se agrupan paréntesis balanceados;
+- operadores `AND`/`OR`/`WITH` en mayúsculas y `WITH` seguido solo de una
+  excepción conocida de `FOSS_EXCEPTIONS`;
+- sin plegado de mayúsculas/minúsculas, sin comas, sin normalizar guiones,
+  signos `+` ni alias fuera de `FOSS_TOKENS`; `notes`, nombre y URL no se leen.
 """
 
 from __future__ import annotations
@@ -71,12 +79,17 @@ FOSS_TOKENS = frozenset(
         "Ruby",
         "SGI-B-2.0",
         "Unlicense",
+        "Vim",
         "WTFPL",
         "X11",
         "Zlib",
+        "blessing",
         "curl",
         "libpng",
         "zlib",
+        # Dedicatoria explícita a dominio público verificada upstream
+        # (OpenSSH LICENCE sección 4 Rijndael; matplotlib LICENSE_FREETYPE MD5).
+        "LicenseRef-Public-Domain",
     }
 )
 
@@ -113,19 +126,82 @@ PROPRIETARY_EXACT = frozenset(
 )
 
 EXPR_KEYWORDS = {"AND", "OR", "WITH"}
-TOKEN_SPLIT_RE = re.compile(r"\s+")
+TOKEN_SPLIT_RE = re.compile(r"\(|\)|[^\s()]+")
+
+NORMALIZATION_POLICY = {
+    "input": "license_raw: lista explícita de strings; notes/nombre/URL no se interpretan",
+    "tokenization": "espacios y paréntesis balanceados; sin comas ni puntuación",
+    "case_sensitive": True,
+    "operators": ["AND", "OR", "WITH"],
+    "with_exceptions": sorted(FOSS_EXCEPTIONS),
+    "foss_license_ref_allowlist": ["LicenseRef-Public-Domain"],
+    "unknown_token_default": "Unknown",
+    "malformed_expression_default": "Unknown",
+    "or_semantics": "unión conservadora: FOSS OR Proprietary se clasifica Mixed",
+}
 
 
-def _token_kind(token: str, *, after_with: bool = False) -> str:
+class _ExpressionSyntaxError(Exception):
+    pass
+
+
+def _token_kind(token: str) -> str:
     if token in FOSS_TOKENS:
         return "foss"
-    if after_with and (token in FOSS_EXCEPTIONS or token in FOSS_TOKENS):
-        return "exception"
     if token in PROPRIETARY_EXACT or any(token.startswith(p) for p in PROPRIETARY_PREFIXES):
         return "proprietary"
-    if token in FOSS_EXCEPTIONS:
-        return "ambiguous"
     return "ambiguous"
+
+
+def _parse_expression(item: str) -> list[dict]:
+    """Parsea una expresión booleana SPDX-like mínima; lanza si es inválida."""
+    parts = TOKEN_SPLIT_RE.findall(item)
+    if not parts:
+        raise _ExpressionSyntaxError("expresión vacía")
+    parsed: list[dict] = []
+    idx = 0
+
+    def parse_expr():
+        nonlocal idx
+        parse_term()
+        while idx < len(parts) and parts[idx] in ("AND", "OR"):
+            idx += 1
+            parse_term()
+
+    def parse_term():
+        nonlocal idx
+        if idx >= len(parts):
+            raise _ExpressionSyntaxError("fin inesperado")
+        token = parts[idx]
+        if token == "(":
+            idx += 1
+            if idx >= len(parts) or parts[idx] == ")":
+                raise _ExpressionSyntaxError("grupo vacío")
+            parse_expr()
+            if idx >= len(parts) or parts[idx] != ")":
+                raise _ExpressionSyntaxError("paréntesis sin cerrar")
+            idx += 1
+        elif token == ")":
+            raise _ExpressionSyntaxError("paréntesis inesperado")
+        elif token in ("AND", "OR", "WITH"):
+            raise _ExpressionSyntaxError(f"operador inesperado: {token}")
+        else:
+            parsed.append({"token": token, "kind": _token_kind(token)})
+            idx += 1
+        if idx < len(parts) and parts[idx] == "WITH":
+            idx += 1
+            if idx >= len(parts) or parts[idx] in ("(", ")", "AND", "OR", "WITH"):
+                raise _ExpressionSyntaxError("WITH sin excepción")
+            exception = parts[idx]
+            if exception not in FOSS_EXCEPTIONS:
+                raise _ExpressionSyntaxError(f"excepción WITH no reconocida: {exception}")
+            parsed.append({"token": exception, "kind": "exception"})
+            idx += 1
+
+    parse_expr()
+    if idx != len(parts):
+        raise _ExpressionSyntaxError(f"token inesperado: {parts[idx]}")
+    return parsed
 
 
 def classify_license_raw(license_raw) -> dict:
@@ -136,59 +212,45 @@ def classify_license_raw(license_raw) -> dict:
             "class": "Unknown",
             "tokens": [],
             "ambiguities": ["license_raw vacío o ausente"],
+            "syntax_errors": [],
             "reasons": ["RAW_EMPTY"],
         }
 
     saw_foss = False
     saw_proprietary = False
     saw_unknown = False
-    saw_none = False
+    ambiguities: list[str] = []
+    syntax_errors: list[str] = []
 
     for item in license_raw:
         if not isinstance(item, str) or not item.strip():
             tokens.append({"token": repr(item), "kind": "ambiguous"})
+            ambiguities.append(repr(item))
             saw_unknown = True
             continue
-        # Una cadena puede ser una expresión ("MIT AND GPL-2.0-only",
-        # "GPL-2.0-only WITH Linux-syscall-note"), pero "custom" o
-        # "LicenseRef-..." sueltos se conservan como un único token.
-        parts = TOKEN_SPLIT_RE.split(item.strip())
-        expecting_exception = False
-        valid_parts = True
-        for part in parts:
-            part = part.strip("()")
-            if not part:
-                continue
-            if part in ("AND", "OR"):
-                expecting_exception = False
-                continue
-            if part == "WITH":
-                expecting_exception = True
-                continue
-            kind = _token_kind(part, after_with=expecting_exception)
-            expecting_exception = False
-            tokens.append({"token": part, "kind": kind})
+        try:
+            parsed = _parse_expression(item.strip())
+        except _ExpressionSyntaxError as exc:
+            syntax_errors.append(f"{item!r}: {exc}")
+            saw_unknown = True
+            continue
+        for entry in parsed:
+            tokens.append(entry)
+            kind = entry["kind"]
             if kind == "foss":
                 saw_foss = True
             elif kind == "proprietary":
                 saw_proprietary = True
-            elif kind == "exception":
-                pass
-            else:
+            elif kind == "ambiguous":
                 saw_unknown = True
-                # "None" literal no es una licencia; se registra aparte.
-                if part.lower() in ("none", "n/a", "noassertion"):
-                    saw_none = True
-        if not valid_parts:
-            saw_unknown = True
+                ambiguities.append(entry["token"])
 
     reasons = []
-    ambiguities = []
-    if saw_unknown or saw_none:
-        reasons.append("RAW_AMBIGUOUS_TOKEN")
-        for t in tokens:
-            if t["kind"] == "ambiguous":
-                ambiguities.append(t["token"])
+    if saw_unknown:
+        if syntax_errors:
+            reasons.append("RAW_INVALID_EXPRESSION")
+        if ambiguities:
+            reasons.append("RAW_AMBIGUOUS_TOKEN")
         cls = "Unknown"
     elif saw_foss and saw_proprietary:
         cls = "Mixed"
@@ -204,6 +266,7 @@ def classify_license_raw(license_raw) -> dict:
         "class": cls,
         "tokens": tokens,
         "ambiguities": sorted(set(ambiguities)),
+        "syntax_errors": syntax_errors,
         "reasons": reasons,
     }
 
