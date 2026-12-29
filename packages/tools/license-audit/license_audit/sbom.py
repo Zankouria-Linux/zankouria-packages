@@ -95,25 +95,48 @@ def _spdx_expression(raw: list[str]) -> str:
         if not isinstance(item, str) or not item.strip():
             return "NOASSERTION"
         tokens = item.strip().split()
-        expecting_after_with = False
-        for token in tokens:
-            if token in ("AND", "OR"):
-                expecting_after_with = False
-                continue
-            if token == "WITH":
-                expecting_after_with = True
-                continue
-            if expecting_after_with:
-                if token not in FOSS_EXCEPTIONS:
+        expect_license = True
+        idx = 0
+        while idx < len(tokens):
+            token = tokens[idx]
+            if expect_license:
+                if token not in SPDX_SAFE_LICENSES:
                     return "NOASSERTION"
-                expecting_after_with = False
-                continue
-            if token not in SPDX_SAFE_LICENSES:
-                return "NOASSERTION"
-        if expecting_after_with:
+                idx += 1
+                if idx < len(tokens) and tokens[idx] == "WITH":
+                    if idx + 1 >= len(tokens) or tokens[idx + 1] not in FOSS_EXCEPTIONS:
+                        return "NOASSERTION"
+                    idx += 2
+                expect_license = False
+            else:
+                if token not in ("AND", "OR"):
+                    return "NOASSERTION"
+                idx += 1
+                expect_license = True
+        if expect_license:
             return "NOASSERTION"
         parts.append(item.strip())
     return " AND ".join(parts) if parts else "NOASSERTION"
+
+
+def _cyclonedx_licenses(component: dict) -> list[dict] | None:
+    raw = component.get("license_raw") or []
+    if not raw:
+        return None
+    cls = component["effective_license_class"]
+    raw_cls = component["raw_license_class"]
+    # Unknown nunca se etiqueta con licencia; Propietario con raw FOSS tampoco
+    # (se conserva la evidencia raw en propiedades, sin aparentar FOSS).
+    if cls == "Unknown" or (cls == "Proprietary" and raw_cls == "FOSS"):
+        return None
+    return [{"license": {"name": str(token)}} for token in raw]
+
+
+def _spdx_license_value(component: dict) -> str:
+    cls = component["effective_license_class"]
+    if cls not in ("FOSS", "Mixed"):
+        return "NOASSERTION"
+    return _spdx_expression(component["license_raw"])
 
 
 def _cyclonedx_hashes(hashes: list[dict]) -> list[dict]:
@@ -135,6 +158,7 @@ def _component_properties(component: dict, composition: dict) -> list[dict]:
         ("zankouria:catalog-license-class", component["catalog_license_class"] or "none"),
         ("zankouria:license-raw", " | ".join(str(x) for x in component["license_raw"])),
         ("zankouria:license-raw-source", component["license_raw_source"]),
+        ("zankouria:raw-license-reasons", ",".join(component.get("raw_license_reasons", []))),
         ("zankouria:source", str(component["source"])),
         (
             "zankouria:profiles",
@@ -184,12 +208,11 @@ def render_cyclonedx(composition: dict, spec_version: str, timestamp: str) -> di
         }
         if comp.get("version"):
             entry["version"] = str(comp["version"])
-        # Si la clase efectiva es Unknown no se emite licencia que parezca FOSS;
-        # los tokens raw quedan en la propiedad zankouria:license-raw.
-        if comp["license_raw"] and comp["effective_license_class"] != "Unknown":
-            entry["licenses"] = [
-                {"license": {"name": str(token)}} for token in comp["license_raw"]
-            ]
+        # Si la clase efectiva es Unknown (o Propietario con raw FOSS) no se
+        # emite licencia que parezca FOSS; los tokens raw quedan en propiedades.
+        licenses = _cyclonedx_licenses(comp)
+        if licenses:
+            entry["licenses"] = licenses
         hashes = _cyclonedx_hashes(comp.get("hashes", []))
         if hashes:
             entry["hashes"] = hashes
@@ -270,9 +293,12 @@ def _spdx_id(name: str, used: set[str]) -> str:
 def render_spdx(composition: dict, timestamp: str) -> dict:
     components = composition["components"]
     digest = hashlib.sha256(
-        json.dumps(components, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode(
-            "utf-8"
-        )
+        json.dumps(
+            {"components": components, "spdxVersion": SPDX_VERSION, "timestamp": timestamp},
+            sort_keys=True,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
     ).hexdigest()
     used_ids = {"SPDXRef-DOCUMENT", "SPDXRef-Package-zankouria-composition"}
     id_map = {c["name"]: _spdx_id(c["name"], used_ids) for c in components}
@@ -330,12 +356,8 @@ def render_spdx(composition: dict, timestamp: str) -> dict:
             if comp.get("source_url")
             else "NOASSERTION",
             "filesAnalyzed": False,
-            "licenseConcluded": _spdx_expression(comp["license_raw"])
-            if comp["effective_license_class"] != "Unknown"
-            else "NOASSERTION",
-            "licenseDeclared": _spdx_expression(comp["license_raw"])
-            if comp["effective_license_class"] != "Unknown"
-            else "NOASSERTION",
+            "licenseConcluded": _spdx_license_value(comp),
+            "licenseDeclared": _spdx_license_value(comp),
             "copyrightText": "NOASSERTION",
             "comment": json.dumps(comment, sort_keys=True, ensure_ascii=False),
         }
@@ -470,6 +492,7 @@ def validate_cyclonedx_structure(doc: dict) -> bool:
                         or not h["content"]
                     ):
                         errors.append(f"components[{idx}].hashes item inválido")
+        prop_map = {}
         if "properties" in comp:
             if not isinstance(comp["properties"], list):
                 errors.append(f"components[{idx}].properties debe ser lista")
@@ -481,6 +504,14 @@ def validate_cyclonedx_structure(doc: dict) -> bool:
                         or not isinstance(prop.get("value"), str)
                     ):
                         errors.append(f"components[{idx}].properties item inválido")
+                    else:
+                        prop_map[prop["name"]] = prop["value"]
+        lic_class = prop_map.get("zankouria:license-class")
+        raw_class = prop_map.get("zankouria:raw-license-class")
+        if lic_class == "Unknown" and "licenses" in comp:
+            errors.append(f"components[{idx}] Unknown no debe emitir licenses")
+        if lic_class == "Proprietary" and raw_class == "FOSS" and "licenses" in comp:
+            errors.append(f"components[{idx}] Proprietary con raw FOSS no debe emitir licenses FOSS")
     all_refs = refs | root_refs
     deps = doc.get("dependencies")
     if not isinstance(deps, list) or not deps:
@@ -544,6 +575,29 @@ def validate_spdx_structure(doc: dict) -> bool:
                 errors.append(f"packages[{idx}] requiere {field}")
         if pkg.get("filesAnalyzed") is not False:
             errors.append(f"packages[{idx}].filesAnalyzed debe ser false")
+        comment = pkg.get("comment")
+        if isinstance(comment, str) and comment.startswith("{"):
+            try:
+                meta = json.loads(comment)
+            except (TypeError, ValueError):
+                meta = None
+            if isinstance(meta, dict):
+                if meta.get("license_class") == "Unknown" and (
+                    pkg.get("licenseConcluded") != "NOASSERTION"
+                    or pkg.get("licenseDeclared") != "NOASSERTION"
+                ):
+                    errors.append(f"packages[{idx}] Unknown debe usar NOASSERTION")
+                if (
+                    meta.get("license_class") == "Proprietary"
+                    and meta.get("raw_license_class") == "FOSS"
+                    and (
+                        pkg.get("licenseConcluded") != "NOASSERTION"
+                        or pkg.get("licenseDeclared") != "NOASSERTION"
+                    )
+                ):
+                    errors.append(
+                        f"packages[{idx}] Proprietary con raw FOSS debe usar NOASSERTION"
+                    )
     rels = doc.get("relationships")
     if not isinstance(rels, list) or not rels:
         errors.append("relationships debe ser lista no vacía")

@@ -8,6 +8,17 @@ import subprocess
 from pathlib import Path
 
 VERSION_RE = re.compile(r"^[^\s]+$")
+HASH_HEX_LENGTHS = {
+    "md5": 32,
+    "sha1": 40,
+    "sha-1": 40,
+    "sha256": 64,
+    "sha-256": 64,
+    "sha384": 96,
+    "sha-384": 96,
+    "sha512": 128,
+    "sha-512": 128,
+}
 
 
 class InstalledError(Exception):
@@ -48,12 +59,29 @@ def _normalize_hashes(entry: dict, where: str) -> list[dict]:
                 raise InstalledError(
                     "INSTALLED_INVALID_HASHES", f"{where}: hash debe tener algorithm y value"
                 )
-            hashes.append({"algorithm": item["algorithm"], "value": item["value"]})
+            algorithm = item["algorithm"]
+            value = item["value"].strip()
+            expected_len = HASH_HEX_LENGTHS.get(algorithm.lower())
+            if expected_len is not None and (
+                len(value) != expected_len or not re.fullmatch(r"[0-9a-fA-F]+", value)
+            ):
+                raise InstalledError(
+                    "INSTALLED_INVALID_HASHES",
+                    f"{where}: hash {algorithm} debe ser hexadecimal de {expected_len} caracteres",
+                )
+            hashes.append({"algorithm": algorithm, "value": value})
     sha256 = entry.get("sha256")
     if sha256 is not None:
-        if not isinstance(sha256, str) or not sha256:
-            raise InstalledError("INSTALLED_INVALID_HASHES", f"{where}: sha256 inválido")
-        hashes.append({"algorithm": "SHA-256", "value": sha256})
+        if (
+            not isinstance(sha256, str)
+            or len(sha256.strip()) != 64
+            or not re.fullmatch(r"[0-9a-fA-F]+", sha256.strip())
+        ):
+            raise InstalledError(
+                "INSTALLED_INVALID_HASHES",
+                f"{where}: sha256 debe ser hexadecimal de 64 caracteres",
+            )
+        hashes.append({"algorithm": "SHA-256", "value": sha256.strip()})
     return hashes
 
 
