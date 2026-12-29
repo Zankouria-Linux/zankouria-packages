@@ -1962,7 +1962,7 @@ def format_profile_detail(profile: dict) -> str:
         + ", ".join(f"{k}={v}" for k, v in sorted(profile["license_summary"].items()))
     )
     if profile.get("nonfree_packages"):
-        lines.append("Paquetes no libres (requieren consentimiento explícito si se seleccionan):")
+        lines.append("Paquetes no libres (consentimiento explícito si se seleccionan fuera de la excepción Base FOSS_POLICY):")
         for item in profile["nonfree_packages"]:
             lines.append(
                 f"  - {item['name']} ({item['license_class']}, {item['source']}; "
@@ -2155,10 +2155,15 @@ def format_plan(plan: dict) -> str:
     )
     nonfree = plan.get("nonfree_packages", [])
     if nonfree:
-        lines.append("Inventario no libre seleccionado (requiere consentimiento explícito):")
+        lines.append("Inventario no libre seleccionado (consentimiento explícito si se requiere):")
         for item in nonfree:
+            exception = (
+                " [excepción Base FOSS_POLICY; sin consentimiento opt-in]"
+                if item.get("consent_required") is False
+                else ""
+            )
             lines.append(
-                f"- {item['name']} ({item['license_class']}, {item['source']}): "
+                f"- {item['name']} ({item['license_class']}, {item['source']}){exception}: "
                 f"{item['justification']}"
             )
     else:

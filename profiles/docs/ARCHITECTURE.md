@@ -39,11 +39,13 @@ KDE Plasma por defecto en la capa de escritorio/ISO, fuera del perfil Base liger
 KDE Plasma sigue siendo el escritorio por defecto del producto y se gestiona en
 la selección de escritorio de los instaladores/ISO (donde viven
 `zankouria-branding`, `zankouria-kde-theme`, `zankouria-wallpapers`). El perfil
-Base no incluye KDE ni `linux-firmware`/drivers GPU como paquetes del contrato:
-el firmware es una excepción explícita de hardware (`FOSS_POLICY`) que la
-instalación Base de escritorio aporta vía `zankouria-base`/instaladores y que
-se decide aparte en el contrato ligero. Esto mantiene Base pequeño y auditable;
-no reduce el compromiso de KDE por defecto en la instalación de escritorio.
+Base declara honestamente las dependencias reales de `zankouria-base`: 14
+paquetes FOSS required (incluidos red/Wi-Fi/Bluetooth/KDE applets), `linux-firmware`
+(Mixed, excepción de firmware `FOSS_POLICY`) y los microcódigos opcionales
+`intel-ucode`/`amd-ucode` (Proprietary, condicionados por CPU en hardware físico;
+ninguno en invitados). No incluye drivers GPU propietarios ni stacks de cómputo.
+Esto mantiene Base pequeño y auditable sin ocultar la excepción de firmware; no
+reduce el compromiso de KDE por defecto en la instalación de escritorio.
 
 Los repositorios funcionales (`core`, `system`, `ai`, `gpu`, `dev`, `gaming`,
 `desktop`, `nvidia`) son destinos de artefactos; el perfil declara procedencia
@@ -64,8 +66,8 @@ y licencia por paquete, no por repositorio.
   rechaza AUR en perfiles activos (`PACKAGE_POLICY`). Cualquier propuesta
   upstream futura requeriría entrada verificada propia, `role` recommended u
   optional y aviso de instalación vía venv/upstream, nunca required.
-- La matriz humana y evidencia de la consulta Arch del 2026-12-17 está en
-  `profiles/docs/CATALOG.md` y la evidencia de la consulta Arch del ciclo (no versionada aquí).
+- La matriz humana y evidencia de las consultas Arch (2026-12-17 y 2026-12-29
+  para M-11: firmware/microcódigo/deps de Base) está en `profiles/docs/CATALOG.md`.
 - Clasificación de licencias: se registra la licencia propia verificada y se
   anotan cierres conocidos (p. ej. `nvidia-open-dkms`/`nvidia-settings` Mixed
   por `nvidia-utils`; `python-pytorch`/`tensorflow` Mixed por `intel-oneapi-*`
@@ -120,9 +122,12 @@ Algoritmo en `profiles/validate_profiles.py::resolve_profiles` (fail-closed):
 - **`Base + Gaming + AMD/Intel GPU Compute`**: Gaming aporta Mesa/Vulkan/Wine/
   GameMode/MangoHud/Lutris (y `steam` solo si se acepta su licencia
   propietaria/multilib con aviso); el add-on GPU es independiente y explícito.
-- **`Base` sola**: 9 paquetes FOSS, 0 Mixed/Proprietary, sin GPU; válido para
-  servidor/estación ligera (el escritorio KDE se decide en la capa del
-  instalador).
+- **`Base` sola**: 15 paquetes required (14 FOSS + `linux-firmware` Mixed como
+  excepción FOSS_POLICY, inventariado sin consentimiento opt-in) y 2
+  microcódigos opcionales Proprietary condicionados por CPU; sin GPU. El plan
+  por defecto no instala microcódigos automáticamente y la composición declara
+  `includes_system_dependencies`/`includes_firmware_microcode`; el escritorio
+  KDE se decide en la capa del instalador.
 
 ## Compatibilidad de versiones y evolución
 
@@ -182,4 +187,7 @@ Algoritmo en `profiles/validate_profiles.py::resolve_profiles` (fail-closed):
   lo usan deben avisarlo en `warnings`); los paquetes `upstream`/venv no se
   instalan automáticamente.
 - Firmware (`linux-firmware` y firmware GPU) es excepción explícita no FOSS:
-  fuera de Base y add-ons; debe aceptarse/decidirse aparte.
+  `linux-firmware` se declara en Base (Mixed) porque `zankouria-base` depende de
+  él; los add-ons GPU no lo instalan automáticamente y el firmware GPU debe
+  decidirse aparte. Los microcódigos Intel/AMD son opcionales Proprietary de
+  Base condicionados por CPU (máximo uno en hardware físico; ninguno en VM).

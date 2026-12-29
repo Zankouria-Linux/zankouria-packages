@@ -134,6 +134,13 @@ frameworks GPU:
   **no** valida `import torch`, CUDA, ROCm PyTorch, CuPy, TensorFlow ni ningun
   add-on GPU. No habia GPU NVIDIA/Intel en el host para sondear. Evidencia:
   `agent-05-evidence/gpu-readonly-probe.log`.
+- Evidencia funcional acotada posterior del ciclo `post-merge-validation-2026-12-18`
+  (host CachyOS 2026-12-29, informe `14-hardware-functional-validation.md`):
+  render Vulkan basico (`vkcube`, 2 frames, RADV GFX1201) y kernel HIP `vecadd`
+  (`bad_results=0`) PASS acotado en AMD RX 9070 XT; PyTorch no estaba instalado
+  (`torch_spec=False`) y entrenamiento/inferencia PyTorch/ROCm/TensorFlow siguen
+  **no verificados**. Es evidencia de host de pruebas, no de la ISO Zankouria ni
+  de una instalacion Zankouria.
 
 ## GPU Computing
 
@@ -239,10 +246,10 @@ frameworks GPU:
 - Entornos multi-GPU AMD pueden requerir `iommu=pt` segun nota de ROCm; no se
   configura automaticamente.
 
-## Cobertura del catalogo verificado central (2026-12-17)
+## Cobertura del catalogo verificado central (ampliado 2026-12-29)
 
-El catalogo verificado de Agente 1 (`profiles/catalog/verified-packages.yaml`,
-254 paquetes, `checked_at: 2026-12-17`) contiene los 42 paquetes activos de
+El catalogo verificado central (`profiles/catalog/verified-packages.yaml`,
+260 paquetes tras M-11, `checked_at: 2026-12-29`) contiene los 42 paquetes activos de
 `profiles/ai-ml/profile.yaml` con la misma fuente y clase de licencia
 (40 `FOSS`, 2 `Mixed`: `python-pytorch` y `python-tensorflow`).
 

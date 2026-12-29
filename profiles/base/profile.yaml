@@ -1,7 +1,7 @@
 schema_version: "1.0"
 id: base
 name: "Base"
-description: "Sistema base mínimo de Zankouria Linux (Arch + identidad y CLI propias). Se incluye siempre en toda instalación; el manifiesto declara 9 paquetes FOSS (base, linux, mkinitcpio, systemd, pacman, networkmanager, sudo, zankouria-base, zankouria-cli). zankouria-base incorpora dependencias de sistema (NetworkManager/Wi-Fi/Bluetooth y linux-firmware, excepción de firmware no FOSS según FOSS_POLICY); los microcódigos (intel-ucode/amd-ucode) se seleccionan por CPU en los instaladores y no incluye drivers GPU propietarios ni stacks especializados."
+description: "Sistema base mínimo de Zankouria Linux (Arch + identidad y CLI propias). Se incluye siempre en toda instalación; el manifiesto declara 15 paquetes required (14 FOSS y linux-firmware Mixed como dependencia real de zankouria-base, excepción de firmware no FOSS según FOSS_POLICY) y 2 microcódigos opcionales condicionados por CPU (intel-ucode/amd-ucode, Proprietary; se instala como máximo uno en hardware físico y ninguno en invitados virtualizados). No incluye drivers GPU propietarios ni stacks especializados."
 kind: base
 default_enabled: true
 depends_on: []
@@ -27,7 +27,7 @@ packages:
     role: required
     dependencies: ["bash", "binutils", "coreutils"]
     hardware_conditions: []
-    justification: "Generación del initramfs requerido para arranque."
+    justification: "Generación del initramfs requerido para arranque; su hook microcode integra el microcódigo de la CPU."
   - name: systemd
     source: core
     license_class: FOSS
@@ -48,7 +48,42 @@ packages:
     role: required
     dependencies: ["glib2", "dbus", "iproute2"]
     hardware_conditions: []
-    justification: "Gestión de red por defecto para el sistema instalado."
+    justification: "Gestión de red por defecto para el sistema instalado; dependencia real de zankouria-base."
+  - name: wpa_supplicant
+    source: core
+    license_class: FOSS
+    role: required
+    dependencies: ["glibc", "libdbus", "libnl", "openssl", "pcsclite", "readline"]
+    hardware_conditions: []
+    justification: "Backend Wi-Fi WPA/WPA2/WPA3 de NetworkManager; dependencia real de zankouria-base (no se instala iwd)."
+  - name: bluez
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["alsa-lib", "dbus", "glib2", "glibc", "systemd-libs"]
+    hardware_conditions: []
+    justification: "Stack Bluetooth y bluetooth.service; dependencia real de zankouria-base."
+  - name: bluez-utils
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["dbus", "glib2", "glibc", "readline", "systemd-libs"]
+    hardware_conditions: []
+    justification: "Utilidades Bluetooth (bluetoothctl, btmgmt, btmon); dependencia real de zankouria-base."
+  - name: plasma-nm
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["glib2", "glibc", "libnm", "networkmanager-qt", "plasma-workspace", "qt6-base"]
+    hardware_conditions: []
+    justification: "Applet KDE Plasma para NetworkManager; dependencia real de zankouria-base."
+  - name: bluedevil
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["bluez-qt", "glibc", "plasma-workspace", "qt6-base"]
+    hardware_conditions: []
+    justification: "Integración Bluetooth de KDE Plasma; dependencia real de zankouria-base."
   - name: sudo
     source: core
     license_class: FOSS
@@ -60,9 +95,9 @@ packages:
     source: zankouria
     license_class: FOSS
     role: required
-    dependencies: []
+    dependencies: ["networkmanager", "wpa_supplicant", "bluez", "bluez-utils", "plasma-nm", "bluedevil", "linux-firmware"]
     hardware_conditions: []
-    justification: "Identidad de Zankouria Linux: os-release, /etc/zankouria/ y defaults propios. Su PKGBUILD incorpora dependencias de sistema fuera del manifiesto/catálogo (networkmanager, wpa_supplicant, bluez, bluez-utils, plasma-nm, bluedevil y linux-firmware; firmware por fabricante Mixed/Propietario como excepción no FOSS documentada en FOSS_POLICY)."
+    justification: "Identidad de Zankouria Linux: os-release, /etc/zankouria/ y defaults propios. Su PKGBUILD declara las dependencias de sistema (networkmanager, wpa_supplicant, bluez, bluez-utils, plasma-nm, bluedevil y linux-firmware), ahora reflejadas honestamente en este manifiesto y en el catálogo central; linux-firmware es excepción de firmware Mixed documentada en FOSS_POLICY."
   - name: zankouria-cli
     source: zankouria
     license_class: FOSS
@@ -70,6 +105,27 @@ packages:
     dependencies: ["python"]
     hardware_conditions: []
     justification: "CLI zankouria (doctor, system, gpu, repo) empaquetada como fuente propia; python es dependencia de PKGBUILD."
+  - name: linux-firmware
+    source: core
+    license_class: Mixed
+    role: required
+    dependencies: ["linux-firmware-amd", "linux-firmware-amdgpu", "linux-firmware-atheros", "linux-firmware-broadcom", "linux-firmware-cirrus", "linux-firmware-intel", "linux-firmware-mediatek", "linux-firmware-nvidia", "linux-firmware-other", "linux-firmware-radeon", "linux-firmware-realtek", "linux-firmware-ti"]
+    hardware_conditions: []
+    justification: "Dependencia real de zankouria-base: firmware para Wi-Fi/Bluetooth/GPU con drivers libres del kernel. El meta declara CC0-1.0, pero los splits incluyen firmware por fabricante con licencias no libres/WHENCE; clasificación Mixed y excepción documentada en FOSS_POLICY (no se presenta como FOSS)."
+  - name: intel-ucode
+    source: extra
+    license_class: Proprietary
+    role: optional
+    dependencies: []
+    hardware_conditions: ["CPU Intel (GenuineIntel) en hardware físico; instalar como máximo un microcódigo; omitir en invitados virtualizados"]
+    justification: "Microcódigo Intel para CPU GenuineIntel; licencia propietaria Intel (custom, no FOSS). Opcional condicionado por CPU: instaladores/ucode-select lo eligen solo en hardware físico Intel y nunca junto con amd-ucode."
+  - name: amd-ucode
+    source: core
+    license_class: Proprietary
+    role: optional
+    dependencies: []
+    hardware_conditions: ["CPU AMD (AuthenticAMD) en hardware físico; instalar como máximo un microcódigo; omitir en invitados virtualizados"]
+    justification: "Microcódigo AMD para CPU AuthenticAMD; LicenseRef-amd-ucode propietaria (no FOSS). Opcional condicionado por CPU: instaladores/ucode-select lo eligen solo en hardware físico AMD y nunca junto con intel-ucode."
 hardware_requirements:
   architectures: ["x86_64"]
   min_ram_gb: 1
@@ -77,11 +133,14 @@ hardware_requirements:
   requires_gpu: false
   gpu_vendors: []
   notes:
-    - "El manifiesto declara solo 9 paquetes FOSS (base, linux, mkinitcpio, systemd, pacman, networkmanager, sudo, zankouria-base, zankouria-cli) y no incluye drivers GPU propietarios ni stacks especializados; la instalación efectiva añade las dependencias de zankouria-base (NetworkManager/Wi-Fi/Bluetooth y linux-firmware, excepción de firmware no FOSS documentada en FOSS_POLICY)."
-    - "Los microcódigos (intel-ucode/amd-ucode) se seleccionan por CPU en los instaladores y no están en el catálogo central; linux-firmware y microcódigos quedan fuera de la composición declarada FOSS."
+    - "El manifiesto declara 15 paquetes required (14 FOSS y linux-firmware Mixed, excepción de firmware FOSS_POLICY) y 2 opcionales Proprietary condicionados por CPU (intel-ucode/amd-ucode); no incluye drivers GPU propietarios ni stacks especializados."
+    - "linux-firmware (Mixed) es dependencia real de zankouria-base y se declara en el manifiesto/catálogo; no se clasifica como FOSS. Cubre firmware de Wi-Fi/Bluetooth/GPU con drivers libres, sin garantizar hardware concreto."
+    - "Los microcódigos intel-ucode/amd-ucode (Proprietary) son opcionales condicionados por CPU en hardware físico: máximo uno según fabricante y ninguno en invitados virtualizados; los instaladores y ucode-select aplican la selección."
     - "KDE Plasma es el escritorio por defecto del producto y se gestiona en la capa de instalador/archinstall; no forma parte de este perfil Base ligero."
-    - "Sin paquetes Mixed/Proprietary ni Unknown declarados en el manifiesto de Base."
-warnings: []
+    - "Sin paquetes Unknown ni Mixed/Proprietary fuera de las excepciones de firmware/microcódigo documentadas en FOSS_POLICY."
+warnings:
+  - "Base incluye linux-firmware (Mixed: firmware por fabricante con licencias no libres/WHENCE) porque zankouria-base depende de él; es la excepción de firmware documentada en FOSS_POLICY y no se clasifica como FOSS."
+  - "intel-ucode y amd-ucode son opcionales Proprietary condicionados por CPU en hardware físico: instalar como máximo uno según el fabricante detectado y ninguno en invitados virtualizados; no se seleccionan por defecto."
 documentation:
   - "profiles/README.md"
   - "profiles/docs/ARCHITECTURE.md"

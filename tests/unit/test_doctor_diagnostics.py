@@ -198,18 +198,20 @@ def make_profiles_state(**overrides):
                 "status": "installed",
                 "status_label": "Installed",
                 "registered": False,
-                "composition": {"FOSS": 2, "Mixed": 0, "Proprietary": 0, "Unknown": 0},
-                "default_composition": {"FOSS": 2, "Mixed": 0, "Proprietary": 0, "Unknown": 0},
-                "manifest_foss_only": True,
+                "composition": {"FOSS": 14, "Mixed": 1, "Proprietary": 2, "Unknown": 0},
+                "default_composition": {"FOSS": 14, "Mixed": 1, "Proprietary": 0, "Unknown": 0},
+                "manifest_foss_only": False,
                 "foss_only": False,
-                "has_nonfree": False,
-                "classification": "FOSS declarado con excepción de firmware/sistema",
-                "caveats": [
-                    "Base declara 9 paquetes FOSS en el manifiesto, pero zankouria-base "
-                    "depende de linux-firmware (excepción documentada en FOSS_POLICY) "
-                    "y los microcódigos se eligen por CPU en el instalador."
+                "has_nonfree": True,
+                "classification": "Mixed/Proprietary",
+                "includes_system_dependencies": True,
+                "includes_firmware_microcode": True,
+                "caveats": [doctor._BASE_COMPOSITION_CAVEAT],
+                "nonfree_packages": [
+                    {"name": "linux-firmware", "license_class": "Mixed", "role": "required"},
+                    {"name": "intel-ucode", "license_class": "Proprietary", "role": "optional"},
+                    {"name": "amd-ucode", "license_class": "Proprietary", "role": "optional"},
                 ],
-                "nonfree_packages": [],
                 "unknown_packages": [],
             },
             {
@@ -256,31 +258,28 @@ def make_profiles_state(**overrides):
         },
         "statuses": {"installed": 1, "not_installed": 2},
         "foss_only_profiles": [],
-        "manifest_foss_only_profiles": ["base"],
+        "manifest_foss_only_profiles": [],
         "caveat_profiles": [
             {
                 "id": "base",
-                "classification": "FOSS declarado con excepción de firmware/sistema",
-                "caveats": [
-                    "Base declara 9 paquetes FOSS en el manifiesto, pero zankouria-base "
-                    "depende de linux-firmware (excepción documentada en FOSS_POLICY) "
-                    "y los microcódigos se eligen por CPU en el instalador."
-                ],
+                "classification": "Mixed/Proprietary",
+                "caveats": [doctor._BASE_COMPOSITION_CAVEAT],
             }
         ],
-        "composition_scope_note": (
-            "Alcance de la composición: solo paquetes declarados en el manifiesto/"
-            "catálogo; no incluye dependencias del sistema/PKGBUILD, firmware ni "
-            "microcódigo (p. ej. linux-firmware de zankouria-base, excepción "
-            "documentada en FOSS_POLICY; intel-ucode/amd-ucode por CPU en instaladores)."
-        ),
+        "composition_scope_note": doctor._COMPOSITION_SCOPE_NOTE,
         "nonfree_profiles": [
+            {
+                "id": "base",
+                "Mixed": 1,
+                "Proprietary": 2,
+                "classification": "Mixed/Proprietary",
+            },
             {
                 "id": "nvidia-gpu-compute",
                 "Mixed": 1,
                 "Proprietary": 1,
                 "classification": "Mixed/Proprietary",
-            }
+            },
         ],
         "unknown_profiles": [{"id": "unknown-profile", "Unknown": 1}],
     }
@@ -484,6 +483,7 @@ class TestDoctorDiagnostics(unittest.TestCase):
         self.assertIn("microcódigo", detail.lower())
         self.assertIn("advertencia/alcance: Alcance de la composición", detail)
         self.assertIn("solo paquetes declarados en el manifiesto", detail)
+        self.assertIn("base (Mixed=1, Proprietary=2)", detail)
         self.assertIn("nvidia-gpu-compute (Mixed=1, Proprietary=1)", detail)
         self.assertIn("Unknown/no catalogados=3", detail)
         self.assertIn("no catalogados=2", detail)
@@ -526,10 +526,10 @@ class TestDoctorDiagnostics(unittest.TestCase):
             installed_packages={"base", "zankouria-base", "git", "no-catalogado"},
         )
         self.assertTrue(report["available"], report.get("error"))
-        self.assertEqual(report["catalog_packages"], 254)
+        self.assertEqual(report["catalog_packages"], 260)
         self.assertGreaterEqual(report["profile_count"], 9)
         self.assertNotIn("base", report["foss_only_profiles"])
-        self.assertIn("base", report["manifest_foss_only_profiles"])
+        self.assertNotIn("base", report["manifest_foss_only_profiles"])
         self.assertIn("base", [item["id"] for item in report["caveat_profiles"]])
         caveat = " ".join(
             " ".join(item.get("caveats", []))
@@ -541,9 +541,15 @@ class TestDoctorDiagnostics(unittest.TestCase):
         self.assertIn("linux-firmware", report["composition_scope_note"])
         self.assertIn("solo paquetes declarados", report["composition_scope_note"])
         self.assertNotIn("nvidia-gpu-compute", report["foss_only_profiles"])
+        base_report = next(item for item in report["profiles"] if item["id"] == "base")
+        self.assertTrue(base_report["includes_system_dependencies"])
+        self.assertTrue(base_report["includes_firmware_microcode"])
+        self.assertEqual(base_report["composition"]["Mixed"], 1)
+        self.assertEqual(base_report["composition"]["Proprietary"], 2)
         self.assertIn("nvidia-gpu-compute", [
             item["id"] for item in report["nonfree_profiles"]
         ])
+        self.assertIn("base", [item["id"] for item in report["nonfree_profiles"]])
         for profile in report["profiles"]:
             counts = profile["composition"]
             expected_manifest_foss_only = (
@@ -658,7 +664,7 @@ class TestDoctorDiagnostics(unittest.TestCase):
         self.assertIn("STATE_INVALID", report["status_error"])
         self.assertTrue(report["profiles"])
         self.assertNotIn("base", report["foss_only_profiles"])
-        self.assertIn("base", report["manifest_foss_only_profiles"])
+        self.assertNotIn("base", report["manifest_foss_only_profiles"])
         self.assertIn("base", [item["id"] for item in report["caveat_profiles"]])
         self.assertEqual(report["installed_composition"]["unmapped"], 1)
         profiles_state = report
