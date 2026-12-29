@@ -25,6 +25,7 @@ OWNED_DOCS = (
     ROOT / "packages" / "calamares" / "SECURITY.md",
     ROOT / "packages" / "calamares-config" / "docs" / "README.md",
     ROOT / "packages" / "calamares-config" / "docs" / "PRUEBAS.md",
+    ROOT / "packages" / "core" / "zankouria-base" / "HARDWARE_COMPATIBILITY.md",
     ROOT / "packages" / "tools" / "hardware-probe" / "README.md",
     ROOT / "packages" / "tools" / "hardware-probe" / "HARDWARE_MATRIX.md",
 )
@@ -88,6 +89,31 @@ class PackagesDocsConsistencyTests(unittest.TestCase):
             self.assertIn("inc-04-01", lower, sub)
             self.assertIn("blocked", lower, sub)
             self.assertIn("ciclo previo", lower, sub)
+        matrix = read(ROOT / "packages/tools/hardware-probe/HARDWARE_MATRIX.md")
+        for stale_host in (
+            "7.3.8-1-cachyos",
+            "Ryzen 9 5950X",
+            "77.563a6e92.0",
+            "2026-12-17",
+            "Radeon RX 9070 XT",
+            "ASUS ROG STRIX B550-F",
+        ):
+            self.assertNotIn(stale_host, matrix, f"HARDWARE_MATRIX: dato caducado {stale_host}")
+        probe_readme = read(ROOT / "packages/tools/hardware-probe/README.md")
+        for needle in ("Name", "Alias", "hostname", "agregado", "limitations"):
+            self.assertIn(needle, probe_readme, needle)
+        compatibility = read(
+            ROOT / "packages/core/zankouria-base/HARDWARE_COMPATIBILITY.md"
+        )
+        for needle in (
+            "referencia fechada",
+            "No validado aquí",
+            "No se afirma compatibilidad universal",
+            "linux-firmware",
+            "intel-ucode",
+            "amd-ucode",
+        ):
+            self.assertIn(needle, compatibility, needle)
 
     def test_calamares_config_packaged_docs_match_tarball(self) -> None:
         tarball = PKG / "zankouria-calamares-config-0.1.0.tar.gz"
