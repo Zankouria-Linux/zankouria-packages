@@ -1,9 +1,12 @@
 schema_version: '1.0'
-checked_at: '2026-12-17'
+checked_at: '2026-12-29'
 sources:
 - name: Arch Linux official package API (search/json)
   url: https://archlinux.org/packages/search/json/
   accessed: '2026-12-17'
+- name: Arch Linux official package API (search/json) — verificación M-11 firmware/microcódigo/deps base
+  url: https://archlinux.org/packages/search/json/
+  accessed: '2026-12-29'
 - name: zankouria-packages/zankouria-branding PKGBUILDs locales (main packages 2f6aa02,
     branding 5e2d9e1)
   url: https://github.com/Zankouria-Linux/zankouria-packages
@@ -13,6 +16,20 @@ sources:
   url: https://raw.githubusercontent.com/sudo-project/sudo/main/LICENSE.md
   accessed: '2026-12-17'
 packages:
+- name: amd-ucode
+  source: core
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-amd-ucode
+  version_checked: 20261224-1
+  checked_at: '2026-12-29'
+  url: https://archlinux.org/packages/core/any/amd-ucode/
+  installed_size_bytes: 617401
+  notes: 'API Arch 2026-12-29: LicenseRef-amd-ucode es aviso propietario AMD
+    (redistribución binaria sin modificar; no FOSS). Microcódigo AMD para CPU
+    AuthenticAMD en hardware físico; el instalador/ucode-select instala como
+    máximo uno según CPU y ninguno en invitados. Clasificación Proprietary;
+    cierre SBOM ZK-022 pendiente.'
 - name: amdsmi
   source: extra
   license_class: FOSS
@@ -99,6 +116,18 @@ packages:
   installed_size_bytes: 45888135
   notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
     de auditoría SBOM ZK-022.
+- name: bluedevil
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-or-later
+  version_checked: 1:6.8.4-1
+  checked_at: '2026-12-29'
+  url: https://archlinux.org/packages/extra/x86_64/bluedevil/
+  installed_size_bytes: 2849607
+  notes: API Arch 2026-12-29; integración Bluetooth de KDE Plasma; dependencia
+    real de zankouria-base reflejada en el manifiesto Base. Cierre SBOM ZK-022
+    pendiente.
 - name: bluez
   source: extra
   license_class: FOSS
@@ -706,6 +735,20 @@ packages:
   installed_size_bytes: 2857043
   notes: Licencia propietaria Intel (LicenseRef-Intel-EULA-Developer-Tools / LicenseRef-Intel-Simplified);
     no es FOSS; no incluida en add-on Intel por defecto.
+- name: intel-ucode
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - custom
+  version_checked: 20261110-1
+  checked_at: '2026-12-29'
+  url: https://archlinux.org/packages/extra/any/intel-ucode/
+  installed_size_bytes: 35992205
+  notes: 'API Arch 2026-12-29: campo custom = LICENSE propietaria Intel
+    (redistribución binaria sin modificar, sin ingeniería inversa; no FOSS).
+    Microcódigo Intel para CPU GenuineIntel en hardware físico; el
+    instalador/ucode-select instala como máximo uno según CPU y ninguno en
+    invitados. Clasificación Proprietary; cierre SBOM ZK-022 pendiente.'
 - name: jdk-openjdk
   source: extra
   license_class: FOSS
@@ -977,6 +1020,20 @@ packages:
   installed_size_bytes: 159131727
   notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
     de auditoría SBOM ZK-022.
+- name: linux-firmware
+  source: core
+  license_class: Mixed
+  license_raw:
+  - CC0-1.0
+  version_checked: 20261224-1
+  checked_at: '2026-12-29'
+  url: https://archlinux.org/packages/core/any/linux-firmware/
+  installed_size_bytes: 0
+  notes: 'API Arch 2026-12-29: CC0-1.0 es solo la licencia del meta vacío; los
+    splits linux-firmware-* incluyen firmware con licencias por fabricante
+    (WHENCE, LicenseRef-* propietarias/restrictivas) y algunas GPL/Apache/BSD.
+    Clase Mixed por contenido real (no FOSS); dependencia real de zankouria-base
+    (excepción de firmware FOSS_POLICY). Cierre SBOM ZK-022 pendiente.'
 - name: linux-headers
   source: core
   license_class: FOSS
@@ -1518,6 +1575,18 @@ packages:
   installed_size_bytes: 44366611
   notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
     de auditoría SBOM ZK-022.
+- name: plasma-nm
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-or-later
+  version_checked: 6.8.4-1
+  checked_at: '2026-12-29'
+  url: https://archlinux.org/packages/extra/x86_64/plasma-nm/
+  installed_size_bytes: 14936691
+  notes: API Arch 2026-12-29; applet KDE Plasma para NetworkManager; dependencia
+    real de zankouria-base reflejada en el manifiesto Base. Cierre SBOM ZK-022
+    pendiente.
 - name: plasma-workspace
   source: extra
   license_class: FOSS
@@ -2856,6 +2925,18 @@ packages:
   installed_size_bytes: 1389188
   notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
     de auditoría SBOM ZK-022.
+- name: wpa_supplicant
+  source: core
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 2:2.12.2-1
+  checked_at: '2026-12-29'
+  url: https://archlinux.org/packages/core/x86_64/wpa_supplicant/
+  installed_size_bytes: 8686193
+  notes: API Arch 2026-12-29; backend Wi-Fi WPA/WPA2/WPA3 de NetworkManager;
+    dependencia real de zankouria-base reflejada en el manifiesto Base. Cierre
+    SBOM ZK-022 pendiente.
 - name: yq
   source: extra
   license_class: FOSS

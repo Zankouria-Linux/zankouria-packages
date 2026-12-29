@@ -83,11 +83,18 @@ Cada entrada de `packages` (todos los campos obligatorios):
    schema para trazabilidad, pero el validador rechaza paquetes AUR en perfiles
    activos (`SOURCE_NOT_ADMISSIBLE`) por `PACKAGE_POLICY` (AUR no es fuente de
    producción). El catálogo verificado tampoco contiene AUR.
-4. **Licencias no libres explícitas:** `Mixed`/`Proprietary` solo en perfiles
-   no-base, con justificación y `warnings` no vacía; en add-ons GPU
-   `gpu_addon.requires_explicit_consent` debe ser `true` si existe cualquier
-   `Mixed`/`Proprietary`. El consumidor debe mostrar el inventario y exigir
-   confirmación explícita (flujo de consentimiento ADR-0010 aún pendiente).
+4. **Licencias no libres explícitas:** `Mixed`/`Proprietary` requieren
+   justificación y `warnings` no vacía; en perfiles no-base y add-ons GPU
+   exigen consentimiento explícito del consumidor (`gpu_addon.requires_explicit_consent`
+   `true` si existe cualquier `Mixed`/`Proprietary`; flujo ADR-0010 pendiente
+   de formalizar). **Excepción Base (`FOSS_POLICY`):** Base solo admite
+   `Mixed`/`Proprietary` para `linux-firmware` (Mixed) y microcódigos
+   `intel-ucode`/`amd-ucode` (Proprietary, opcionales condicionados por CPU);
+   se inventarían y muestran como no libres sin etiquetarse FOSS, pero no
+   exigen consentimiento opt-in de perfil por ser dependencias reales de
+   `zankouria-base` (los microcódigos opcionales seleccionados explícitamente
+   sí lo exigen). Cualquier otro paquete no libre en Base falla cerrado
+   (`BASE_NONFREE_FORBIDDEN`).
 5. **GPU no automática:** nombres de paquetes protegidos (`nvidia*`,
    `cuda*`, `cudnn*`, `nccl`, `cudss*`, `cutensor*`, `opencl-nvidia`,
    `rocm-*`, `hip-*`, `amdsmi`, `rocminfo`, `hsa-rocr`, `comgr`, `miopen*`,
@@ -153,12 +160,15 @@ Base ligero y no instalan perfiles automáticamente. Ver
 
 `catalog/verified-packages.yaml` solo contiene paquetes oficiales Arch
 (`core`/`extra`/`multilib`) o Zankouria (`zankouria`), verificados contra la API
-oficial Arch/PKGBUILDs el 2026-12-17, con `license_raw` exacta y clase
-`FOSS`/`Mixed`/`Proprietary` (sin `Unknown`). Excluye, entre otros,
-`rocm-hip-sdk` y metas ROCm con `LicenseRef-None`, `nvidia-580xx-*` (solo AUR)
-y nombres no oficiales como `llama.cpp`, `vllm` u `open-webui`; `llama-cpp`
-(con guion) sí es oficial `extra`. La matriz completa, fuentes, mantenimiento,
-tamaños, dependencias y propuestas no admitidas está en
+oficial Arch/PKGBUILDs el 2026-12-17 y ampliados el 2026-12-29 con las
+dependencias reales de Base y firmware/microcódigo M-11 (`linux-firmware`
+Mixed; `intel-ucode`/`amd-ucode` Proprietary; `wpa_supplicant`, `plasma-nm`,
+`bluedevil` FOSS), con `license_raw` exacta y clase `FOSS`/`Mixed`/`Proprietary`
+(sin `Unknown`). Excluye, entre otros, `rocm-hip-sdk` y metas ROCm con
+`LicenseRef-None`, `nvidia-580xx-*` (solo AUR) y nombres no oficiales como
+`llama.cpp`, `vllm` u `open-webui`; `llama-cpp` (con guion) sí es oficial
+`extra`. La matriz completa, fuentes, mantenimiento, tamaños, dependencias,
+tokens raw ambiguos fail-closed y propuestas no admitidas está en
 [docs/CATALOG.md](docs/CATALOG.md). Clasificar un paquete no certifica su
 cierre ni su funcionamiento; la auditoría SBOM/cierre (ZK-022) sigue pendiente.
 

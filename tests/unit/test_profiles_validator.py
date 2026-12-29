@@ -238,6 +238,16 @@ class TestProfileRules(ValidatorFixtureMixin, unittest.TestCase):
             vp.validate_profile_document(base, directory_name="base")
         self.assertEqual(ctx.exception.code, "BASE_NONFREE_FORBIDDEN")
 
+        # Base solo admite Mixed/Proprietary en las excepciones documentadas de
+        # firmware/microcódigo, con warnings obligatorias.
+        base_fw = base_profile()
+        base_fw["packages"].append(pkg("linux-firmware", "core", "Mixed"))
+        with self.assertRaises(vp.ProfileError) as ctx:
+            vp.validate_profile_document(base_fw, directory_name="base")
+        self.assertEqual(ctx.exception.code, "WARNINGS_REQUIRED")
+        base_fw["warnings"] = ["Firmware Mixed como excepción FOSS_POLICY."]
+        vp.validate_profile_document(base_fw, directory_name="base")
+
         up = development_profile()
         up["packages"] = [pkg("upstream-tool", "upstream", role="required")]
         up["warnings"] = ["Upstream."]
@@ -398,7 +408,8 @@ class TestResolutionAndPlan(ValidatorFixtureMixin, unittest.TestCase):
         )
         self.assertTrue(included["requires_explicit_consent"])
         self.assertIn("python-pytorch", included["pacman_packages"])
-        self.assertEqual(included["license_summary"]["Mixed"], 1)
+        # Base linux-firmware (Mixed, excepción sin consentimiento) + PyTorch.
+        self.assertEqual(included["license_summary"]["Mixed"], 2)
         # Forzar selección de GPU add-on separado con consentimiento.
         nvidia = vp.resolve_profiles(catalog, profiles, ["nvidia-gpu-compute"])
         self.assertTrue(nvidia["requires_explicit_consent"])
@@ -838,7 +849,9 @@ class TestStatePendingAndInstalledStatus(ValidatorFixtureMixin, unittest.TestCas
         # Base limpio + paquetes compartidos típicos (python/git) de otros usos.
         installed = {
             "base", "linux", "mkinitcpio", "systemd", "pacman", "networkmanager",
-            "sudo", "zankouria-base", "zankouria-cli", "python", "git",
+            "wpa_supplicant", "bluez", "bluez-utils", "plasma-nm", "bluedevil",
+            "linux-firmware", "sudo", "zankouria-base", "zankouria-cli",
+            "python", "git",
         }
         report = vp.installed_status(profiles, catalog, installed, {})
         by_id = {item["id"]: item for item in report}
@@ -943,12 +956,11 @@ class TestLicenseCompositionDiagnostics(unittest.TestCase):
     def test_real_profiles_composition_never_labels_nonfree_as_foss_only(self):
         catalog, profiles = vp.load_installed_system(ROOT / "profiles")
         base = vp.license_composition(profiles["base"], catalog)
-        # M-11: Base declara 9 FOSS en manifiesto, pero zankouria-base aporta
-        # linux-firmware/deps de sistema fuera del catálogo -> no es FOSS-only efectivo.
-        self.assertTrue(base["manifest_foss_only"])
+        # M-11: Base declara en el manifiesto/catálogo las deps reales de
+        # zankouria-base (sistema, linux-firmware Mixed, microcódigos condicionales).
+        self.assertFalse(base["manifest_foss_only"])
         self.assertFalse(base["foss_only"])
-        self.assertNotEqual(base["classification"], "FOSS-only")
-        self.assertIn("excepción de firmware/sistema", base["classification"])
+        self.assertEqual(base["classification"], "Mixed/Proprietary")
         self.assertTrue(base["caveats"])
         caveat = " ".join(base["caveats"])
         self.assertIn("zankouria-base", caveat)
@@ -957,15 +969,17 @@ class TestLicenseCompositionDiagnostics(unittest.TestCase):
         self.assertIn("microcódigo", caveat.lower())
         self.assertEqual(base["scope"], "manifest-declared")
         self.assertTrue(base["declared_only"])
-        self.assertFalse(base["includes_system_dependencies"])
-        self.assertFalse(base["includes_firmware_microcode"])
+        self.assertTrue(base["includes_system_dependencies"])
+        self.assertTrue(base["includes_firmware_microcode"])
         self.assertIn("linux-firmware", base["scope_note"])
         self.assertIn("FOSS_POLICY", base["scope_note"])
         self.assertIn("microcódigo", base["scope_note"].lower())
-        self.assertEqual(base["counts"]["Mixed"], 0)
-        self.assertEqual(base["counts"]["Proprietary"], 0)
+        self.assertEqual(base["counts"]["FOSS"], 14)
+        self.assertEqual(base["counts"]["Mixed"], 1)
+        self.assertEqual(base["counts"]["Proprietary"], 2)
         self.assertEqual(base["counts"]["Unknown"], 0)
         self.assertEqual(base["total"], len(profiles["base"]["packages"]))
+        self.assertEqual(base["default_counts"]["Proprietary"], 0)
 
         ai_ml = vp.license_composition(profiles["ai-ml"], catalog)
         self.assertFalse(ai_ml["foss_only"])
@@ -1013,10 +1027,12 @@ class TestLicenseCompositionDiagnostics(unittest.TestCase):
                     self.assertFalse(comp["foss_only"])
                     self.assertTrue(comp["caveats"])
                     self.assertNotEqual(comp["classification"], "FOSS-only")
+                    self.assertTrue(comp["includes_system_dependencies"])
+                    self.assertTrue(comp["includes_firmware_microcode"])
                 else:
                     self.assertEqual(comp["caveats"], [])
-                self.assertFalse(comp["includes_system_dependencies"])
-                self.assertFalse(comp["includes_firmware_microcode"])
+                    self.assertFalse(comp["includes_system_dependencies"])
+                    self.assertFalse(comp["includes_firmware_microcode"])
                 self.assertIn("linux-firmware", comp["scope_note"])
                 self.assertEqual(
                     sum(comp["counts"].values()),
@@ -1031,14 +1047,14 @@ class TestLicenseCompositionDiagnostics(unittest.TestCase):
     def test_base_scope_caveat_and_manifest_field_are_explicit(self):
         catalog, profiles = vp.load_installed_system(ROOT / "profiles")
         base = vp.license_composition(profiles["base"], catalog)
-        self.assertEqual(base["counts"]["FOSS"], 9)
+        self.assertEqual(base["counts"]["FOSS"], 14)
         self.assertEqual(base["caveats"], [vp.BASE_COMPOSITION_CAVEAT])
         self.assertIn("linux-firmware", vp.BASE_COMPOSITION_CAVEAT)
         self.assertIn("zankouria-base", vp.BASE_COMPOSITION_CAVEAT)
         self.assertIn("FOSS_POLICY", vp.BASE_COMPOSITION_CAVEAT)
         self.assertIn("microcódigo", vp.BASE_COMPOSITION_CAVEAT.lower())
         self.assertEqual(vp.composition_scope_note(), vp.COMPOSITION_SCOPE_NOTE)
-        self.assertIn("no incluye dependencias del sistema", vp.COMPOSITION_SCOPE_NOTE)
+        self.assertIn("Base declara explícitamente las dependencias de sistema", vp.COMPOSITION_SCOPE_NOTE)
         # Un perfil sintético no-Base todo FOSS conserva FOSS-only de manifiesto
         # pero mantiene la nota de alcance (no cubre firmware/microcódigo).
         synthetic = {
@@ -1067,12 +1083,27 @@ class TestLicenseCompositionDiagnostics(unittest.TestCase):
         base = profiles["base"]
         self.assertTrue(base["default_enabled"])
         self.assertEqual(base["kind"], "base")
-        self.assertEqual(len(base["packages"]), 9)
-        self.assertTrue(all(pkg["license_class"] == "FOSS" for pkg in base["packages"]))
+        self.assertEqual(len(base["packages"]), 17)
+        self.assertEqual(
+            sum(1 for pkg in base["packages"] if pkg["license_class"] == "FOSS"), 14
+        )
+        self.assertEqual(
+            {pkg["name"] for pkg in base["packages"] if pkg["license_class"] == "Mixed"},
+            {"linux-firmware"},
+        )
+        self.assertEqual(
+            {pkg["name"] for pkg in base["packages"] if pkg["license_class"] == "Proprietary"},
+            {"intel-ucode", "amd-ucode"},
+        )
+        self.assertEqual(
+            {pkg["name"] for pkg in base["packages"] if pkg["role"] == "optional"},
+            {"intel-ucode", "amd-ucode"},
+        )
         doc = yaml.safe_load(
             (ROOT / "profiles" / "base" / "profile.yaml").read_text(encoding="utf-8")
         )
         self.assertEqual(doc["id"], "base")
+        self.assertTrue(doc["warnings"])
         blob = " ".join(
             [
                 doc["description"],
@@ -1086,7 +1117,22 @@ class TestLicenseCompositionDiagnostics(unittest.TestCase):
         self.assertIn("zankouria-base", blob)
         self.assertIn("FOSS_POLICY", blob)
         self.assertIn("microcódigo", blob.lower())
-        self.assertIn("9 paquetes FOSS", blob)
+        self.assertIn("15 paquetes required", blob)
+        self.assertIn("14 FOSS", blob)
+        for name in (
+            "linux-firmware",
+            "intel-ucode",
+            "amd-ucode",
+            "wpa_supplicant",
+            "bluez",
+            "bluez-utils",
+            "plasma-nm",
+            "bluedevil",
+        ):
+            self.assertIn(name, catalog)
+        self.assertEqual(catalog["linux-firmware"]["license_class"], "Mixed")
+        self.assertEqual(catalog["intel-ucode"]["license_class"], "Proprietary")
+        self.assertEqual(catalog["amd-ucode"]["license_class"], "Proprietary")
         vp.validate_profile_document(doc, directory_name="base")
         self.assertEqual(vp.catalog_composition(catalog)["Unknown"], 0)
 

@@ -239,10 +239,10 @@ frameworks GPU:
 - Entornos multi-GPU AMD pueden requerir `iommu=pt` segun nota de ROCm; no se
   configura automaticamente.
 
-## Cobertura del catalogo verificado central (2026-12-17)
+## Cobertura del catalogo verificado central (ampliado 2026-12-29)
 
-El catalogo verificado de Agente 1 (`profiles/catalog/verified-packages.yaml`,
-254 paquetes, `checked_at: 2026-12-17`) contiene los 42 paquetes activos de
+El catalogo verificado central (`profiles/catalog/verified-packages.yaml`,
+260 paquetes tras M-11, `checked_at: 2026-12-29`) contiene los 42 paquetes activos de
 `profiles/ai-ml/profile.yaml` con la misma fuente y clase de licencia
 (40 `FOSS`, 2 `Mixed`: `python-pytorch` y `python-tensorflow`).
 

@@ -224,7 +224,8 @@ class TestCliPlanAndCheck(RealProfilesMixin, unittest.TestCase):
         self.assertIn("ai-ml", plan["profiles"])
         self.assertEqual(plan["selected_profiles"], ["ai-ml"])
         self.assertFalse(plan["requires_explicit_consent"])
-        self.assertEqual(plan["license_summary"]["Mixed"], 0)
+        # Base linux-firmware es Mixed inventariado sin consentimiento opt-in.
+        self.assertEqual(plan["license_summary"]["Mixed"], 1)
         self.assertNotIn("python-pytorch", plan["to_install"])
         self.assertIn(
             {"name": "python-pytorch", "role": "optional", "reason": "not_selected"},
@@ -293,7 +294,7 @@ class TestCliPlanAndCheck(RealProfilesMixin, unittest.TestCase):
         plan = json.loads(out)
         self.assertTrue(plan["requires_explicit_consent"])
         self.assertEqual(plan["consent"]["mixed"], True)
-        self.assertEqual(plan["license_summary"]["Mixed"], 1)
+        self.assertEqual(plan["license_summary"]["Mixed"], 2)
         self.assertIn("python-pytorch", plan["to_install"])
         self.assertEqual(plan["optional_selected"], ["python-pytorch"])
         self.assertTrue(any(p["name"] == "python-pytorch" for p in plan["nonfree_packages"]))
@@ -1000,7 +1001,9 @@ class TestCliStateRealIntegration(RealProfilesMixin, unittest.TestCase):
         # el sistema instalado; ningún perfil especializado fue seleccionado.
         clean = {
             "base", "linux", "mkinitcpio", "systemd", "pacman", "networkmanager",
-            "sudo", "zankouria-base", "zankouria-cli", "python", "git",
+            "wpa_supplicant", "bluez", "bluez-utils", "plasma-nm", "bluedevil",
+            "linux-firmware", "sudo", "zankouria-base", "zankouria-cli",
+            "python", "git",
         }
         code, out, err, _ = run_cli_main(
             ["profile", "list", "--json", "--profiles-root", self.root,
@@ -1032,7 +1035,7 @@ class TestCliStateRealIntegration(RealProfilesMixin, unittest.TestCase):
         dev = by_id["development"]
         self.assertEqual(dev["status"], "installed")
         self.assertEqual(dev["packages_present"], dev["packages_required"])
-        self.assertEqual(dev["packages_present"], 47)
+        self.assertEqual(dev["packages_present"], 53)
         # Otros perfiles no seleccionados siguen not_installed pese al solapamiento.
         for pid in (
             "ai-ml", "data-engineering", "local-llm", "gaming",
@@ -1048,8 +1051,8 @@ class TestCliStateRealIntegration(RealProfilesMixin, unittest.TestCase):
         self.assertEqual(code, 0, err)
         dev = {p["id"]: p for p in json.loads(out)["profiles"]}["development"]
         self.assertEqual(dev["status"], "partially_installed")
-        self.assertEqual(dev["packages_present"], 46)
-        self.assertEqual(dev["packages_required"], 47)
+        self.assertEqual(dev["packages_present"], 52)
+        self.assertEqual(dev["packages_required"], 53)
         self.assertEqual(dev["missing"], ["shfmt"])
         self.assertIn("zankouria profile install development", dev["corrective"])
 

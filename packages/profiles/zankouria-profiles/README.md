@@ -13,7 +13,7 @@ los metadatos de procedencia del snapshot bajo `/usr/share/zankouria/profiles/`.
   validate_profiles.py               # 0755; validate | list | resolve + API central
   schema/profile.schema.json
   schema/catalog.schema.json
-  catalog/verified-packages.yaml     # 254 paquetes oficiales/zankouria (2026-12-17)
+  catalog/verified-packages.yaml     # 260 paquetes oficiales/zankouria (2026-12-29)
   base/profile.yaml
   development/profile.yaml
   ai-ml/{profile.yaml,subprofiles.yaml,PENDING_CATALOG.md,workflows/**,docs}
@@ -30,57 +30,37 @@ los metadatos de procedencia del snapshot bajo `/usr/share/zankouria/profiles/`.
 snapshot determinista del árbol combinado (mismas rutas relativas, sin
 `__pycache__`/`.pyc`/symlinks, modo 0644 y `validate_profiles.py` 0755).
 
-## Snapshot actual (combinado, ciclo `product-maturity-2026-12-17`)
+## Snapshot actual (post-integración + cierre M-11, 2026-12-29)
 
-- Base main `zankouria-packages`: `5ea69455d2b12e06dc7cd2cdbc0d6fbdeb517785`.
-- Validador central empaquetado (Agente 3, rama
-  `next/system-doctor-pacman-diagnostics`): sha256
-  `dfd4a413be18b2dbea0fe9766492e88b92f7884125fd56c541e0fbc466770502`.
+- Base main `zankouria-packages`: `deec668d19775bfd3280bd5792daf405415279e2`
+  más la rama local `next/m11-catalog` (catálogo/Base/validador/doctor).
+- Validador central empaquetado: sha256
+  `b881e215b06feacb1fa5bd3e6d650ed73cab020b1f90da82842570877ab0fbf7`.
   Incluye `catalog_composition()`/`license_composition()`/`composition_scope_note()`
-  y conserva el contrato de perfiles v1.0 (`9 perfiles`, `254 paquetes`).
-  M-11: `license_composition()` distingue `manifest_foss_only` de `foss_only`
-  efectivo; Base lleva caveat explícito (`zankouria-base` depende de
-  `linux-firmware`, excepción FOSS_POLICY) y la composición declara alcance
-  solo-manifiesto sin deps de sistema/firmware/microcódigo.
-- Fuentes externas combinadas únicamente en el snapshot/tarball (los diffs de
-  otros agentes no se copian al árbol `profiles/` local de esta rama):
-  - Agente 4 `next/docs-brand-consistency-profiles-docs`
-    `3775adc7a49bcce0dc9975e6010b95aad1f43ce7` — `README.md`, `docs/*` (4 archivos).
-  - Agente 5 `next/profile-ai-ml-maturity`
-    `f21a79c2f1f70587165f01f25b53b89c8bc9a879` — `ai-ml/**` (55 archivos,
-    incluidas las plantillas `workflows/*/template/src/**` añadidas con
-    `git add -f`).
-  - Agente 6 `next/profile-data-engineering-maturity`
-    `8c08a1a1d7d10f97e722c89fe4d71a5dc1a31635` — `data-engineering/**` (32 archivos).
-  - Agente 7 `next/profile-local-llm-maturity`
-    `4343070974a4d8e72228d483501cae5d9700981e` — `local-llm/**` (17 archivos).
-  - Agente 8 `next/profile-gaming-maturity`
-    `e8fc8440718cb7ac54c9cf8031f16131341b2961` — `gaming/**` (11 archivos).
-- Snapshot: `133` archivos, `9` perfiles, catálogo `254` paquetes,
+  y conserva el contrato de perfiles v1.0 (`9 perfiles`, `260 paquetes`).
+  M-11: el catálogo y Base declaran las dependencias reales de `zankouria-base`,
+  `linux-firmware` (Mixed) y microcódigos opcionales `intel-ucode`/`amd-ucode`
+  (Proprietary); la composición distingue `manifest_foss_only` de `foss_only`,
+  expone `includes_system_dependencies`/`includes_firmware_microcode` y no
+  etiqueta Base como FOSS-only. Base conserva caveat FOSS_POLICY y el
+  inventario no libre sin consentimiento opt-in para la excepción de firmware.
+- Snapshot: `133` archivos, `9` perfiles, catálogo `260` paquetes,
   `combined_tree_sha256`:
-  `0b43454b51beff1ad9fc34289bf8b9d9f0f6f960a5018a113e6feca0aa225689`.
+  `30b281032e9901fc67b7b1e1cc98332ce32b902a1d40c629fd3e952b65d7dbcd`.
   Tarball sha256:
-  `e4357fd88e633bf123916e4eb470caf008801fafc1a3f3c0a5574ad1cd770876`.
-  `base/profile.yaml` documenta la excepción de firmware/deps de
-  `zankouria-base` (M-11); composición/doctor no etiquetan Base como FOSS-only
-  efectivo y muestran la nota de alcance.
+  `328004fb691632e5fb707d085cd13440fcfa50fdcafd852b674633f8a473be1d`.
+  PKGBUILD `sha256sums` actualizado; `provenance` vacía (`base_commit: ""`,
+  `sources: []`, `external_changes: {}`) porque el árbol local `profiles/` ya
+  contiene todo el snapshot y coincide byte a byte.
 - `snapshot-manifest.json` registra `tarball_sha256`, `validator`,
   `combined_tree_sha256` (hash canónico de `path:mode:sha256` ordenado),
-  `files` (rutas/modos/hashes) y `provenance`:
-  `base_commit`, `sources` (agente/rama/commit/rutas) y `external_changes`
-  (por archivo: `agent`, `commit`, `change: added|modified`, `base_sha256` o
-  `null`, `snapshot_sha256`). Se valida fail-closed que cada hash `snapshot`
-  coincide con el archivo empaquetado y que cada cambio pertenece a su fuente.
-- Pre-integración: en esta rama aislada el árbol local `profiles/` contiene
-  base + validador final propio, pero aún no los 119 cambios externos de
-  Agents 4–8 (4 + 55 + 32 + 17 + 11 archivos). El test del paquete acepta
-  únicamente esas diferencias conocidas si el archivo local coincide exactamente con
-  `base_sha256` (modificados) o falta (añadidos); cualquier otro hash, archivo
-  propio ausente, extra local, symlink o secreto falla. La comprobación de
-  igualdad total byte a byte del árbol local (y reproducibilidad del tarball
-  desde `profiles/`) se activa automáticamente al fusionar todas las PRs
-  (árbol local == snapshot combinado); hoy queda un `skipTest` explícito mínimo
-  en `test_full_tree_sync_when_local_validator_integrated`, sin fallos.
+  `files` (rutas/modos/hashes) y `provenance` (`schema_version`, `base_commit`,
+  `sources`, `external_changes`). Se valida fail-closed que cada hash coincide
+  con el archivo empaquetado y que no sobran archivos/symlinks/secretos.
+- Post-integración: `local_sync_state` exige igualdad total entre `profiles/`
+  local y el snapshot/tarball; cualquier diferencia, archivo extra o ausente
+  falla. `test_full_tree_sync_when_local_validator_integrated` verifica la
+  reproducibilidad determinista del tarball desde `profiles/`.
 - `verify-combined-snapshot.py --source-dir DIR` comprueba byte a byte que
   tarball, manifiesto y árbol combinado coinciden (mismos archivos/hashes, sin
   extras, symlinks ni secretos; directorios 0755 y archivos 0644 salvo
@@ -145,7 +125,7 @@ El test `tests/ci/test_zankouria_profiles_package.py` falla siempre si falta
 algún archivo/manifiesto/schema/docs, si hay archivo extra no listado, symlink,
 secreto, modo incorrecto, hash incorrecto, tarball no reproducible, provenance
 incoherente, o si el validador instalado final no valida/resuelve/planifica el
-catálogo (`9 perfiles`, `254 paquetes`). No hay fallback a Git/worktrees.
+catálogo (`9 perfiles`, `260 paquetes`). No hay fallback a Git/worktrees.
 
 - Licencia: `GPL-3.0-or-later`.
 - `depends`: `python`, `python-yaml` (el validador central se ejecuta en
