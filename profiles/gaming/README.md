@@ -45,8 +45,11 @@ requieren de forma explícita (`MULTILIB.md`).
 
 Manifiesto de contrato/arquitectura, no una promesa de disponibilidad ni
 de compatibilidad con juegos concretos. Las pruebas del perfil son estáticas
-y de resolvedor (incluida simulación de `pacman.conf` sin `[multilib]`). Se
-ejecutó una sonda Vulkan de solo lectura (`vulkaninfo --summary`) en hardware
-físico AMD (Radeon RX 9070 XT, RADV/Mesa 26.3.2) con resultado correcto; no se
-probaron Steam, Proton, juegos reales, GPUs NVIDIA/Intel físicas ni anti-cheat.
-Las versiones son una foto de Arch Linux al 2026-12-17.
+y de resolvedor (incluida simulación de `pacman.conf` sin `[multilib]`).
+La evidencia funcional acotada del ciclo (host CachyOS, 2026-12-29, informe
+`14-hardware-functional-validation.md`) incluye enumeración con `vulkaninfo
+--summary`, render Vulkan básico con `vkcube` (2 frames, RADV GFX1201) y un
+kernel HIP `vecadd` en AMD RX 9070 XT; es evidencia de host de pruebas, no de
+la ISO Zankouria ni de una instalación Zankouria, y no se probaron Steam,
+Proton, juegos reales, frames de juego, GPUs NVIDIA/Intel físicas ni anti-cheat.
+Las versiones del inventario son una foto de Arch Linux al 2026-12-17.

@@ -3,13 +3,13 @@
   "package": "zankouria-profiles",
   "pkgver": "0.1.0",
   "tarball": "zankouria-profiles-0.1.0.tar.gz",
-  "tarball_sha256": "328004fb691632e5fb707d085cd13440fcfa50fdcafd852b674633f8a473be1d",
+  "tarball_sha256": "d050bd3841844b3bc668bb3f238d839fe64b6d4551ce9399257544906ca861b9",
   "validator": {
     "path": "validate_profiles.py",
     "mode": "0755",
     "sha256": "b881e215b06feacb1fa5bd3e6d650ed73cab020b1f90da82842570877ab0fbf7"
   },
-  "combined_tree_sha256": "30b281032e9901fc67b7b1e1cc98332ce32b902a1d40c629fd3e952b65d7dbcd",
+  "combined_tree_sha256": "6eff8cc5c795b32a8e756d17a0086d33564151981f546949547e06feef2056cc",
   "provenance": {
     "schema_version": 1,
     "base_commit": "",
@@ -40,7 +40,7 @@
     {
       "path": "ai-ml/COMPATIBILITY.md",
       "mode": "0644",
-      "sha256": "2427461fd79394780e7d8dbfbd054097083b11c56f2d656d519f045d37ed6523"
+      "sha256": "3082d160a416189a8f8e77faba04199936925e6eebff71d1c1afd246ab9034c4"
     },
     {
       "path": "ai-ml/LICENSES.md",
@@ -55,7 +55,7 @@
     {
       "path": "ai-ml/README.md",
       "mode": "0644",
-      "sha256": "2d48054412235d5d7ff073130ce8aad7bb9ef38e649b812887c489e5dc945e42"
+      "sha256": "7a4498bafb11d4e7d730d888e7a59699b09c954da3c3c4a110aceea1f6344560"
     },
     {
       "path": "ai-ml/profile.yaml",
@@ -515,22 +515,22 @@
     {
       "path": "gaming/CATALOG.md",
       "mode": "0644",
-      "sha256": "fbbb8d6b118fbac909bc8791d1721c0c567b85a37ec9badafea1b0110da9154e"
+      "sha256": "9aeeca2a01d789d881eda1e060664ecb61d92cdd8613fc061605c4f08457cb1f"
     },
     {
       "path": "gaming/COMPATIBILITY.md",
       "mode": "0644",
-      "sha256": "d26495be832e60b3e0ae5426f48439c0389c065a34aa3d10f1b3062faa9b7e88"
+      "sha256": "534695cf4d225f26e93c688fc679f6357c59159a37312ba8f39eb624d3bbdfa3"
     },
     {
       "path": "gaming/EXECUTION.md",
       "mode": "0644",
-      "sha256": "ec3d21dfe1b274093967fb8257e836f48344faf83e3c439bf991ceb8ecf2c291"
+      "sha256": "a2cf53761aef0b4fa3b93fcb6d1c3e8e2abc5dd326ea39f04c1f0446382677d8"
     },
     {
       "path": "gaming/GPU.md",
       "mode": "0644",
-      "sha256": "e3546c16cb54dffccdc12f11686ed7cfd49b6a882e9e2725672d0ab0ae740348"
+      "sha256": "199becad7068c7c0ef22c019a777f23043f759d00e963c46d335aaf36b81142c"
     },
     {
       "path": "gaming/LICENSES.md",
@@ -550,7 +550,7 @@
     {
       "path": "gaming/README.md",
       "mode": "0644",
-      "sha256": "aadf834a3360bb4fbe4f009252d47064a7c40295af8d47c20338186dd3a02c2b"
+      "sha256": "bbcd55da299b1c46b8a7f10c4f29ef83092788c18a825c0b912e5eb1739252ff"
     },
     {
       "path": "gaming/SUBPROFILES.md",

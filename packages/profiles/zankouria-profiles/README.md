@@ -46,9 +46,13 @@ snapshot determinista del árbol combinado (mismas rutas relativas, sin
   inventario no libre sin consentimiento opt-in para la excepción de firmware.
 - Snapshot: `133` archivos, `9` perfiles, catálogo `260` paquetes,
   `combined_tree_sha256`:
-  `30b281032e9901fc67b7b1e1cc98332ce32b902a1d40c629fd3e952b65d7dbcd`.
+  `6eff8cc5c795b32a8e756d17a0086d33564151981f546949547e06feef2056cc`.
   Tarball sha256:
-  `328004fb691632e5fb707d085cd13440fcfa50fdcafd852b674633f8a473be1d`.
+  `d050bd3841844b3bc668bb3f238d839fe64b6d4551ce9399257544906ca861b9`.
+  Incluye el follow-up 2026-12-29 de evidencia de host en docs de Gaming
+  (`GPU.md`, README/COMPATIBILITY/EXECUTION/CATALOG) y AI/ML
+  (`COMPATIBILITY.md`, README) con evidencia acotada de host CachyOS, no ISO
+  Zankouria.
   PKGBUILD `sha256sums` actualizado; `provenance` vacía (`base_commit: ""`,
   `sources: []`, `external_changes: {}`) porque el árbol local `profiles/` ya
   contiene todo el snapshot y coincide byte a byte.

@@ -134,6 +134,13 @@ frameworks GPU:
   **no** valida `import torch`, CUDA, ROCm PyTorch, CuPy, TensorFlow ni ningun
   add-on GPU. No habia GPU NVIDIA/Intel en el host para sondear. Evidencia:
   `agent-05-evidence/gpu-readonly-probe.log`.
+- Evidencia funcional acotada posterior del ciclo `post-merge-validation-2026-12-18`
+  (host CachyOS 2026-12-29, informe `14-hardware-functional-validation.md`):
+  render Vulkan basico (`vkcube`, 2 frames, RADV GFX1201) y kernel HIP `vecadd`
+  (`bad_results=0`) PASS acotado en AMD RX 9070 XT; PyTorch no estaba instalado
+  (`torch_spec=False`) y entrenamiento/inferencia PyTorch/ROCm/TensorFlow siguen
+  **no verificados**. Es evidencia de host de pruebas, no de la ISO Zankouria ni
+  de una instalacion Zankouria.
 
 ## GPU Computing
 

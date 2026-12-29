@@ -117,10 +117,13 @@ python3 profiles/validate_profiles.py resolve --profile ai-ml --json
 | `intel-gpu-compute` | Intel Gen12+/Arc segun compute-runtime | `intel-compute-runtime`, `level-zero-loader`, `level-zero-headers`, `intel-gpu-tools` | FOSS; kernel i915/xe y firmware manuales; sin paquete Arch verificado de TensorFlow/JAX GPU Intel. |
 
 Ningun add-on instala automaticamente el driver del kernel ni firmware
-(`gpu_addon.driver_auto_install: false`). En el host de pruebas del ciclo solo se
-hizo una sonda **read-only** con `rocminfo`/`rocm-smi` (AMD RX 9070 XT, `gfx1201`);
-no se probo ejecucion de frameworks en GPU. Ver
-[`COMPATIBILITY.md`](COMPATIBILITY.md) y [`PENDING_CATALOG.md`](PENDING_CATALOG.md).
+(`gpu_addon.driver_auto_install: false`). En el host de pruebas del ciclo se
+hizo una sonda **read-only** con `rocminfo`/`rocm-smi` (AMD RX 9070 XT,
+`gfx1201`); la evidencia funcional acotada posterior (host CachyOS 2026-12-29,
+`14-hardware-functional-validation.md`) prueba render Vulkan basico (`vkcube`)
+y kernel HIP `vecadd`, pero **no** frameworks PyTorch/ROCm/TensorFlow ni ISO
+Zankouria. Ver [`COMPATIBILITY.md`](COMPATIBILITY.md) y
+[`PENDING_CATALOG.md`](PENDING_CATALOG.md).
 
 ## Advertencias de espacio y recursos
 
