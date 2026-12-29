@@ -79,12 +79,17 @@ FOSS_TOKENS = frozenset(
         "Ruby",
         "SGI-B-2.0",
         "Unlicense",
+        "Vim",
         "WTFPL",
         "X11",
         "Zlib",
+        "blessing",
         "curl",
         "libpng",
         "zlib",
+        # Dedicatoria explícita a dominio público verificada upstream
+        # (OpenSSH LICENCE sección 4 Rijndael; matplotlib LICENSE_FREETYPE MD5).
+        "LicenseRef-Public-Domain",
     }
 )
 
@@ -129,6 +134,7 @@ NORMALIZATION_POLICY = {
     "case_sensitive": True,
     "operators": ["AND", "OR", "WITH"],
     "with_exceptions": sorted(FOSS_EXCEPTIONS),
+    "foss_license_ref_allowlist": ["LicenseRef-Public-Domain"],
     "unknown_token_default": "Unknown",
     "malformed_expression_default": "Unknown",
     "or_semantics": "unión conservadora: FOSS OR Proprietary se clasifica Mixed",

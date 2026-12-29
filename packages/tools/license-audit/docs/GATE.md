@@ -1,8 +1,9 @@
 # Gate L-14/SBOM (`license-audit gate`)
 
 **Estado:** gate ejecutable offline, experimental en formato SBOM; no es release
-gate aprobado ni cierra L-14 por sí mismo. Owner del catálogo/normalización:
-Agent 10; owner del tooling: Agent 11.
+gate aprobado ni cierra L-14 por sí mismo. Owner del tooling original: Agent 11
+(ciclo post-merge-validation-2026-12-18); normalización L-14 del ciclo
+`iso-build-recovery-2026-12-29`: Agent 09 (catálogo y tooling de licencias).
 
 ## Qué verifica
 
@@ -55,8 +56,16 @@ Agent 10; owner del tooling: Agent 11.
   anterior. Mientras L-14 siga abierto el comando estricto devuelve 3; para CI
   informativo usar `--allow-open-l14`, pero el release gate debe ejecutarse sin
   ese flag.
-- **Pendiente ajeno:** normalización trazable de los paquetes con raw ambiguo
-  (`custom`, `custom:vim`, `LicenseRef-*` verificados solo en `notes` y nuevas
-  entradas ucode/firmware); 13 FOSS en main 254 y 15 Unknown efectivos con el
-  catálogo M-11 260. El tooling no los acepta como FOSS y los tests derivan sus
-  conteos del catálogo validado.
+- **Normalización L-14 (agente 09, ciclo `iso-build-recovery-2026-12-29`):** las
+  13 entradas FOSS ambiguas de main 254 se normalizaron en
+  `profiles/catalog/verified-packages.yaml` con evidencia upstream
+  (`autoconf`, `gamescope`, `jdk-openjdk`, `jdk17-openjdk`, `jdk21-openjdk`,
+  `jupyterlab`, `neovim`, `openssh`, `python-matplotlib`, `python-numpy`,
+  `sqlite`, `sudo`, `vim`); el catálogo main queda con 0 Unknown efectivos.
+  `LicenseRef-Public-Domain` es el único `LicenseRef-*` FOSS aceptado (allowlist
+  exacta) y `Vim`/`blessing` son tokens SPDX explícitos. En el combinado M-11
+  260 quedan `intel-ucode`/`amd-ucode` Unknown fail-closed (no FOSS). La
+  composición Base + fixture sigue bloqueada por 15 componentes fuera de
+  catálogo/fixture, así que el gate estricto sigue devolviendo 3
+  (`blocked_l14`, `catalog_unknown=0`, `composition_unknown=15`);
+  `--allow-open-l14` devuelve 0 solo para seguimiento.

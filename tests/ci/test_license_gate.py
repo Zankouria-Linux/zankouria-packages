@@ -23,7 +23,7 @@ EXAMPLE_FIXTURE = TOOL_DIR / "fixtures" / "installed-example.json"
 sys.path.insert(0, str(TOOL_DIR))
 
 from license_audit.catalog import audit_catalog, load_catalog  # noqa: E402
-from license_audit.classify import classify_license_raw  # noqa: E402
+from license_audit.classify import NORMALIZATION_POLICY, classify_license_raw  # noqa: E402
 from license_audit.composition import build_composition  # noqa: E402
 from license_audit.gate import run_gate  # noqa: E402
 from license_audit.installed import InstalledError, load_installed_fixture  # noqa: E402
@@ -178,6 +178,76 @@ class TestNormalizationBoundaries(unittest.TestCase):
                 self.assertEqual(result["class"], "Unknown")
                 self.assertIn("RAW_AMBIGUOUS_TOKEN", result["reasons"])
 
+    def test_verified_normalized_tokens_and_exact_public_domain_allowlist(self):
+        cases = {
+            "Vim": "FOSS",
+            "blessing": "FOSS",
+            "LicenseRef-Public-Domain": "FOSS",
+            "GPL-3.0-or-later WITH Autoconf-exception-3.0": "FOSS",
+            "GPL-2.0-only WITH Classpath-exception-2.0": "FOSS",
+            "ISC AND BSD-3-Clause AND BSD-2-Clause AND Zlib": "FOSS",
+            "GPL-2.0-or-later AND GPL-3.0-or-later WITH Autoconf-exception-3.0": "FOSS",
+        }
+        for raw, expected in cases.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(classify_license_raw([raw])["class"], expected)
+        self.assertEqual(
+            NORMALIZATION_POLICY["foss_license_ref_allowlist"],
+            ["LicenseRef-Public-Domain"],
+        )
+        # La allowlist es exacta: otros LicenseRef-* y custom siguen Unknown.
+        for raw in (
+            "LicenseRef-Otra",
+            "LicenseRef-Public-Domain-Extra",
+            "custom",
+            "custom:vim",
+        ):
+            with self.subTest(raw=raw):
+                result = classify_license_raw([raw])
+                self.assertEqual(result["class"], "Unknown")
+                self.assertIn("RAW_AMBIGUOUS_TOKEN", result["reasons"])
+
+
+class TestCatalogNormalization(unittest.TestCase):
+    def test_real_catalog_normalized_entries_and_remaining_unknown_fail_closed(self):
+        report = audit_catalog(CATALOG_PATH)
+        rows = {row["name"]: row for row in report["packages"]}
+        normalized = (
+            "autoconf",
+            "gamescope",
+            "jdk-openjdk",
+            "jdk17-openjdk",
+            "jdk21-openjdk",
+            "jupyterlab",
+            "neovim",
+            "openssh",
+            "python-matplotlib",
+            "python-numpy",
+            "sqlite",
+            "sudo",
+            "vim",
+        )
+        for name in normalized:
+            with self.subTest(name=name):
+                row = rows[name]
+                self.assertEqual(row["catalog_license_class"], "FOSS")
+                self.assertEqual(row["raw_license_class"], "FOSS")
+                self.assertEqual(row["effective_license_class"], "FOSS")
+                self.assertEqual(row["anomalies"], [])
+                self.assertFalse(row["fail_closed_unknown"])
+        # El catálogo combinado M-11 puede conservar ucodes Unknown; nunca se
+        # convierten a FOSS y conservan anomalías fail-closed trazables.
+        remaining = set(report["statistics"]["unknown_effective_packages"])
+        self.assertLessEqual(remaining, {"intel-ucode", "amd-ucode"})
+        for name in remaining:
+            row = rows[name]
+            self.assertEqual(row["effective_license_class"], "Unknown")
+            self.assertIn("FAIL_CLOSED_UNKNOWN", row["anomalies"])
+            self.assertTrue(
+                {"RAW_AMBIGUOUS_TOKEN", "RAW_INVALID_EXPRESSION", "RAW_EMPTY"}
+                & set(row["anomalies"])
+            )
+
     def test_catalog_and_composition_surface_invalid_expression(self):
         with tempfile.TemporaryDirectory(prefix="license-gate-invalid-") as tmp:
             tmp = Path(tmp)
@@ -232,6 +302,89 @@ class TestNormalizationBoundaries(unittest.TestCase):
             self.assertEqual(
                 local["hashes"][0]["value"], hashlib.sha256(b"").hexdigest()
             )
+
+
+class TestNormalizedSBOM(unittest.TestCase):
+    def test_normalized_spdx_tokens_emit_license_and_are_deterministic(self):
+        with tempfile.TemporaryDirectory(prefix="license-gate-normalized-") as tmp:
+            tmp = Path(tmp)
+            catalog = make_catalog(
+                tmp,
+                [
+                    cat_pkg("base-pkg"),
+                    cat_pkg("vim-like", license_raw=["Vim"]),
+                    cat_pkg("sqlite-like", license_raw=["blessing"]),
+                    cat_pkg("public-domain-like", license_raw=["LicenseRef-Public-Domain"]),
+                    cat_pkg(
+                        "jdk-like",
+                        license_raw=["GPL-2.0-only WITH Classpath-exception-2.0"],
+                    ),
+                    cat_pkg("sudo-like", license_raw=["ISC", "BSD-3-Clause", "BSD-2-Clause", "Zlib"]),
+                ],
+            )
+            profiles = tmp / "profiles"
+            write_profile(
+                profiles,
+                "base",
+                [
+                    prof_pkg(name)
+                    for name in (
+                        "base-pkg",
+                        "vim-like",
+                        "sqlite-like",
+                        "public-domain-like",
+                        "jdk-like",
+                        "sudo-like",
+                    )
+                ],
+            )
+            installed = write_installed(
+                tmp / "installed.json",
+                [
+                    {"name": name, "version": "1.0-1"}
+                    for name in (
+                        "base-pkg",
+                        "vim-like",
+                        "sqlite-like",
+                        "public-domain-like",
+                        "jdk-like",
+                        "sudo-like",
+                    )
+                ],
+            )
+            doc, index, sha = load_catalog(catalog)
+            resolution, _ = resolve_profiles(discover_profiles(profiles), ["base"])
+            comp = build_composition(
+                catalog_doc=doc,
+                catalog_index=index,
+                catalog_sha256=sha,
+                profile_resolution=resolution,
+                installed=load_installed_fixture(installed),
+                input_summary={"fixture": True},
+            )
+            spdx_a = render_sbom(comp, "spdx-2.3", "2026-12-17T00:00:00Z")
+            spdx_b = render_sbom(comp, "spdx-2.3", "2026-12-17T00:00:00Z")
+            self.assertEqual(spdx_a, spdx_b)
+            validate_sbom_structure(spdx_a, "spdx-2.3")
+            by_name = {pkg["name"]: pkg for pkg in spdx_a["packages"]}
+            self.assertEqual(by_name["vim-like"]["licenseDeclared"], "Vim")
+            self.assertEqual(by_name["sqlite-like"]["licenseDeclared"], "blessing")
+            self.assertEqual(
+                by_name["public-domain-like"]["licenseDeclared"],
+                "LicenseRef-Public-Domain",
+            )
+            self.assertEqual(
+                by_name["jdk-like"]["licenseDeclared"],
+                "GPL-2.0-only WITH Classpath-exception-2.0",
+            )
+            self.assertEqual(
+                by_name["sudo-like"]["licenseDeclared"],
+                "ISC AND BSD-3-Clause AND BSD-2-Clause AND Zlib",
+            )
+            cdx_a = render_sbom(comp, "cyclonedx-1.6", "2026-12-17T00:00:00Z")
+            cdx_b = render_sbom(comp, "cyclonedx-1.6", "2026-12-17T00:00:00Z")
+            self.assertEqual(cdx_a, cdx_b)
+            validate_sbom_structure(cdx_a, "cyclonedx-1.6")
 
 
 class TestSBOMLicenseSuppression(unittest.TestCase):
@@ -481,11 +634,18 @@ class TestGateCLI(unittest.TestCase):
             strict_out = tmp / "strict.json"
             proc = run_cli(*args, "--output", str(strict_out))
             strict = json.loads(strict_out.read_text(encoding="utf-8"))
-            if strict["l14"]["catalog_unknown_effective_count"] > 0:
+            l14 = strict["l14"]
+            l14_open = (
+                l14["catalog_unknown_effective_count"] > 0
+                or l14["composition_unknown_count"] > 0
+                or strict["composition"]["overall_status"] == "blocked"
+            )
+            if l14_open:
                 self.assertEqual(proc.returncode, 3, proc.stderr)
                 self.assertEqual(strict["status"], "blocked_l14")
             else:
                 self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(strict["status"], "passed")
             self.assertEqual(strict["violations"], [])
             audit = audit_catalog(CATALOG_PATH)
             self.assertEqual(

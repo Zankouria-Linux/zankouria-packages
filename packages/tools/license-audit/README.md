@@ -89,8 +89,12 @@ se añade en el futuro; la herramienta lo usa como aristas declaradas por catál
   declarada en catálogo/perfil. Nunca se infiere licencia por nombre de paquete,
   repositorio, URL ni `notes` (la prosa de verificación no es evidencia automática).
 - Tokens FOSS conocidos (lista explícita en `license_audit/classify.py`: MIT,
-  Apache-2.0, GPL/LGPL/AGPL, BSD, ISC, MPL, CC0, OFL, PSF, etc., con expresiones
-  `AND`/`OR`/`WITH <excepción FOSS>`).
+  Apache-2.0, GPL/LGPL/AGPL, BSD, ISC, MPL, CC0, OFL, PSF, `Vim`, `blessing`,
+  `Bitstream-Vera`, etc., con expresiones `AND`/`OR`/`WITH <excepción FOSS>`).
+- Allowlist FOSS exacta para referencias de licencia verificadas:
+  `LicenseRef-Public-Domain` (dedicatoria a dominio público documentada en
+  OpenSSH LICENCE §4 y matplotlib LICENSE_FREETYPE; no se acepta ningún otro
+  `LicenseRef-*` por prefijo).
 - Tokens propietarios reconocidos por token (`LicenseRef-NVIDIA*`,
   `LicenseRef-Intel-EULA*`, `LicenseRef-Intel-Simplified`, `LicenseRef-steam*`).
 - Cualquier otro token (`custom`, `custom:vim`, `LicenseRef-*` no reconocido,
@@ -107,6 +111,9 @@ se añade en el futuro; la herramienta lo usa como aristas declaradas por catál
     `Bison-exception-2.2`);
   - sin plegado de mayúsculas (`mit` ⇒ `Unknown`), sin comas, sin normalizar
     guiones, signos `+`, alias o tokens SPDX deprecados fuera de `FOSS_TOKENS`;
+  - `LicenseRef-Public-Domain` es el único `LicenseRef-*` FOSS permitido, por
+    coincidencia exacta y evidencia upstream; cualquier otro `LicenseRef-*`
+    sigue `Unknown`;
   - expresión malformada (operador colgante o al inicio, paréntesis
     desbalanceado, `WITH` sin excepción conocida, licencias sin operador) ⇒
     `Unknown` con anomalía `RAW_INVALID_EXPRESSION` y razón de bloqueo
@@ -200,13 +207,19 @@ del ownership de Agent 11; si se autoriza, el punto exacto es añadir un target
   --output out/license-gate.json
 ```
 
-Mientras L-14 siga abierto (paquetes con `license_raw` ambiguo ⇒ `Unknown` en el
-catálogo vigente; 13 FOSS en main 254 y 15 Unknown efectivos con el catálogo
-combinado M-11 260), ese comando estricto devuelve 3; para seguimiento informativo
-en CI puede añadirse `--allow-open-l14`, pero el release gate debe ejecutarse
-**sin** ese flag y permanecer bloqueado hasta que Agent 10 normalice el catálogo
-con evidencia trazable. Los tests de catálogo real derivan sus conteos del YAML
-validado, no de constantes fijas.
+Agente 09 del ciclo `iso-build-recovery-2026-12-29` normalizó en el catálogo las
+13 entradas FOSS con `license_raw` ambiguo de main 254 (`autoconf`, `gamescope`,
+`jdk-openjdk`, `jdk17-openjdk`, `jdk21-openjdk`, `jupyterlab`, `neovim`,
+`openssh`, `python-matplotlib`, `python-numpy`, `sqlite`, `sudo`, `vim`) con
+evidencia upstream; `audit-catalog` queda con 0 Unknown en main 254. El catálogo
+combinado M-11 260 conserva `intel-ucode`/`amd-ucode` como Unknown fail-closed
+(raw propietario ambiguo; no se convierten a FOSS). La composición Base + fixture
+sigue bloqueada por 15 componentes fuera del catálogo/fixture (`bash`, `glibc`,
+`local-example-tool`, etc.) y el gate estricto devuelve 3 `blocked_l14` aunque
+`catalog_unknown=0`; para seguimiento informativo en CI puede añadirse
+`--allow-open-l14`, pero el release gate debe ejecutarse **sin** ese flag y
+permanecer bloqueado mientras queden Unknown de composición. Los tests de
+catálogo real derivan sus conteos del YAML validado, no de constantes fijas.
 
 ## Limitaciones conocidas
 
@@ -217,10 +230,12 @@ validado, no de constantes fijas.
 - `pacman -Q` no entrega hashes ni licencias; la consulta real deja
   `hashes=[]` y `license_raw` solo si está en catálogo. El fixture de ejemplo
   contiene hashes sintéticos marcados como tales.
-- `custom`/`LicenseRef-*` verificados solo en `notes` del catálogo quedan como
-  `Unknown` fail-closed; no se automatiza su aceptación. La normalización del
-  catálogo (13 FOSS con raw ambiguo en main y 15 Unknown efectivos con M-11 al
-  corte del ciclo) corresponde a Agent 10 y no se toca desde el tooling.
+- `custom`/`LicenseRef-*` no incorporados explícitamente a `FOSS_TOKENS` o a la
+  allowlist exacta quedan como `Unknown` fail-closed; las `notes` del catálogo
+  no se interpretan. En main 254 las 13 entradas ambiguas ya están normalizadas
+  con evidencia upstream; en el combinado M-11 260 `intel-ucode` y `amd-ucode`
+  siguen Unknown (licencias propietarias binarias sin token propietario
+  reconocido; no se fuerzan a FOSS).
 - `installed-example.json` es un fixture sintético: el hash SHA-256 de
   `local-example-tool` es el de payload vacío y se valida hexadecimal/longitud;
   no representa un artefacto real.

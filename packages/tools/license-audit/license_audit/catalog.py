@@ -272,7 +272,7 @@ def audit_catalog(path: str | Path) -> dict:
         },
         "limitations": [
             "El catálogo central no contiene dependencias; el cierre transitivo no puede derivarse de este archivo.",
-            "Token custom/LicenseRef-* y expresiones malformadas se tratan como Unknown fail-closed aunque notes documente verificación upstream; la verificación manual debe formalizarse.",
+            "Token custom/LicenseRef-* no reconocidos y expresiones malformadas se tratan como Unknown fail-closed aunque notes documente verificación upstream; solo la allowlist explícita (LicenseRef-Public-Domain) y los tokens SPDX listados se aceptan.",
             "La auditoría no consulta red ni valida disponibilidad/versión actual en Arch; usa version_checked/checked_at del catálogo.",
             "Las clases Mixed motivadas por cierre de dependencias no son demostrables solo con license_raw.",
         ],
