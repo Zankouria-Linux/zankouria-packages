@@ -3,10 +3,10 @@
 Paquete Arch Linux del upstream **Calamares 3.4.3** para Zankouria Linux.
 Instala únicamente binarios, bibliotecas, módulos y recursos upstream; la
 configuración Zankouria (`settings.conf`, módulos, branding) pertenece a
-`zankouria-calamares-config` en `/etc/calamares` (Agente 4).
+`zankouria-calamares-config` en `/etc/calamares`.
 
 - Directorio: `packages/calamares/`
-- Nombre de paquete: `zankouria-calamares` (contrato Agente 1; `provides=('calamares')`)
+- Nombre de paquete: `zankouria-calamares` (contrato de paquete; `provides=('calamares')`)
 - Versión: `3.4.3-1`
 - Arquitectura validada: `x86_64`
 - Licencia agregada: `GPL-3.0-or-later`, `LGPL-3.0-or-later`, `LGPL-2.1-only`,
@@ -90,15 +90,16 @@ No se incluyó `check()` en el PKGBUILD: el build de pruebas upstream
 los 2 fallos son de entorno/versión, no de empaquetado:
 `libcalamarespartitionkpmtest` espera el nombre de FS `reiser` (KPMcore
 26.12.0 ya no lo lista) y `test_libcalamaresuipaste` depende de la red externa
-`termbin.com`. Evidencia en `agent-03-evidence/`.
+`termbin.com`. Los resultados se obtuvieron en el entorno de build del paquete; no se
+versionan logs de esa ejecución.
 
-## Contenido instalado (layout para Agente 4/5)
+## Contenido instalado
 
 - `/usr/bin/calamares`
 - `/usr/lib/libcalamares.so*`, `/usr/lib/libcalamaresui.so*`
 - `/usr/lib/calamares/libcalamares.so` (symlink para módulos Python)
-- `/usr/lib/calamares/modules/<modulo>/` (58 módulos; ver lista en
-  `agent-03-evidence/installed-files.txt`)
+- `/usr/lib/calamares/modules/<modulo>/` (58 módulos; la lista exacta se obtiene
+  del paquete construido)
 - `/usr/share/calamares/branding/default/` (branding upstream de ejemplo)
 - `/usr/share/calamares/qml/calamares/slideshow/`
 - `/usr/share/applications/calamares.desktop` (`Exec=sh -c "pkexec calamares"`)
@@ -127,4 +128,4 @@ deshabilitados porque `python-jsonschema` no está en `makedepends`.
 Ver `SECURITY.md` en este directorio: módulos privilegiados, ejecución de
 shell en `shellprocess`/`contextualprocess`/`bootloader`/`finished`,
 `os.system` en `displaymanager`, `sudo` en `keyboard`/`plasmalnf`, política
-Polkit y recomendaciones para la configuración Zankouria (Agente 4).
+Polkit y recomendaciones para la configuración Zankouria.

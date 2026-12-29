@@ -1,8 +1,11 @@
 # Matriz de compatibilidad y evidencia — hardware-probe
 
-Fecha: 2026-12-17. Herramienta: `packages/tools/hardware-probe/hardware_probe.py`
-(`hardware-probe --json`). Evidencia cruda: `agent-11-evidence/` del ciclo
-`product-maturity-2026-12-17`.
+Fecha de la matriz de host: 2026-12-17 (herramienta `hardware-probe --json`; PR #31
+fusionada en packages main `deec668d…`). Los datos de host provienen de ejecuciones reales de
+la sonda en ese host bare metal (CachyOS, solo lectura); los fixtures están versionados en
+`tests/ci/fixtures/hardware-probe/`. En el ciclo post-fusión no se generó ISO nueva (build
+bloqueado fail-closed INC-04-01..04) ni se ejecutó QEMU post-fusión (BLOCKED); la evidencia
+QEMU experimental 4/4 existente pertenece al ciclo previo sobre ISO no pública.
 
 > Alcance honesto: la sonda es solo lectura. **Detectado no es validado funcionalmente.**
 > Un dispositivo con driver vinculado y firmware visible sigue teniendo pendiente la prueba
@@ -26,8 +29,8 @@ Fecha: 2026-12-17. Herramienta: `packages/tools/hardware-probe/hardware_probe.py
 
 Host: CachyOS Linux, kernel `7.3.8-1-cachyos` x86_64, ASUS ROG STRIX B550-F GAMING
 (WI-FI), BIOS AMI, `systemd-detect-virt = none` (bare metal). Ejecución sin root
-(`uid=1000`). Evidencia: `agent-11-evidence/host-hardware-probe.json`,
-`host-hardware-probe.txt` y logs crudos.
+(`uid=1000`). Ejecución reproducible con `hardware-probe --json` y
+`hardware-probe --no-commands --json`; los logs crudos no se versionan en el repositorio.
 
 | Identificador | Fabricante | Driver | Firmware | Paquetes (host) | Estado | Prueba | Limitación |
 |---|---|---|---|---|---|---|---|
@@ -73,7 +76,7 @@ Filas de hardware físico no presentes en el host se marcan explícitamente como
 | `GenuineIntel` (fixture Intel i7-1165G7, family 6 model 140, microcode `0xb4`) | Intel | `intel-ucode`, dir `/usr/lib/firmware/intel-ucode`, `/boot/intel-ucode.img` | Presente en fixture | `validado en fixture/QEMU` (detección y campos) | `test_intel_laptop...` | Hardware Intel físico no disponible en host; no validación de aplicación de microcódigo |
 | `AuthenticAMD` (host Ryzen 5950X + fixture) | AMD | `amd-ucode`, dir `/usr/lib/firmware/amd-ucode`, `/boot/amd-ucode.img` | Presente host/fixture; revisión `0xa201213` | Host `detectado` + revisión `validado (observación)`; fixture `validado` | `hardware-probe --json`; test AMD | Actualización efectiva vs última versión/BIOS pendiente |
 | CPU desconocida `CentaurHauls` | Otro | Ninguno (no asumir Intel/AMD) | N/A | `validado en fixture` (no asume paquete) | `test_unknown_cpu...` | Sin hardware real; no se instala microcódigo |
-| Invitado QEMU/KVM (`hypervisor` flag, DMI QEMU) | Genérico | Ninguno en invitado | Microcódigo del host | `validado en QEMU/fixture` (`microcode_applicable=false`) | `test_qemu_guest...` | QEMU no prueba microcódigo del host ni hardware físico; no se ejecutó ISO QEMU en este agente |
+| Invitado QEMU/KVM (`hypervisor` flag, DMI QEMU) | Genérico | Ninguno en invitado | Microcódigo del host | `validado en QEMU/fixture` (`microcode_applicable=false`) | `test_qemu_guest...` | QEMU no prueba microcódigo del host ni hardware físico; no se ejecutó ISO QEMU para esta matriz |
 
 ### GPU / Vulkan
 
@@ -165,49 +168,40 @@ Filas de hardware físico no presentes en el host se marcan explícitamente como
    fabricante (ver `HARDWARE_COMPATIBILITY.md`); redistribuir solo desde Arch, conservar
    `WHENCE`/licencias; microcódigos no son FOSS. No presentar el set como FOSS-only.
 10. **Diagnóstico integrado**: usar `hardware-probe --json` como fuente de verdad de
-    observaciones y estados; el doctor/CLI (Agent 3) no debe convertir `firmware_dir_present`
+    observaciones y estados; el doctor/CLI no debe convertir `firmware_dir_present`
     ni paquetes en OK funcional.
 
-## 4. Auditoría documental (sin editar archivos ajenos)
+## 4. Integración y límites documentales
 
-Revisado como lectura: `packages/core/zankouria-base/HARDWARE_COMPATIBILITY.md`,
-`zankouria-linux/docs/GPU_SUPPORT.md`, `zankouria-linux/docs/FOSS_POLICY.md`.
-Hallazgos para Agent 1/4/3:
+- `hardware-probe` es una herramienta independiente: no modifica el doctor/CLI de
+  `zankouria-cli` ni el catálogo de perfiles. Su salida JSON (`schema_version: 1`) y sus
+  estados (`detected`, `pending`, `unavailable`) no implican validación funcional.
+- La documentación de producto de linux (`GPU_SUPPORT.md`, `FOSS_POLICY.md`) y de
+  `zankouria-base` (`HARDWARE_COMPATIBILITY.md`) describe la detección disponible y las
+  limitaciones de firmware/microcódigo; cualquier afirmación de soporte funcional exige
+  prueba real en hardware autorizado. Las filas de esta matriz distinguen explícitamente
+  observación, fixture/QEMU y pendiente físico.
+- Las diferencias de versión/epoch entre el host CachyOS (`-1.1`, `2:2.12-2.1`, etc.) y
+  los paquetes oficiales Arch documentados son diferencias de repositorio/actualización y
+  no contradicen la matriz; no se asume compatibilidad universal.
+- `bluetooth.service` puede quedar inactivo en VM por
+  `ConditionPathIsDirectory=/sys/class/bluetooth`, comportamiento normal de systemd.
+- La matriz no acredita soporte de un dispositivo concreto ni sustituye la prueba funcional
+  en hardware físico (Wi-Fi asociado, Bluetooth emparejado, render/cómputo GPU, microcódigo
+  aplicado); esa validación queda pendiente.
 
-- `zankouria-linux/docs/GPU_SUPPORT.md` afirma que `zankouria doctor` compara el `gfx` de
-  `rocminfo` con `torch.cuda.get_arch_list()`; en `packages/tools/zankouria-cli/zankourialib/doctor.py`
-  (main `5ea69455`) no existe esa comprobación ni referencias a `rocminfo`/`torch`. Inconsistencia
-  documentación-código a corregir por Agent 3/4.
-- `zankouria-linux/docs/GPU_SUPPORT.md` menciona `zankouria report --hardware` como prueba de
-  nivel; la CLI en main `5ea69455` no tiene subcomando `report` (comandos `info`, `system`,
-  `doctor`, `gpu`, `repo`, `welcome`, `profile`). Inconsistencia a corregir por Agent 4 o
-  implementar por Agent 3.
-- `HARDWARE_COMPATIBILITY.md` §6 referencia "Agentes 4, 9 y 11" (lenguaje de ciclo de
-  trabajo, no de producto); revisar si Agent 4 quiere desacoplarlo.
-- `HARDWARE_COMPATIBILITY.md` tablas de versiones sin epoch (`20261124-1`) frente a paquetes
-  instalados en host CachyOS con epoch (`1:20261124-1`); verificar contra API Arch antes de
-  tocar (no se asume error). El host CachyOS tiene versiones `-1.1` de varios paquetes
-  (p. ej. `networkmanager 1.58.1-3`, `bluez 5.88-1.1`, `wpa_supplicant 2:2.12-2.1`); no es
-  contradicción directa con Arch upstream, solo diferencia de repo/actualización.
-- `HARDWARE_COMPATIBILITY.md` §1/§2 describen `mkinitcpio` con hook `microcode` y
-  `initramfs` combinado; coherente con `mkinitcpio 42.2` documentado. En host CachyOS los
-  `HOOKS` reales incluyen `plymouth` y orden distinto (`kms modconf`), esperado en CachyOS;
-  no es inconsistencia de la doc Arch/Zankouria.
-- `HARDWARE_COMPATIBILITY.md` §6 dice que `bluetooth.service` puede quedar inactivo en VM por
-  `ConditionPathIsDirectory=/sys/class/bluetooth`; verificado en la unidad del host
-  (`ConditionPathIsDirectory=/sys/class/bluetooth`), coherente.
-
-## 5. Reproducción y evidencias
+## 5. Reproducción y tests
 
 ```sh
 # Sonda en host (solo lectura, sin root)
-python3 packages/tools/hardware-probe/hardware_probe.py --json
-python3 packages/tools/hardware-probe/hardware_probe.py --no-commands --json
+hardware-probe --json
+hardware-probe --no-commands --json
 
 # Tests de fixtures/ausencias/comandos faltantes/allowlist/PKGBUILD
 python3 -m unittest tests/ci/test_hardware_probe.py -v
 ```
 
-Evidencias en `~/.local/share/zankouria/reviews/product-maturity-2026-12-17/agent-11-evidence/`:
-`host-hardware-probe.json`, `host-hardware-probe.txt`, `host-raw-*.txt`,
-`tests-hardware-probe.log`, `interface-handoff.md`, `SHA256SUMS`.
+La matriz de host se obtuvo ejecutando la sonda en CachyOS bare metal con `uid=1000`, sin
+root, sin red y sin cambios de configuración. Los logs crudos no se versionan; los fixtures
+y pruebas reproducibles están en `tests/ci/fixtures/hardware-probe/` y
+`tests/ci/test_hardware_probe.py`.

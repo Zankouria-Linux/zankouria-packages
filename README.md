@@ -14,14 +14,14 @@ repositorio de build (`zankouria-linux`) y no se versionan aquí.
 | `packages/profiles/zankouria-profiles/` | Snapshot determinista del catálogo, manifiestos de perfiles, schema y validador central instalados en `/usr/share/zankouria/profiles/` |
 | `packages/calamares/` | `zankouria-calamares` 3.4.3-1 (`provides=('calamares')`): binarios y módulos upstream Calamares |
 | `packages/calamares-config/` | `zankouria-calamares-config`: configuración `/etc/calamares` y hooks de destino |
+| `packages/tools/license-audit/` | `license-audit`: auditoría offline de licencias y SBOM experimental (PR #30 fusionada) |
+| `packages/tools/hardware-probe/` | `hardware-probe`: sonda de hardware de solo lectura (PR #31 fusionada) |
 | `tests/unit/` | Pruebas unitarias de CLI, perfiles y validadores propios |
-| `tests/ci/` | Contratos de perfiles, validación pacman/offline bundle, Calamares, snapshots y coherencia |
+| `tests/ci/` | Contratos de perfiles, validación pacman/offline bundle, Calamares, snapshots, hardware-probe, license-audit y coherencia documental |
 
-Herramientas experimentales de las PRs del ciclo, pendientes de integración en `main` en este
-snapshot de la rama de documentación (no presentes aún en este checkout): `packages/tools/license-audit/`
-(auditoría de licencias y SBOM experimental, PR #30) y `packages/tools/hardware-probe/` (sonda de
-hardware de solo lectura, PR #31). Se documentan aquí para no presentar el repositorio como si
-solo contuviera la CLI.
+Estado post-fusión de `main`: `deec668d19775bfd3280bd5792daf405415279e2` con las 12 PRs del
+ciclo (#22–#31) fusionadas y 0 PRs abiertas. Los docs de producto y las herramientas
+experimentales anteriores están presentes en este checkout.
 
 ## Pruebas
 
@@ -35,9 +35,9 @@ make validate-offline-bundle
 ```
 
 `make test` ejecuta `tests/unit/`. `tests/ci/` cubre perfiles, validadores,
-Calamares/configuración, contratos pacman/offline-bundle, snapshots y coherencia; en un
-checkout aislado de esta rama de documentación los 3 tests de sincronía de
-`zankouria-profiles` fallan hasta que el snapshot combinado de la PR #23 esté integrado.
+Calamares/configuración, contratos pacman/offline-bundle, snapshots, hardware-probe,
+license-audit y coherencia documental; el snapshot combinado de la PR #23 ya está integrado
+en `main` y `tests/ci/test_zankouria_profiles_package.py` valida su igualdad byte a byte.
 `make validate` comprueba la sintaxis de los PKGBUILDs con `makepkg --printsrcinfo`, ejecuta
 `make validate-pacman` sobre los fixtures representativos de `tests/ci/fixtures/pacman/` y
 valida el bundle offline de referencia con `make validate-offline-bundle`; no construye
@@ -46,7 +46,11 @@ paquetes.
 ## Build reproducible
 
 El build completo se orquesta desde `zankouria-linux` con
-`dependencies.lock`, que fija el commit exacto de este repositorio.
+`dependencies.lock`, que fija el commit exacto de este repositorio. El lock de linux `main`
+sigue fijando packages `5ea69455d2b12e06dc7cd2cdbc0d6fbdeb517785` (H-01 abierta) frente a este
+`main` `deec668d19775bfd3280bd5792daf405415279e2`; el resync está propuesto en una rama local
+del ciclo, no fusionado en `main`. El build post-fusión de linux queda además bloqueado
+fail-closed (INC-04-01: `hardware-probe` no está en el conjunto esperado de linux main).
 
 ## Contrato clean-chroot (stub fail-closed, no operativo)
 
@@ -135,11 +139,12 @@ junto con `NOTICE` en `/usr/share/licenses/zankouria-profiles/`. Declara
 
 El validator empaquetado y el snapshot se regeneran de forma determinista desde
 `profiles/` con `packages/profiles/zankouria-profiles/update-snapshot.sh`; el SHA-256 vigente
-del validador y el manifiesto quedan en `snapshot-manifest.json` y `PKGBUILD` (el snapshot
-combinado del ciclo corresponde a la rama de perfiles/validator, PR #23, con validator
-`cd760de0…` y 133 archivos). Esta rama de documentación no regenera el snapshot de Agent 3:
-el test propio falla si el árbol `profiles/` local deriva del snapshot y exige igualdad byte a
-byte cuando el validator local coincide con el empaquetado. Ante cambios en `profiles/`,
+del validador y el manifiesto quedan en `snapshot-manifest.json` y `PKGBUILD`. El snapshot
+combinado vigente en `main` corresponde a la PR #23 fusionada: 133 archivos, tarball
+`e4357fd88e633bf123916e4eb470caf008801fafc1a3f3c0a5574ad1cd770876` y validator
+`dfd4a413be18b2dbea0fe9766492e88b92f7884125fd56c541e0fbc466770502` (ver
+`snapshot-manifest.json`). El test propio exige igualdad byte a byte entre el árbol
+`profiles/` local, el snapshot empaquetado y el validator. Ante cambios en `profiles/`,
 regenerar tarball/manifiesto, `sha256sums` y `.SRCINFO`:
 
 ```bash

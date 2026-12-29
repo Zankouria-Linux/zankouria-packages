@@ -101,7 +101,7 @@ No se ejecutan `rfkill`, `modprobe`, `ip`, `iw`, `nmcli connect`, `bluetoothctl 
   cómputo.
 - Las MAC se redactan en textos libres (`redaction`).
 
-## Integración con doctor/CLI (Agent 3)
+## Integración con doctor/CLI
 
 `hardware-probe` es un paquete/herramienta independiente: no modifica
 `packages/tools/zankouria-cli/zankourialib/{doctor,system,gpu}.py`. El doctor puede
