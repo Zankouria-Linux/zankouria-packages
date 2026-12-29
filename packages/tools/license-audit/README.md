@@ -1,10 +1,10 @@
-# license-audit — auditoría de licencias y SBOM experimental (M-09 / ZK-022)
+# license-audit — auditoría de licencias, gate L-14 y SBOM experimental (M-09 / ZK-022)
 
-Herramienta Python offline de auditoría de licencias FOSS/Mixed/Proprietary/Unknown
-y generación de SBOM **experimental** para Zankouria Linux. No modifica el catálogo
-central (`profiles/catalog/verified-packages.yaml`), perfiles, schema ni el validador
-central; solo los lee. No consulta red ni requiere root. No crea paquetes nuevos ni
-se integra todavía en PKGBUILD/ISO/instalador.
+Herramienta Python offline de auditoría de licencias FOSS/Mixed/Proprietary/Unknown,
+generación de SBOM **experimental** y gate L-14/SBOM reproducible para Zankouria Linux.
+No modifica el catálogo central (`profiles/catalog/verified-packages.yaml`), perfiles,
+schema ni el validador central; solo los lee. No consulta red ni requiere root. No crea
+paquetes nuevos ni se integra todavía en PKGBUILD/ISO/instalador.
 
 ## Requisitos
 
@@ -19,7 +19,7 @@ se integra todavía en PKGBUILD/ISO/instalador.
 Ejecutar desde la raíz del repo `zankouria-packages`:
 
 ```bash
-# 1) Auditoría reproducible del catálogo completo (254 paquetes)
+# 1) Auditoría reproducible del catálogo verificado completo
 ./packages/tools/license-audit/license-audit audit-catalog \
   --catalog profiles/catalog/verified-packages.yaml \
   --output /tmp/catalogo-audit.json \
@@ -46,8 +46,18 @@ Ejecutar desde la raíz del repo `zankouria-packages`:
 
 ./packages/tools/license-audit/license-audit sbom ... --format spdx-2.3 --output /tmp/sbom.spdx.json
 
-# 4) Tests propios (offline)
-python3 -m unittest tests/ci/test_license_audit_sbom.py -v
+# 4) Gate L-14/SBOM reproducible (exit 0/1/3; timestamp fijo o SOURCE_DATE_EPOCH)
+./packages/tools/license-audit/license-audit gate \
+  --profile base \
+  --installed-file packages/tools/license-audit/fixtures/installed-example.json \
+  --timestamp 2026-12-17T00:00:00Z \
+  --sbom-dir /tmp/sbom-gate \
+  --output /tmp/gate.json
+# Estricto por defecto: con Unknown/L-14 abierto devuelve 3 (blocked_l14).
+# --allow-open-l14 devuelve 0 solo para seguimiento informativo; NO es release gate.
+
+# 5) Tests propios (offline)
+python3 -m unittest tests/ci/test_license_audit_sbom.py tests/ci/test_license_gate.py -v
 ```
 
 Formatos SBOM aceptados: `cyclonedx-1.5`, `cyclonedx-1.6`, `spdx-2.3`.
@@ -73,18 +83,36 @@ Entradas para `composition`/`sbom`:
 El catálogo central también admite un campo opcional `dependencies` por entrada si
 se añade en el futuro; la herramienta lo usa como aristas declaradas por catálogo.
 
-## Reglas de clasificación (fail-closed)
+## Reglas de clasificación y límites de normalización (fail-closed)
 
-- Se interpreta **solo** `license_raw` (tokens explícitos) y la clase declarada en
-  catálogo/perfil. Nunca se infiere licencia por nombre de paquete, repositorio ni
-  URL.
+- Se interpreta **solo** `license_raw` (lista explícita de strings) y la clase
+  declarada en catálogo/perfil. Nunca se infiere licencia por nombre de paquete,
+  repositorio, URL ni `notes` (la prosa de verificación no es evidencia automática).
 - Tokens FOSS conocidos (lista explícita en `license_audit/classify.py`: MIT,
   Apache-2.0, GPL/LGPL/AGPL, BSD, ISC, MPL, CC0, OFL, PSF, etc., con expresiones
   `AND`/`OR`/`WITH <excepción FOSS>`).
 - Tokens propietarios reconocidos por token (`LicenseRef-NVIDIA*`,
   `LicenseRef-Intel-EULA*`, `LicenseRef-Intel-Simplified`, `LicenseRef-steam*`).
-- Cualquier otro token (`custom`, `LicenseRef-*` no reconocido, `None`, vacío,
-  tipo inválido) ⇒ `Unknown`.
+- Cualquier otro token (`custom`, `custom:vim`, `LicenseRef-*` no reconocido,
+  `None`, vacío, tipo inválido) ⇒ `Unknown`.
+- **Límites de normalización** (no se normaliza más allá de esto; ampliarlo exige
+  revisión explícita y tests):
+  - entrada: solo lista `license_raw` de strings; `notes`, nombre, URL y
+    repositorio se ignoran;
+  - separación por espacios; paréntesis solo como agrupación balanceada;
+  - operadores `AND`, `OR`, `WITH` **sensibles a mayúsculas**; `WITH` solo admite
+    una excepción de la lista explícita `FOSS_EXCEPTIONS` (`Linux-syscall-note`,
+    `LLVM-exception`, `GCC-exception-*`, `Libtool-exception`,
+    `Classpath-exception-2.0`, `Autoconf-exception-*`, `Font-exception-2.0`,
+    `Bison-exception-2.2`);
+  - sin plegado de mayúsculas (`mit` ⇒ `Unknown`), sin comas, sin normalizar
+    guiones, signos `+`, alias o tokens SPDX deprecados fuera de `FOSS_TOKENS`;
+  - expresión malformada (operador colgante o al inicio, paréntesis
+    desbalanceado, `WITH` sin excepción conocida, licencias sin operador) ⇒
+    `Unknown` con anomalía `RAW_INVALID_EXPRESSION` y razón de bloqueo
+    `RAW_LICENSE_INVALID`;
+  - `OR` es unión conservadora: `FOSS OR Proprietary` ⇒ `Mixed` (no se elige la
+    rama FOSS sin revisión).
 - Clase efectiva de catálogo: `Unknown` si `license_class` o `license_raw` son
   `Unknown`; si `catalog_license_class=FOSS` y `license_raw` es propietario/mixto
   (contradicción) ⇒ `Unknown`; en otro caso unión conservadora
@@ -123,18 +151,64 @@ cierre transitivo, presencia, perfiles declarantes, anomalías y detalle.
 
 SBOM: CycloneDX 1.5/1.6 (`bomFormat`, `specVersion`, `serialNumber`, componentes
 `type=library`, `bom-ref=pkg:<nombre>`, `licenses` con `name` crudo solo si la
-clase efectiva no es Unknown, hashes si existen, `externalReferences` a la URL de
-catálogo y `properties zankouria:*` con presencia, estado de catálogo, clases,
-raw, perfiles y anomalías; grafo `dependencies`) y SPDX 2.3 JSON (`spdxVersion`,
-`SPDXID`, paquetes `filesAnalyzed:false`, `licenseConcluded`/`licenseDeclared`
-con expresión SPDX conservadora o `NOASSERTION`, metadatos en `comment` JSON,
-`DESCRIBES`/`CONTAINS`/`DEPENDS_ON`). Ambos son **experimentales y no certificados**;
-la validación es estructural propia (`sbom.validate_sbom_structure`), no contra
-los esquemas oficiales completos.
+clase efectiva no es Unknown y no es Proprietary con raw FOSS, hashes si existen,
+`externalReferences` a la URL de catálogo y `properties zankouria:*` con presencia,
+estado de catálogo, clases, raw, razones raw, perfiles y anomalías; grafo
+`dependencies`) y SPDX 2.3 JSON (`spdxVersion`, `SPDXID`, paquetes
+`filesAnalyzed:false`, `licenseConcluded`/`licenseDeclared` con expresión SPDX
+conservadora o `NOASSERTION` para Unknown/Proprietary, metadatos en `comment` JSON,
+`DESCRIBES`/`CONTAINS`/`DEPENDS_ON`; `documentNamespace` derivado de componentes y
+timestamp). Ambos son **experimentales y no certificados**; la validación es
+estructural propia (`sbom.validate_sbom_structure`), no contra los esquemas
+oficiales completos. El gate exige timestamp fijo o `SOURCE_DATE_EPOCH` y verifica
+reproducibilidad byte a byte.
+
+## Gate L-14/SBOM e integración CI
+
+`gate` ejecuta, sin red ni escritura en el repo:
+
+1. auditoría del catálogo dos veces (JSON byte a byte) e invariantes fail-closed
+   (raw ambiguo/inválido ⇒ `Unknown`; `FOSS` solo con catálogo+raw FOSS;
+   contradicciones ⇒ `Unknown`; sin sobrescribir clases del catálogo);
+2. invariantes de composición (fuera de catálogo ⇒ `Unknown`; `Unknown` ⇒ blocker
+   `LICENSE_UNKNOWN_FAIL_CLOSED` y status `blocked`);
+3. los tres SBOM (CycloneDX 1.5, 1.6 y SPDX 2.3) dos veces con timestamp fijo,
+   validación estructural, que `Unknown`/`Proprietary` no se emitan como FOSS y
+   hashes de fixture preservados; opcionalmente escribe los SBOM en `--sbom-dir`;
+4. informe JSON determinista con `checks`, `violations`, `l14`, `catalog`,
+   `composition` y SHA-256 de cada SBOM.
+
+Códigos de salida: `0` (`passed`, o `passed_with_open_l14` solo con
+`--allow-open-l14`), `1` (`failed` por violación/entrada inválida), `3`
+(`blocked_l14` fail-closed si hay `Unknown`/composición bloqueada). Sin timestamp
+fijo ni `SOURCE_DATE_EPOCH` el gate falla (exit 1) para no generar artefactos no
+reproducibles.
+
+**Integración real disponible:** `.github/workflows/ci.yml` ejecuta
+`python3 -m unittest discover -s tests/ci -v`, que descubre automáticamente
+`tests/ci/test_license_audit_sbom.py` y `tests/ci/test_license_gate.py` (no requiere
+cambiar el workflow). El `Makefile` actual no invoca `license-audit` y está fuera
+del ownership de Agent 11; si se autoriza, el punto exacto es añadir un target
+`validate-license` a `validate` (o un step al job `validate-hosted-nonrelease`) con:
+
+```bash
+./packages/tools/license-audit/license-audit gate \
+  --profile base \
+  --installed-file packages/tools/license-audit/fixtures/installed-example.json \
+  --timestamp 2026-12-17T00:00:00Z \
+  --sbom-dir out/sbom \
+  --output out/license-gate.json
+```
+
+Mientras L-14 siga abierto (13 paquetes FOSS con raw ambiguo ⇒ `Unknown` en el
+catálogo de main al corte del ciclo), ese comando estricto devuelve 3; para
+seguimiento informativo en CI puede añadirse `--allow-open-l14`, pero el release
+gate debe ejecutarse **sin** ese flag y permanecer bloqueado hasta que Agent 10
+normalice el catálogo con evidencia trazable.
 
 ## Limitaciones conocidas
 
-- El catálogo central actual (254 paquetes) no contiene dependencias; la auditoría
+- El catálogo central actual no contiene dependencias; la auditoría
   de catálogo solo puede marcar `Mixed` como cierre no derivable de `license_raw`.
   El cierre se resuelve en composición con `dependencies` de perfiles, fixture
   instalado, `pacman -Qi` o `--extra-catalog`.
@@ -142,7 +216,12 @@ los esquemas oficiales completos.
   `hashes=[]` y `license_raw` solo si está en catálogo. El fixture de ejemplo
   contiene hashes sintéticos marcados como tales.
 - `custom`/`LicenseRef-*` verificados solo en `notes` del catálogo quedan como
-  `Unknown` fail-closed; no se automatiza su aceptación.
+  `Unknown` fail-closed; no se automatiza su aceptación. La normalización del
+  catálogo (13 paquetes al corte) corresponde a Agent 10 y no se toca desde el
+  tooling.
+- `installed-example.json` es un fixture sintético: el hash SHA-256 de
+  `local-example-tool` es el de payload vacío y se valida hexadecimal/longitud;
+  no representa un artefacto real.
 - El catálogo es Arch rolling; `version_checked`/`checked_at` son del catálogo,
   no una verificación en vivo.
 - Sin verificación de firmas, sin hashes de artefactos oficiales, sin sustituir
