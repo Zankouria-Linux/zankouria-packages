@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from . import AUDIT_SCHEMA_VERSION, __version__
-from .classify import CLASSES, classify_license_raw, join_classes
+from .classify import CLASSES, NORMALIZATION_POLICY, classify_license_raw, join_classes
 
 try:
     import yaml
@@ -131,12 +131,19 @@ def _audit_entry(entry: dict) -> dict:
     if not raw:
         anomalies.append("RAW_EMPTY")
         details.append("license_raw vacío o ausente")
-    elif "RAW_AMBIGUOUS_TOKEN" in raw_result["reasons"]:
-        anomalies.append("RAW_AMBIGUOUS_TOKEN")
-        details.append(
-            "tokens ambiguos/no verificables automáticamente: "
-            + ", ".join(raw_result["ambiguities"] or ["<no-string>"])
-        )
+    else:
+        if "RAW_INVALID_EXPRESSION" in raw_result["reasons"]:
+            anomalies.append("RAW_INVALID_EXPRESSION")
+            details.append(
+                "expresión de licencia inválida/no normalizable: "
+                + "; ".join(raw_result.get("syntax_errors", []))
+            )
+        if "RAW_AMBIGUOUS_TOKEN" in raw_result["reasons"]:
+            anomalies.append("RAW_AMBIGUOUS_TOKEN")
+            details.append(
+                "tokens ambiguos/no verificables automáticamente: "
+                + ", ".join(raw_result["ambiguities"] or ["<no-string>"])
+            )
 
     effective = "Unknown"
     if catalog_class != "Unknown" and raw_class != "Unknown":
@@ -186,6 +193,7 @@ def _audit_entry(entry: dict) -> dict:
         "raw_license_class": raw_class,
         "effective_license_class": effective,
         "ambiguous_tokens": raw_result["ambiguities"],
+        "raw_syntax_errors": raw_result.get("syntax_errors", []),
         "raw_reasons": raw_result["reasons"],
         "anomalies": sorted(set(anomalies)),
         "anomaly_details": details,
@@ -195,6 +203,7 @@ def _audit_entry(entry: dict) -> dict:
             a in anomalies
             for a in (
                 "RAW_AMBIGUOUS_TOKEN",
+                "RAW_INVALID_EXPRESSION",
                 "RAW_EMPTY",
                 "MIXED_CLOSURE_NOT_DERIVABLE_FROM_RAW",
                 "CATALOG_LICENSE_CLASS_UNKNOWN",
@@ -243,6 +252,7 @@ def audit_catalog(path: str | Path) -> dict:
             "ambiguous_or_unknown_default": "Unknown",
             "unknown_effective_policy": "fail-closed (not auto-includable in active profiles)",
             "catalog_class_overrides_applied": False,
+            "normalization": NORMALIZATION_POLICY,
         },
         "statistics": {
             "total_packages": len(rows),
@@ -262,7 +272,7 @@ def audit_catalog(path: str | Path) -> dict:
         },
         "limitations": [
             "El catálogo central no contiene dependencias; el cierre transitivo no puede derivarse de este archivo.",
-            "Token custom/LicenseRef-* se trata como Unknown fail-closed aunque notes documente verificación upstream; la verificación manual debe formalizarse.",
+            "Token custom/LicenseRef-* y expresiones malformadas se tratan como Unknown fail-closed aunque notes documente verificación upstream; la verificación manual debe formalizarse.",
             "La auditoría no consulta red ni valida disponibilidad/versión actual en Arch; usa version_checked/checked_at del catálogo.",
             "Las clases Mixed motivadas por cierre de dependencias no son demostrables solo con license_raw.",
         ],

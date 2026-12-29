@@ -206,12 +206,19 @@ def build_composition(
             if not raw:
                 anomalies.append("RAW_EMPTY")
                 details.append("license_raw vacío/missing")
-            elif raw_class == "Unknown":
-                anomalies.append("RAW_AMBIGUOUS_TOKEN")
-                details.append(
-                    "tokens ambiguos: "
-                    + ", ".join(raw_result["ambiguities"] or ["<no-string>"])
-                )
+            else:
+                if "RAW_INVALID_EXPRESSION" in raw_result["reasons"]:
+                    anomalies.append("RAW_INVALID_EXPRESSION")
+                    details.append(
+                        "expresión de licencia inválida: "
+                        + "; ".join(raw_result.get("syntax_errors", []))
+                    )
+                if "RAW_AMBIGUOUS_TOKEN" in raw_result["reasons"]:
+                    anomalies.append("RAW_AMBIGUOUS_TOKEN")
+                    details.append(
+                        "tokens ambiguos: "
+                        + ", ".join(raw_result["ambiguities"] or ["<no-string>"])
+                    )
             if catalog_class == "Unknown" or catalog_class_missing:
                 anomalies.append("CATALOG_LICENSE_UNKNOWN")
             if raw_class == "FOSS" and catalog_class == "Mixed":
@@ -273,6 +280,8 @@ def build_composition(
             "license_raw": list(raw) if isinstance(raw, list) else [],
             "license_raw_source": raw_source,
             "raw_license_class": raw_class,
+            "raw_license_reasons": raw_result["reasons"],
+            "raw_syntax_errors": raw_result.get("syntax_errors", []),
             "ambiguous_tokens": raw_result["ambiguities"],
             "catalog_license_class": catalog_class,
             "effective_license_class": effective,
@@ -355,6 +364,8 @@ def build_composition(
                 if node["raw_license_class"] == "Unknown":
                     if not node["license_raw"]:
                         reasons.append("RAW_EMPTY")
+                    elif "RAW_INVALID_EXPRESSION" in node.get("raw_license_reasons", []):
+                        reasons.append("RAW_LICENSE_INVALID")
                     else:
                         reasons.append("RAW_LICENSE_AMBIGUOUS")
             if not reasons:
