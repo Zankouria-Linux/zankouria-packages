@@ -1003,7 +1003,7 @@ class TestCliStateRealIntegration(RealProfilesMixin, unittest.TestCase):
             "base", "linux", "mkinitcpio", "systemd", "pacman", "networkmanager",
             "wpa_supplicant", "bluez", "bluez-utils", "plasma-nm", "bluedevil",
             "linux-firmware", "sudo", "zankouria-base", "zankouria-cli",
-            "python", "git",
+            "firefox", "python", "git",
         }
         code, out, err, _ = run_cli_main(
             ["profile", "list", "--json", "--profiles-root", self.root,
@@ -1035,7 +1035,7 @@ class TestCliStateRealIntegration(RealProfilesMixin, unittest.TestCase):
         dev = by_id["development"]
         self.assertEqual(dev["status"], "installed")
         self.assertEqual(dev["packages_present"], dev["packages_required"])
-        self.assertEqual(dev["packages_present"], 53)
+        self.assertEqual(dev["packages_present"], 54)
         # Otros perfiles no seleccionados siguen not_installed pese al solapamiento.
         for pid in (
             "ai-ml", "data-engineering", "local-llm", "gaming",
@@ -1051,8 +1051,8 @@ class TestCliStateRealIntegration(RealProfilesMixin, unittest.TestCase):
         self.assertEqual(code, 0, err)
         dev = {p["id"]: p for p in json.loads(out)["profiles"]}["development"]
         self.assertEqual(dev["status"], "partially_installed")
-        self.assertEqual(dev["packages_present"], 52)
-        self.assertEqual(dev["packages_required"], 53)
+        self.assertEqual(dev["packages_present"], 53)
+        self.assertEqual(dev["packages_required"], 54)
         self.assertEqual(dev["missing"], ["shfmt"])
         self.assertIn("zankouria profile install development", dev["corrective"])
 

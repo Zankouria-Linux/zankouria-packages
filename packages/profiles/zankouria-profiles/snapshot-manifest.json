@@ -3,13 +3,13 @@
   "package": "zankouria-profiles",
   "pkgver": "0.1.0",
   "tarball": "zankouria-profiles-0.1.0.tar.gz",
-  "tarball_sha256": "a52cd7c5930d41fbcb7846499efec76f78de8aef5226f8384fdc120bd9212e4d",
+  "tarball_sha256": "c3a60ad55a80b1ea84b468148fc91a47680a24a1a228571e1dd7756fc0e48b3f",
   "validator": {
     "path": "validate_profiles.py",
     "mode": "0755",
-    "sha256": "b881e215b06feacb1fa5bd3e6d650ed73cab020b1f90da82842570877ab0fbf7"
+    "sha256": "51ce4c7c459ddb1ba1461360b74b382e6e2c09308a01302e34f521297d99e06f"
   },
-  "combined_tree_sha256": "e9695772bda0ca39391a88d7c40433147ae3e9ec6cdd812b0baa6bbae4d87923",
+  "combined_tree_sha256": "a988d8fa041c5cbfe3b63aafd6f08f938db113ff5bef484453bc6e67c087d3ef",
   "provenance": {
     "schema_version": 1,
     "base_commit": "",
@@ -20,7 +20,7 @@
     {
       "path": "README.md",
       "mode": "0644",
-      "sha256": "493d7ea394f99faeac10981a8c929a823ab81b30117d8c9300b4aaccfc824bff"
+      "sha256": "3f45cff228807e9d88284b7a7df42e63e19e0f795ab8ce992a6248521ad15244"
     },
     {
       "path": "addons/amd-gpu-compute/profile.yaml",
@@ -40,7 +40,7 @@
     {
       "path": "ai-ml/COMPATIBILITY.md",
       "mode": "0644",
-      "sha256": "3082d160a416189a8f8e77faba04199936925e6eebff71d1c1afd246ab9034c4"
+      "sha256": "f42a73ff3c179de09dca401a092f802ec74c90c3f6a1eec9a3e1d40dcea85e64"
     },
     {
       "path": "ai-ml/LICENSES.md",
@@ -315,12 +315,12 @@
     {
       "path": "base/profile.yaml",
       "mode": "0644",
-      "sha256": "5ebe44de4d08fcdf4da28f91742dc3fb15cb06d01ba1dbef5abf0cd4ac1c1a27"
+      "sha256": "e52c73d8a8f57608e1eeb99da92ad5309af3f27d9b581544c803eab31d820bdd"
     },
     {
       "path": "catalog/verified-packages.yaml",
       "mode": "0644",
-      "sha256": "a7551a3bb0e9e990b7738597ac3781910dc93d60ab9e5a25b4b04304fd383318"
+      "sha256": "690ee0a65d5fc8b2d8e7171fae258efcd6c3eadee8dd33fc0b4954c5155f52bd"
     },
     {
       "path": "data-engineering/COMPATIBILITY.md",
@@ -340,7 +340,7 @@
     {
       "path": "data-engineering/README.md",
       "mode": "0644",
-      "sha256": "a4d08526d579b0e4ce28c6e9ae1e9c5f60afdf3853fdffc893d53a355ac55560"
+      "sha256": "038b525715c11283a35d37132994a93a7a491ccb8f37baa2bff193e11c6a0a37"
     },
     {
       "path": "data-engineering/catalog.yaml",
@@ -500,17 +500,17 @@
     {
       "path": "docs/ARCHITECTURE.md",
       "mode": "0644",
-      "sha256": "fe95537f7cfd3a864585c9e1654d29ae57c3e4b3dc5c2b532ac8d9624c6a7734"
+      "sha256": "3b6327c9fa722865a9df538f0004226dc2cbcb39ec864abf90d57f298023f7c9"
     },
     {
       "path": "docs/CATALOG.md",
       "mode": "0644",
-      "sha256": "c7557573cbed6d9871d4db4b37a7435216fd12a763c347170bff0b0efabd8fb7"
+      "sha256": "d3c744262f20f211a00ed328c8e5a34276b75d7832ad297c057a845ef4f00b53"
     },
     {
       "path": "docs/ROADMAP.md",
       "mode": "0644",
-      "sha256": "60c9324c2a89917c1679431450868ce3209ab147d57c88ca622538ebf05fb9e5"
+      "sha256": "0874fcfe74400ba218c624be4243ea6e7f58d7ec30d2331b49e89c0559055983"
     },
     {
       "path": "gaming/CATALOG.md",
@@ -580,7 +580,7 @@
     {
       "path": "local-llm/config/README.md",
       "mode": "0644",
-      "sha256": "dbcc67c94622a75bf3ae5c4d1e5ba764931bd799492912a8bfe8b58ac79bf07c"
+      "sha256": "f95ee16b9644fb8e8780782d867657321a70e6f39f5d908413beba633fd8f12b"
     },
     {
       "path": "local-llm/config/llama-server-loopback.env",
@@ -591,6 +591,16 @@
       "path": "local-llm/config/ollama-loopback.env",
       "mode": "0644",
       "sha256": "da6c8c99d5fc3ea499b8421df07b82288a199b3182b96223121058eb218e5256"
+    },
+    {
+      "path": "local-llm/config/systemd/llama-server.service.d/10-loopback.conf",
+      "mode": "0644",
+      "sha256": "1ee9fed64ae4f1e37c3fc2d1fd7ba5cffb8e4e54a83dcdc98fcdd69d22cad71a"
+    },
+    {
+      "path": "local-llm/config/systemd/ollama.service.d/10-loopback.conf",
+      "mode": "0644",
+      "sha256": "ba7f85f7be303228414724c8b9680041afa2070eb4bdd2487898588b0f598ac7"
     },
     {
       "path": "local-llm/docs/README.md",
@@ -610,7 +620,7 @@
     {
       "path": "local-llm/docs/execution.md",
       "mode": "0644",
-      "sha256": "6ec270864c08e7683d8be651ddf1d3f1395e4bd3a251522ee9f55da92931e247"
+      "sha256": "f814dfb816802d08918898fefa9a1071c5924507642575af6c3d9f0bbd11f667"
     },
     {
       "path": "local-llm/docs/licenses.md",
@@ -630,7 +640,7 @@
     {
       "path": "local-llm/docs/security.md",
       "mode": "0644",
-      "sha256": "90a02b3e3fac59f4504e8caab3d7ce39daccf60d8f21b617b0f74b8b1be2894c"
+      "sha256": "2e302d553bd7568f74056ffcb93355b7b31f9933b6cddf94dba0778c4b238d9d"
     },
     {
       "path": "local-llm/models/example-metadata.json",
@@ -645,7 +655,7 @@
     {
       "path": "local-llm/profile.yaml",
       "mode": "0644",
-      "sha256": "f3fa782fffd81034e18c5c5e7a463922a5d836f799bb264746cdf08df2bfb334"
+      "sha256": "ba5728621e45c2a4bcaa5cd89f3d6d75bff103378d2e92264094ee307b0863a2"
     },
     {
       "path": "local-llm/sources.yaml",
@@ -680,7 +690,7 @@
     {
       "path": "validate_profiles.py",
       "mode": "0755",
-      "sha256": "b881e215b06feacb1fa5bd3e6d650ed73cab020b1f90da82842570877ab0fbf7"
+      "sha256": "51ce4c7c459ddb1ba1461360b74b382e6e2c09308a01302e34f521297d99e06f"
     }
   ]
 }

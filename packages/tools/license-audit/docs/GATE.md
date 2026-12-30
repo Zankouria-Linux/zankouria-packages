@@ -14,16 +14,19 @@ gate aprobado ni cierra L-14 por sí mismo. Owner del tooling original: Agent 11
    catálogo no se sobrescriben; estadísticas suman `total_packages`.
 2. **Composición:** paquete fuera de catálogo ⇒ `Unknown`; todo componente
    `Unknown` debe tener blocker `LICENSE_UNKNOWN_FAIL_CLOSED` y la composición debe
-   estar `blocked`; `allowed_foss` solo si todos los componentes son FOSS.
+   estar `blocked`; `auto_include_allowed` solo si status `allowed_foss`; status
+   `blocked` y lista de blockers coherentes; `allowed_foss` solo si todos los
+   componentes son FOSS.
 3. **SBOM:** genera CycloneDX 1.5, CycloneDX 1.6 y SPDX 2.3 dos veces con el
-   timestamp fijo; exige JSON idéntico, validación estructural propia, presencia de
-   todos los componentes y que `Unknown`/`Proprietary` (con raw FOSS) no emitan
-   licencias FOSS (`NOASSERTION` en SPDX).
+   timestamp fijo; exige JSON idéntico, validación estructural propia, que los
+   componentes coincidan exactamente con la composición (además del paquete raíz
+   SPDX) y que `Unknown`/`Proprietary` (con raw FOSS) no emitan licencias FOSS
+   (`NOASSERTION` en SPDX).
 4. **Fixtures:** `--installed-file` se carga con validación de hashes hexadecimales
-   y longitud por algoritmo; el informe registra la fuente instalada y su conteo.
-   Los hashes del fixture se preservan en el SBOM (CycloneDX `hashes`, SPDX
-   `comment`). `installed-example.json` declara un SHA-256 sintético de payload
-   vacío, marcado como tal.
+   y longitud por algoritmo y de `license_raw` como lista de strings; el informe
+   registra la fuente instalada y su conteo. Los hashes del fixture se preservan
+   en el SBOM (CycloneDX `hashes`, SPDX `comment`). `installed-example.json`
+   declara un SHA-256 sintético de payload vacío, marcado como tal.
 
 ## Uso y códigos de salida
 
@@ -57,15 +60,23 @@ gate aprobado ni cierra L-14 por sí mismo. Owner del tooling original: Agent 11
   informativo usar `--allow-open-l14`, pero el release gate debe ejecutarse sin
   ese flag.
 - **Normalización L-14 (agente 09, ciclo `iso-build-recovery-2026-12-29`):** las
-  13 entradas FOSS ambiguas de main 254 se normalizaron en
+  13 entradas FOSS ambiguas se normalizaron en
   `profiles/catalog/verified-packages.yaml` con evidencia upstream
   (`autoconf`, `gamescope`, `jdk-openjdk`, `jdk17-openjdk`, `jdk21-openjdk`,
   `jupyterlab`, `neovim`, `openssh`, `python-matplotlib`, `python-numpy`,
-  `sqlite`, `sudo`, `vim`); el catálogo main queda con 0 Unknown efectivos.
-  `LicenseRef-Public-Domain` es el único `LicenseRef-*` FOSS aceptado (allowlist
-  exacta) y `Vim`/`blessing` son tokens SPDX explícitos. En el combinado M-11
-  260 quedan `intel-ucode`/`amd-ucode` Unknown fail-closed (no FOSS). La
-  composición Base + fixture sigue bloqueada por 15 componentes fuera de
-  catálogo/fixture, así que el gate estricto sigue devolviendo 3
-  (`blocked_l14`, `catalog_unknown=0`, `composition_unknown=15`);
-  `--allow-open-l14` devuelve 0 solo para seguimiento.
+  `sqlite`, `sudo`, `vim`). Las PRs #32/#33 están fusionadas en main `167c087b`
+  (catálogo 260). En la rama integrada del ciclo
+  `physical-validation-and-integration-2026-12-30` el catálogo tiene **261
+  paquetes** (M-11 + `firefox` MPL-2.0) y el handoff L-14 está aplicado:
+  `intel-ucode` usa `LicenseRef-Intel-Microcode` y `amd-ucode`
+  (`LicenseRef-amd-ucode`) amplía evidencia; `audit-catalog` da **FOSS 235 /
+  Mixed 9 / Proprietary 17 / Unknown 0**. `LicenseRef-Public-Domain` es el
+  único `LicenseRef-*` FOSS aceptado (allowlist exacta) y `Vim`/`blessing` son
+  tokens SPDX explícitos; los microcódigos son `Proprietary` (nunca FOSS). La
+  composición Base + fixture tiene **85 componentes** y **58 Unknown**
+  (dependencias declaradas fuera del catálogo/fixture + `local-example-tool`)
+  con **116 blockers**; el gate estricto devuelve **3 `blocked_l14`**
+  (`catalog_unknown=0`, `composition_unknown=58`, `violations=0`). L-14 sigue
+  abierto por Unknown de composición. `--allow-open-l14` devuelve 0
+  `passed_with_open_l14` con `l14.status=open`; es solo seguimiento, no release
+  gate.

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -35,6 +36,28 @@ def parse_env_file(path: Path) -> dict[str, str]:
         if not sep:
             raise AssertionError(f"linea invalida en {path}: {line!r}")
         values[key.strip()] = value.strip()
+    return values
+
+
+def parse_dropin_env(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    section = None
+    for lineno, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+            continue
+        if section != "Service":
+            raise AssertionError(f"{path}:{lineno}: linea fuera de [Service]: {raw!r}")
+        match = re.fullmatch(r'Environment="([A-Z0-9_]+)=([^"\\]+)"', line)
+        if not match:
+            raise AssertionError(f"{path}:{lineno}: linea no permitida: {raw!r}")
+        key, value = match.groups()
+        if key in values:
+            raise AssertionError(f"{path}:{lineno}: asignacion duplicada: {key}")
+        values[key] = value
     return values
 
 
@@ -69,7 +92,12 @@ class LoopbackConfigTest(unittest.TestCase):
         # No hay unidades systemd propias ni scripts que habiliten/inicien servicios
         # o abran puertos en el cortafuegos.
         self.assertEqual(list(PROFILE_DIR.rglob("*.service")), [])
-        for path in list((PROFILE_DIR / "tools").glob("*.py")) + list(CONFIG_DIR.glob("*.env")):
+        systemd_dir = CONFIG_DIR / "systemd"
+        for path in (
+            list((PROFILE_DIR / "tools").glob("*.py"))
+            + list(CONFIG_DIR.glob("*.env"))
+            + list(systemd_dir.rglob("*.conf"))
+        ):
             if path.is_file():
                 text = path.read_text(encoding="utf-8")
                 for forbidden in (
@@ -83,6 +111,28 @@ class LoopbackConfigTest(unittest.TestCase):
         readme = " ".join((CONFIG_DIR / "README.md").read_text(encoding="utf-8").lower().split())
         self.assertIn("no abren", readme)
         self.assertIn("no habilitan", readme)
+
+    def test_systemd_dropins_force_loopback_without_enabling_units(self):
+        systemd_dir = CONFIG_DIR / "systemd"
+        expected = {
+            "ollama.service.d/10-loopback.conf": {"OLLAMA_HOST": "127.0.0.1:11434"},
+            "llama-server.service.d/10-loopback.conf": {
+                "LLAMA_ARG_HOST": "127.0.0.1",
+                "LLAMA_ARG_PORT": "8080",
+            },
+        }
+        actual = {
+            path.relative_to(systemd_dir).as_posix(): parse_dropin_env(path)
+            for path in sorted(systemd_dir.rglob("*.conf"))
+        }
+        self.assertEqual(actual, expected)
+        self.assertEqual(list(systemd_dir.rglob("*.service")), [])
+        for rel in expected:
+            path = systemd_dir / rel
+            self.assertEqual(path.suffix, ".conf")
+            text = path.read_text(encoding="utf-8")
+            for forbidden in ("0.0.0.0", "[Install]", "WantedBy=", "ExecStart="):
+                self.assertNotIn(forbidden, text, str(path))
 
 
 class SimulatedBackendIntegrationTest(unittest.TestCase):

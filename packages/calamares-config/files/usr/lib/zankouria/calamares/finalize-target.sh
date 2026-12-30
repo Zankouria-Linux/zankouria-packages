@@ -355,6 +355,30 @@ set_default_target() {
         die "systemctl set-default graphical.target fallo"
 }
 
+verify_default_browser() {
+    local root="$1"
+    local desktop="$root/usr/share/applications/firefox.desktop"
+    [ -f "$desktop" ] && [ ! -L "$desktop" ] && [ -s "$desktop" ] || \
+        die "falta /usr/share/applications/firefox.desktop regular en destino"
+    local rel path active entry
+    for rel in etc/xdg/mimeapps.list etc/skel/.config/mimeapps.list; do
+        path="$root/$rel"
+        [ -f "$path" ] && [ ! -L "$path" ] || \
+            die "falta asociacion de navegador por defecto en destino: $rel"
+        active="$(active_lines "$path")" || die "no se pudo leer $rel en destino"
+        for entry in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handler/https; do
+            grep -Fqx "${entry}=firefox.desktop" <<< "$active" || \
+                die "asociacion $entry -> firefox.desktop ausente en $rel"
+        done
+    done
+    local kde="$root/etc/xdg/kdeglobals"
+    [ -f "$kde" ] && [ ! -L "$kde" ] || \
+        die "falta /etc/xdg/kdeglobals regular en destino"
+    active="$(active_lines "$kde")" || die "no se pudo leer /etc/xdg/kdeglobals en destino"
+    grep -Fqx "BrowserApplication=firefox.desktop" <<< "$active" || \
+        die "BrowserApplication=firefox.desktop ausente en /etc/xdg/kdeglobals"
+}
+
 verify_target() {
     local root="$1"
     [ -s "$root/etc/fstab" ] || die "destino sin /etc/fstab"
@@ -393,6 +417,7 @@ verify_target() {
     fi
     verify_live_units_clean "$root"
     verify_live_launchers_clean "$root"
+    verify_default_browser "$root"
 
     local -a required=(
         zankouria-base
@@ -407,6 +432,7 @@ verify_target() {
         bluez
         bluez-utils
         bluedevil
+        firefox
         sddm
         sudo
         linux
@@ -443,7 +469,7 @@ main() {
     reset_keyring "$root"
     set_default_target "$root"
     verify_target "$root"
-    echo "Destino finalizado: pacman saneado, keyring Arch, seleccion vacia de perfiles y graphical.target."
+    echo "Destino finalizado: pacman saneado, keyring Arch, seleccion vacia de perfiles, Firefox predeterminado y graphical.target."
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

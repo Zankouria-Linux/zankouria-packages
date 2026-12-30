@@ -96,7 +96,10 @@ se añade en el futuro; la herramienta lo usa como aristas declaradas por catál
   OpenSSH LICENCE §4 y matplotlib LICENSE_FREETYPE; no se acepta ningún otro
   `LicenseRef-*` por prefijo).
 - Tokens propietarios reconocidos por token (`LicenseRef-NVIDIA*`,
-  `LicenseRef-Intel-EULA*`, `LicenseRef-Intel-Simplified`, `LicenseRef-steam*`).
+  `LicenseRef-Intel-EULA*`, `LicenseRef-Intel-Simplified`, `LicenseRef-steam*`)
+  y referencias exactas verificadas upstream para microcódigo propietario
+  (`LicenseRef-amd-ucode`, `LicenseRef-Intel-Microcode`); se clasifican
+  `Proprietary`, nunca FOSS.
 - Cualquier otro token (`custom`, `custom:vim`, `LicenseRef-*` no reconocido,
   `None`, vacío, tipo inválido) ⇒ `Unknown`.
 - **Límites de normalización** (no se normaliza más allá de esto; ampliarlo exige
@@ -113,7 +116,9 @@ se añade en el futuro; la herramienta lo usa como aristas declaradas por catál
     guiones, signos `+`, alias o tokens SPDX deprecados fuera de `FOSS_TOKENS`;
   - `LicenseRef-Public-Domain` es el único `LicenseRef-*` FOSS permitido, por
     coincidencia exacta y evidencia upstream; cualquier otro `LicenseRef-*`
-    sigue `Unknown`;
+    sigue `Unknown` salvo las referencias propietarias exactas
+    `LicenseRef-amd-ucode` y `LicenseRef-Intel-Microcode`, que solo producen
+    `Proprietary` (coincidencia exacta; variantes con sufijo ⇒ `Unknown`);
   - expresión malformada (operador colgante o al inicio, paréntesis
     desbalanceado, `WITH` sin excepción conocida, licencias sin operador) ⇒
     `Unknown` con anomalía `RAW_INVALID_EXPRESSION` y razón de bloqueo
@@ -178,7 +183,8 @@ reproducibilidad byte a byte.
    (raw ambiguo/inválido ⇒ `Unknown`; `FOSS` solo con catálogo+raw FOSS;
    contradicciones ⇒ `Unknown`; sin sobrescribir clases del catálogo);
 2. invariantes de composición (fuera de catálogo ⇒ `Unknown`; `Unknown` ⇒ blocker
-   `LICENSE_UNKNOWN_FAIL_CLOSED` y status `blocked`);
+   `LICENSE_UNKNOWN_FAIL_CLOSED` y status `blocked`; `auto_include_allowed` solo
+   con status `allowed_foss`; `blocked` y blockers coherentes);
 3. los tres SBOM (CycloneDX 1.5, 1.6 y SPDX 2.3) dos veces con timestamp fijo,
    validación estructural, que `Unknown`/`Proprietary` no se emitan como FOSS y
    hashes de fixture preservados; opcionalmente escribe los SBOM en `--sbom-dir`;
@@ -208,18 +214,29 @@ del ownership de Agent 11; si se autoriza, el punto exacto es añadir un target
 ```
 
 Agente 09 del ciclo `iso-build-recovery-2026-12-29` normalizó en el catálogo las
-13 entradas FOSS con `license_raw` ambiguo de main 254 (`autoconf`, `gamescope`,
+13 entradas FOSS con `license_raw` ambiguo (`autoconf`, `gamescope`,
 `jdk-openjdk`, `jdk17-openjdk`, `jdk21-openjdk`, `jupyterlab`, `neovim`,
 `openssh`, `python-matplotlib`, `python-numpy`, `sqlite`, `sudo`, `vim`) con
-evidencia upstream; `audit-catalog` queda con 0 Unknown en main 254. El catálogo
-combinado M-11 260 conserva `intel-ucode`/`amd-ucode` como Unknown fail-closed
-(raw propietario ambiguo; no se convierten a FOSS). La composición Base + fixture
-sigue bloqueada por 15 componentes fuera del catálogo/fixture (`bash`, `glibc`,
-`local-example-tool`, etc.) y el gate estricto devuelve 3 `blocked_l14` aunque
-`catalog_unknown=0`; para seguimiento informativo en CI puede añadirse
-`--allow-open-l14`, pero el release gate debe ejecutarse **sin** ese flag y
-permanecer bloqueado mientras queden Unknown de composición. Los tests de
-catálogo real derivan sus conteos del YAML validado, no de constantes fijas.
+evidencia upstream; las PRs #32/#33 están fusionadas en main `167c087b`
+(catálogo 260 paquetes, M-11 incluido). En la rama integrada del ciclo
+`physical-validation-and-integration-2026-12-30` el catálogo tiene **261
+paquetes** (M-11 + `firefox` MPL-2.0) y el handoff L-14 de catálogo está
+aplicado: `intel-ucode` usa el token exacto `LicenseRef-Intel-Microcode`
+(antes `custom`) y `amd-ucode` amplía su evidencia con el texto de licencia AMD.
+`audit-catalog` da clase efectiva **FOSS 235 / Mixed 9 / Proprietary 17 /
+Unknown 0** (sin Unknown de catálogo; `firefox`, `amd-ucode` e `intel-ucode`
+sin anomalías; `amd-ucode` e `intel-ucode` son Proprietary, nunca FOSS). La
+composición Base + `installed-example.json` tiene **85 componentes** y **58
+Unknown** (dependencias declaradas fuera del catálogo/fixture +
+`local-example-tool`), **116 blockers**; el gate estricto devuelve **3
+`blocked_l14`** (`catalog_unknown=0`, `composition_unknown=58`,
+`violations=0`). **L-14 sigue abierto por Unknown de composición**, no por
+catálogo. Para seguimiento informativo en CI puede añadirse
+`--allow-open-l14`, que devuelve 0 `passed_with_open_l14` con
+`l14.status=open`; no es release gate y el release gate debe ejecutarse
+**sin** ese flag y permanecer bloqueado mientras queden Unknown de composición.
+Los tests de catálogo real derivan sus conteos del YAML validado, no de
+constantes fijas.
 
 ## Limitaciones conocidas
 
@@ -230,15 +247,18 @@ catálogo real derivan sus conteos del YAML validado, no de constantes fijas.
 - `pacman -Q` no entrega hashes ni licencias; la consulta real deja
   `hashes=[]` y `license_raw` solo si está en catálogo. El fixture de ejemplo
   contiene hashes sintéticos marcados como tales.
-- `custom`/`LicenseRef-*` no incorporados explícitamente a `FOSS_TOKENS` o a la
-  allowlist exacta quedan como `Unknown` fail-closed; las `notes` del catálogo
-  no se interpretan. En main 254 las 13 entradas ambiguas ya están normalizadas
-  con evidencia upstream; en el combinado M-11 260 `intel-ucode` y `amd-ucode`
-  siguen Unknown (licencias propietarias binarias sin token propietario
-  reconocido; no se fuerzan a FOSS).
+- `custom`/`LicenseRef-*` no incorporados explícitamente a `FOSS_TOKENS`, a la
+  allowlist FOSS exacta o a las referencias propietarias exactas quedan como
+  `Unknown` fail-closed; las `notes` del catálogo no se interpretan. En el
+  catálogo integrado de 261 paquetes las 13 entradas FOSS ambiguas están
+  normalizadas con evidencia upstream, `amd-ucode` (`LicenseRef-amd-ucode`) e
+  `intel-ucode` (`LicenseRef-Intel-Microcode`) se clasifican `Proprietary` por
+  sus tokens exactos (no se fuerzan a FOSS) y el catálogo queda con 0 Unknown;
+  L-14 sigue abierto por Unknown de composición.
 - `installed-example.json` es un fixture sintético: el hash SHA-256 de
   `local-example-tool` es el de payload vacío y se valida hexadecimal/longitud;
-  no representa un artefacto real.
+  no representa un artefacto real. `license_raw` del fixture debe ser lista de
+  strings; elementos no-string se rechazan con `INSTALLED_INVALID_ENTRY`.
 - El catálogo es Arch rolling; `version_checked`/`checked_at` son del catálogo,
   no una verificación en vivo.
 - Sin verificación de firmas, sin hashes de artefactos oficiales, sin sustituir

@@ -1,5 +1,5 @@
 schema_version: '1.0'
-checked_at: '2026-12-29'
+checked_at: '2026-12-30'
 sources:
 - name: Arch Linux official package API (search/json)
   url: https://archlinux.org/packages/search/json/
@@ -7,6 +7,12 @@ sources:
 - name: Arch Linux official package API (search/json) — verificación M-11 firmware/microcódigo/deps base
   url: https://archlinux.org/packages/search/json/
   accessed: '2026-12-29'
+- name: Arch Linux archive snapshot DB 2026-12-10 (extra.db) — verificación Firefox Base
+  url: https://archive.archlinux.org/repos/2026/12/10/extra/os/x86_64/extra.db
+  accessed: '2026-12-30'
+- name: Mozilla Public License 2.0 upstream text
+  url: https://www.mozilla.org/media/MPL/2.0/index.txt
+  accessed: '2026-12-30'
 - name: zankouria-packages/zankouria-branding PKGBUILDs locales (main packages 2f6aa02,
     branding 5e2d9e1)
   url: https://github.com/Zankouria-Linux/zankouria-packages
@@ -25,11 +31,16 @@ packages:
   checked_at: '2026-12-29'
   url: https://archlinux.org/packages/core/any/amd-ucode/
   installed_size_bytes: 617401
-  notes: 'API Arch 2026-12-29: LicenseRef-amd-ucode es aviso propietario AMD
-    (redistribución binaria sin modificar; no FOSS). Microcódigo AMD para CPU
-    AuthenticAMD en hardware físico; el instalador/ucode-select instala como
-    máximo uno según CPU y ninguno en invitados. Clasificación Proprietary;
-    cierre SBOM ZK-022 pendiente.'
+  notes: >-
+    API Arch 2026-12-29: LicenseRef-amd-ucode es aviso propietario AMD
+    (redistribución binaria sin modificar, sin ingeniería inversa/decompilación;
+    no FOSS; evidence:
+    https://gitlab.com/kernel-firmware/linux-firmware/-/raw/main/LICENSES/LICENSE.amd-ucode
+    sha256 2103bd999f77522c5ab5fd35df0579ed00e2a6b885f6f8ebd444e97ffa482991;
+    Arch API amd-ucode 20261224-1 sha256 d790ed683f1ee924a5debbe0814a0d67a6b459f7be57adb39d5eaf3a4f745f19).
+    Microcódigo AMD para CPU AuthenticAMD en hardware físico; el
+    instalador/ucode-select instala como máximo uno según CPU y ninguno en
+    invitados. Clasificación Proprietary (no FOSS); cierre SBOM ZK-022 pendiente.
 - name: amdsmi
   source: extra
   license_class: FOSS
@@ -340,6 +351,23 @@ packages:
   installed_size_bytes: 52681997
   notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
     de auditoría SBOM ZK-022.
+- name: firefox
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MPL-2.0
+  version_checked: 161.0.1-1
+  checked_at: '2026-12-30'
+  url: https://archlinux.org/packages/extra/x86_64/firefox/
+  installed_size_bytes: 321365358
+  notes: >-
+    Navegador web predeterminado de Zankouria Linux (Live e instalado, Base).
+    Verificado contra la DB fijada del snapshot Arch 2026-12-10 (extra:
+    firefox 161.0.1-1, filename firefox-161.0.1-1-x86_64.pkg.tar.zst, SHA-256
+    a22100e0ea676a1928ba182997b43921c262b0da10bb1e5e2a0fd35d5e6871ca) y la
+    API Arch 2026-12-30 (licenses: [MPL-2.0]); texto upstream MPL-2.0
+    verificado. Dependencias runtime directas declaradas en Base; cierre
+    resuelto en el snapshot extendido 696 paquetes.
 - name: fzf
   source: extra
   license_class: FOSS
@@ -750,16 +778,22 @@ packages:
   source: extra
   license_class: Proprietary
   license_raw:
-  - custom
+  - LicenseRef-Intel-Microcode
   version_checked: 20261110-1
   checked_at: '2026-12-29'
   url: https://archlinux.org/packages/extra/any/intel-ucode/
   installed_size_bytes: 35992205
-  notes: 'API Arch 2026-12-29: campo custom = LICENSE propietaria Intel
-    (redistribución binaria sin modificar, sin ingeniería inversa; no FOSS).
+  notes: >-
+    API Arch 2026-12-29: license=custom; LICENSE oficial de Intel (copyright
+    2018-2021 Intel Corporation, redistribución solo binaria sin modificar, sin
+    ingeniería inversa/decompilación; no FOSS) se normaliza al token
+    propietario exacto LicenseRef-Intel-Microcode (evidence:
+    https://raw.githubusercontent.com/intel/Intel-Linux-Processor-Microcode-Data-Files/main/license
+    sha256 03efb1491c7e899feb2665fa299363e64035e5444c1b8bc1f6ebed30de964e12;
+    Arch API intel-ucode 20261110-1 sha256 53eb9453eebadf47d1503205a706a1d82267779a1fa73d35e456fc78e2f0d2ff).
     Microcódigo Intel para CPU GenuineIntel en hardware físico; el
     instalador/ucode-select instala como máximo uno según CPU y ninguno en
-    invitados. Clasificación Proprietary; cierre SBOM ZK-022 pendiente.'
+    invitados. Clasificación Proprietary (no FOSS); cierre SBOM ZK-022 pendiente.
 - name: jdk-openjdk
   source: extra
   license_class: FOSS

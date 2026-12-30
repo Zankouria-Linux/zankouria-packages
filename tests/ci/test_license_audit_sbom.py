@@ -203,6 +203,13 @@ class TestClassification(unittest.TestCase):
         self.assertEqual(
             classify_license_raw(["MIT", "LicenseRef-NVIDIA-CUDA"])["class"], "Mixed"
         )
+        self.assertEqual(classify_license_raw(["LicenseRef-amd-ucode"])["class"], "Proprietary")
+        self.assertEqual(
+            classify_license_raw(["LicenseRef-Intel-Microcode"])["class"], "Proprietary"
+        )
+        for raw in ("LicenseRef-amd-ucode-extra", "LicenseRef-Intel-Microcode-extra", "custom"):
+            with self.subTest(raw=raw):
+                self.assertEqual(classify_license_raw([raw])["class"], "Unknown")
 
     def test_join_classes_is_conservative(self):
         self.assertEqual(join_classes("FOSS", "FOSS"), "FOSS")
@@ -408,6 +415,8 @@ class TestInstalledAndProfiles(unittest.TestCase):
                 ('{"packages": [{"name": "x"}, {"name": "x"}]}', "INSTALLED_DUPLICATE_PACKAGE"),
                 ('{"packages": [{"name": "x", "hashes": [{"algorithm": "sha256"}]}]}',
                  "INSTALLED_INVALID_HASHES"),
+                ('{"packages": [{"name": "x", "license_raw": ["MIT", 123]}]}',
+                 "INSTALLED_INVALID_ENTRY"),
             ):
                 path = tmp / "fixture.json"
                 path.write_text(content, encoding="utf-8")
@@ -853,6 +862,12 @@ class TestComposition(unittest.TestCase):
                     ("sudo", "LICENSE_UNKNOWN_FAIL_CLOSED"),
                     blockers,
                 )
+            for name in ("intel-ucode", "amd-ucode"):
+                self.assertIn(name, comps)
+                self.assertEqual(comps[name]["catalog_license_class"], "Proprietary")
+                self.assertNotEqual(comps[name]["effective_license_class"], "FOSS")
+                if comps[name]["effective_license_class"] == "Unknown":
+                    self.assertIn((name, "LICENSE_UNKNOWN_FAIL_CLOSED"), blockers)
 
     def test_empty_composition_fails(self):
         with tempfile.TemporaryDirectory(prefix="license-audit-empty-") as tmp:

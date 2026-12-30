@@ -94,7 +94,10 @@ Cada entrada de `packages` (todos los campos obligatorios):
    exigen consentimiento opt-in de perfil por ser dependencias reales de
    `zankouria-base` (los microcódigos opcionales seleccionados explícitamente
    sí lo exigen). Cualquier otro paquete no libre en Base falla cerrado
-   (`BASE_NONFREE_FORBIDDEN`).
+   (`BASE_NONFREE_FORBIDDEN`). El manifiesto Base vigente declara **16
+   `required`** (15 FOSS, incluido `firefox` MPL-2.0 como navegador
+   predeterminado, + `linux-firmware` Mixed) y **2 microcódigos opcionales**
+   Proprietary (`intel-ucode`/`amd-ucode`) condicionados por CPU.
 5. **GPU no automática:** nombres de paquetes protegidos (`nvidia*`,
    `cuda*`, `cudnn*`, `nccl`, `cudss*`, `cutensor*`, `opencl-nvidia`,
    `rocm-*`, `hip-*`, `amdsmi`, `rocminfo`, `hsa-rocr`, `comgr`, `miopen*`,
@@ -160,15 +163,26 @@ Base ligero y no instalan perfiles automáticamente. Ver
 
 `catalog/verified-packages.yaml` solo contiene paquetes oficiales Arch
 (`core`/`extra`/`multilib`) o Zankouria (`zankouria`), verificados contra la API
-oficial Arch/PKGBUILDs el 2026-12-17 y ampliados el 2026-12-29 con las
+oficial Arch/PKGBUILDs el 2026-12-17, ampliados el 2026-12-29 con las
 dependencias reales de Base y firmware/microcódigo M-11 (`linux-firmware`
 Mixed; `intel-ucode`/`amd-ucode` Proprietary; `wpa_supplicant`, `plasma-nm`,
-`bluedevil` FOSS), con `license_raw` exacta y clase `FOSS`/`Mixed`/`Proprietary`
-(sin `Unknown`). Excluye, entre otros, `rocm-hip-sdk` y metas ROCm con
+`bluedevil` FOSS) y el 2026-12-30 con `firefox` (extra, `MPL-2.0`, FOSS;
+navegador predeterminado de Base, verificado contra la DB fijada del snapshot
+2026-12-10 y la API Arch/MPL-2.0 upstream), con `license_raw` exacta y clase
+`FOSS`/`Mixed`/`Proprietary` (sin `Unknown`). Excluye, entre otros, `rocm-hip-sdk` y metas ROCm con
 `LicenseRef-None`, `nvidia-580xx-*` (solo AUR) y nombres no oficiales como
 `llama.cpp`, `vllm` u `open-webui`; `llama-cpp` (con guion) sí es oficial
-`extra`. La matriz completa, fuentes, mantenimiento, tamaños, dependencias,
-tokens raw ambiguos fail-closed y propuestas no admitidas está en
+`extra`. El catálogo integrado vigente tiene **261 paquetes** (235 FOSS, 9
+Mixed, 17 Proprietary, 0 Unknown): los 13 tokens FOSS ambiguos se normalizaron
+con evidencia upstream (2026-12-29) y los microcódigos propietarios usan tokens
+exactos evidenciados (`amd-ucode`: `LicenseRef-amd-ucode`; `intel-ucode`:
+`LicenseRef-Intel-Microcode`), clasificados Proprietary. **L-14 sigue abierto
+por Unknown de composición** (dependencias declaradas fuera del
+catálogo/fixture), no por Unknown de catálogo: el gate estricto devuelve rc=3
+`blocked_l14`. El perfil `local-llm` incluye plantillas manuales de drop-ins
+systemd de loopback (`config/systemd/{ollama,llama-server}.service.d/10-loopback.conf`)
+que no habilitan ni instalan unidades automáticamente. La matriz completa,
+fuentes, mantenimiento, tamaños, tokens raw y propuestas no admitidas está en
 [docs/CATALOG.md](docs/CATALOG.md). Clasificar un paquete no certifica su
 cierre ni su funcionamiento; la auditoría SBOM/cierre (ZK-022) sigue pendiente.
 

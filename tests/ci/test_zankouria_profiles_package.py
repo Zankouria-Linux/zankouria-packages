@@ -51,7 +51,7 @@ LICENSE_FILE = Path("usr/share/licenses/zankouria-profiles/NOTICE")
 # Hash final del validador empaquetado en snapshot-manifest.json
 # (post-integración + cierre M-11, rama next/m11-catalog).
 EXPECTED_AGENT8_VALIDATOR_SHA256 = (
-    "b881e215b06feacb1fa5bd3e6d650ed73cab020b1f90da82842570877ab0fbf7"
+    "51ce4c7c459ddb1ba1461360b74b382e6e2c09308a01302e34f521297d99e06f"
 )
 EXPECTED_PROVENANCE_COMMITS = {
     "04": "3775adc7a49bcce0dc9975e6010b95aad1f43ce7",
@@ -61,7 +61,7 @@ EXPECTED_PROVENANCE_COMMITS = {
     "08": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
 }
 EXPECTED_EXTERNAL_FILE_COUNT = 119
-EXPECTED_SNAPSHOT_FILE_COUNT = 133
+EXPECTED_SNAPSHOT_FILE_COUNT = 135
 VERIFY_SCRIPT = PKG_DIR / "verify-combined-snapshot.py"
 EXPECTED_PROFILES = {
     "base",
@@ -116,6 +116,8 @@ EXPECTED_FILES = {
     "local-llm/PENDING_CATALOG.md",
     "local-llm/tools/model-manager.py",
     "local-llm/config/llama-server-loopback.env",
+    "local-llm/config/systemd/ollama.service.d/10-loopback.conf",
+    "local-llm/config/systemd/llama-server.service.d/10-loopback.conf",
     "local-llm/docs/model-manager.md",
     "gaming/PENDING_CATALOG.md",
     "gaming/subprofiles.yaml",
@@ -669,6 +671,9 @@ class ZankouriaProfilesPackageTest(unittest.TestCase):
         self.assertIn("linux-firmware", base_text)
         self.assertIn("FOSS_POLICY", base_text)
         self.assertIn("microcódigo", base_text.lower())
+        self.assertIn("firefox", base_text)
+        self.assertIn("MPL-2.0", base_text)
+        self.assertIn("16 paquetes required", base_text)
         self.assertEqual(profile_ids_from_files(installed_files), EXPECTED_PROFILES)
         self.assertEqual(
             sha256_file(self.pkgdir / LICENSE_FILE), sha256_file(NOTICE)
@@ -828,7 +833,7 @@ print(json.dumps({
         self.assertEqual(
             result["validator_file"], str((self.installed / "validate_profiles.py").resolve())
         )
-        self.assertEqual(result["catalog_count"], 260)
+        self.assertEqual(result["catalog_count"], 261)
         self.assertEqual(result["profiles"], sorted(EXPECTED_PROFILES))
         self.assertTrue(result["plan_ok"], result["plan_issues"])
         self.assertEqual(result["plan_kind"], "zankouria.profile.plan")

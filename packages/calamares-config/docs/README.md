@@ -21,7 +21,7 @@ duplica el branding de `zankouria-branding`.
 | `/etc/calamares/modules/users.conf` | Usuario con `sudo` (`wheel`), contraseñas propias fuertes, sin autologin; prohíbe `root`, `zankouria` y `live` como usuario nuevo |
 | `/etc/calamares/modules/displaymanager.conf` | SDDM y sesión KDE Plasma (`plasma`) |
 | `/etc/calamares/modules/services-systemd.conf` | Habilita `NetworkManager.service`, `bluetooth.service`, `sddm.service` y `systemd-timesyncd.service` (sin `iwd`) |
-| `/etc/calamares/modules/packages.conf` | Backend `pacman` offline (`update_db: false`, `operations: []`); los paquetes Base vienen del airootfs live |
+| `/etc/calamares/modules/packages.conf` | Backend `pacman` offline (`update_db: false`, `operations: []`); los paquetes Base (incluido Firefox) y las asociaciones por defecto vienen del airootfs live |
 | `/etc/calamares/modules/grubcfg.conf` | `/etc/default/grub` para BIOS/GRUB |
 | `/etc/calamares/modules/bootloader.conf` | systemd-boot en UEFI; en BIOS el módulo oficial instala GRUB (`i386-pc`) |
 | `/etc/calamares/modules/initcpiocfg.conf` | Hooks de `/etc/mkinitcpio.conf` (incluye `microcode`) |
@@ -37,7 +37,7 @@ duplica el branding de `zankouria-branding`.
 | `/usr/lib/zankouria/calamares/install-microcode.sh` | Selección de microcódigo por CPU/VM (bare metal: uno solo; VM: ninguno) |
 | `/usr/lib/zankouria/calamares/write-profile-selection.sh` | Escribe `/etc/zankouria/profile-selection.json` vacío (contrato de selección de perfiles) |
 | `/usr/lib/zankouria/calamares/install-kernel.sh` | Copia atómica de `vmlinuz-linux` desde el medio live a `$ROOT/boot/vmlinuz-linux` antes de `initcpio` |
-| `/usr/lib/zankouria/calamares/finalize-target.sh` | Saneo de pacman destino, limpieza live-only, keyring Arch y `graphical.target` |
+| `/usr/lib/zankouria/calamares/finalize-target.sh` | Saneo de pacman destino, limpieza live-only, keyring Arch y `graphical.target`; verifica Firefox instalado, `firefox.desktop`, asociaciones HTTP/HTTPS/text/html (`/etc/xdg/mimeapps.list`, `/etc/skel/.config/mimeapps.list`) y `BrowserApplication=firefox.desktop` en `/etc/xdg/kdeglobals` |
 | `/usr/share/doc/zankouria-calamares-config/` | Esta documentación y `PRUEBAS.md` |
 | `/usr/share/licenses/zankouria-calamares-config/NOTICE` | Licencia y avisos |
 
@@ -103,12 +103,17 @@ No se instalan `branding.desc`, `stylesheet.qss` ni imágenes: los aporta
   tiene. Cualquier configuración legítima (archivo regular o symlink a otra
   unidad) se conserva sin tocar y se verifica que no quede máscara live.
 - `packages.conf` no ejecuta red ni `pacman -Sy`: los paquetes Base/Zankouria
-  se consumen del airootfs live copiado por `unpackfs`. La limpieza de
+  se consumen del airootfs live copiado por `unpackfs`, incluidos `firefox`
+  (`MPL-2.0`, FOSS) como navegador predeterminado, `firefox.desktop` y las
+  asociaciones HTTP/HTTPS/text/html en `/etc/xdg/mimeapps.list`,
+  `/etc/skel/.config/mimeapps.list` y `/etc/xdg/kdeglobals`. La limpieza de
   paquetes live-only (`archiso`, `mkinitcpio-archiso`, `mkinitcpio-nfs-utils`,
   `nbd`, `archinstall`, `calamares`/`zankouria-calamares`,
   `zankouria-calamares-config`, `syslinux`, `zankouria-keyring`) se hace con
   `pacman -R` explícito en `finalize-target.sh`; no se usa `-Rs` para no
-  arrastrar dependencias necesarias como `mkinitcpio`.
+  arrastrar dependencias necesarias como `mkinitcpio`. `verify_target` falla
+  cerrado si falta `firefox`, `firefox.desktop` o alguna asociación por
+  defecto.
 - Sin modo desatendido en producción: no se activa `autoProceed` ni
   `dont-chroot`. Las pruebas se realizan en QEMU con disco desechable
   (`calamares -d`), nunca en el host; ver `PRUEBAS.md`.

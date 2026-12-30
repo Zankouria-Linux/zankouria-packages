@@ -135,6 +135,10 @@ def load_installed_fixture(path: str | Path) -> list[dict]:
             license_raw = []
         if not isinstance(license_raw, list):
             raise InstalledError("INSTALLED_INVALID_ENTRY", f"{where}: license_raw debe ser lista")
+        if not all(isinstance(x, str) for x in license_raw):
+            raise InstalledError(
+                "INSTALLED_INVALID_ENTRY", f"{where}: license_raw debe ser lista de strings"
+            )
         packages.append(
             {
                 "name": name,
@@ -142,7 +146,7 @@ def load_installed_fixture(path: str | Path) -> list[dict]:
                 "source": entry.get("source") if isinstance(entry.get("source"), str) else None,
                 "depends": sorted(deps),
                 "hashes": _normalize_hashes(entry, where),
-                "license_raw": [x for x in license_raw if isinstance(x, str)],
+                "license_raw": list(license_raw),
                 "license_class": entry.get("license_class")
                 if isinstance(entry.get("license_class"), str)
                 else None,

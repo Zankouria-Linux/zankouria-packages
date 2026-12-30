@@ -202,8 +202,8 @@ profiles/data-engineering/workflows/run_workflows.sh /tmp/zk-de-run /tmp/zk-de-v
 
 - `profile.yaml` es un manifiesto de contrato, no una promesa de instalacion probada en
   hardware real; no se ha ejecutado instalacion completa con pacman ni build de paquetes.
-- El catalogo central (`profiles/catalog/verified-packages.yaml`, 260 paquetes
-  tras M-11, `checked_at: 2026-12-29`) se consulto al cerrar este perfil: los 19 paquetes de
+- El catalogo central (`profiles/catalog/verified-packages.yaml`, 261 paquetes:
+  260 tras M-11 + `firefox`, `checked_at: 2026-12-30`) se consulto al cerrar este perfil: los 19 paquetes de
   `profile.yaml` estan incluidos con `source` y `license_class` coincidentes. Las
   entradas oficiales ausentes del catalogo central quedan como `pending_request` en
   `catalog.yaml` y se proponen en `PENDING_CATALOG.md`; no se modifico el catalogo

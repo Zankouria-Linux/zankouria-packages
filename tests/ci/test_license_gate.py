@@ -25,7 +25,7 @@ sys.path.insert(0, str(TOOL_DIR))
 from license_audit.catalog import audit_catalog, load_catalog  # noqa: E402
 from license_audit.classify import NORMALIZATION_POLICY, classify_license_raw  # noqa: E402
 from license_audit.composition import build_composition  # noqa: E402
-from license_audit.gate import run_gate  # noqa: E402
+from license_audit.gate import _sbom_violations, run_gate  # noqa: E402
 from license_audit.installed import InstalledError, load_installed_fixture  # noqa: E402
 from license_audit.profiles import discover_profiles, resolve_profiles  # noqa: E402
 from license_audit.sbom import (  # noqa: E402
@@ -187,6 +187,8 @@ class TestNormalizationBoundaries(unittest.TestCase):
             "GPL-2.0-only WITH Classpath-exception-2.0": "FOSS",
             "ISC AND BSD-3-Clause AND BSD-2-Clause AND Zlib": "FOSS",
             "GPL-2.0-or-later AND GPL-3.0-or-later WITH Autoconf-exception-3.0": "FOSS",
+            "LicenseRef-amd-ucode": "Proprietary",
+            "LicenseRef-Intel-Microcode": "Proprietary",
         }
         for raw, expected in cases.items():
             with self.subTest(raw=raw):
@@ -195,6 +197,13 @@ class TestNormalizationBoundaries(unittest.TestCase):
             NORMALIZATION_POLICY["foss_license_ref_allowlist"],
             ["LicenseRef-Public-Domain"],
         )
+        self.assertEqual(
+            NORMALIZATION_POLICY["proprietary_license_ref_allowlist"],
+            ["LicenseRef-Intel-Microcode", "LicenseRef-amd-ucode"],
+        )
+        for raw in ("LicenseRef-amd-ucode-extra", "LicenseRef-Intel-Microcode-extra"):
+            with self.subTest(raw=raw):
+                self.assertEqual(classify_license_raw([raw])["class"], "Unknown")
         # La allowlist es exacta: otros LicenseRef-* y custom siguen Unknown.
         for raw in (
             "LicenseRef-Otra",
@@ -247,6 +256,14 @@ class TestCatalogNormalization(unittest.TestCase):
                 {"RAW_AMBIGUOUS_TOKEN", "RAW_INVALID_EXPRESSION", "RAW_EMPTY"}
                 & set(row["anomalies"])
             )
+        for name in ("intel-ucode", "amd-ucode"):
+            row = rows[name]
+            self.assertEqual(row["catalog_license_class"], "Proprietary")
+            self.assertNotEqual(row["effective_license_class"], "FOSS")
+            if row["license_raw"] == ["LicenseRef-amd-ucode"]:
+                self.assertEqual(row["effective_license_class"], "Proprietary")
+            if row["license_raw"] == ["custom"]:
+                self.assertEqual(row["effective_license_class"], "Unknown")
 
     def test_catalog_and_composition_surface_invalid_expression(self):
         with tempfile.TemporaryDirectory(prefix="license-gate-invalid-") as tmp:
@@ -621,6 +638,48 @@ class TestGateCLI(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertEqual(report["status"], "failed")
             self.assertTrue(report["violations"])
+
+    def test_gate_rejects_auto_include_tamper_and_extra_spdx_package(self):
+        with tempfile.TemporaryDirectory(prefix="license-gate-tamper-") as tmp:
+            tmp = Path(tmp)
+            catalog, profiles, installed = clean_fixture(tmp)
+            doc, index, sha = load_catalog(catalog)
+            resolution, _ = resolve_profiles(discover_profiles(profiles), ["base"])
+            comp = build_composition(
+                catalog_doc=doc,
+                catalog_index=index,
+                catalog_sha256=sha,
+                profile_resolution=resolution,
+                installed=load_installed_fixture(installed),
+                input_summary={"fixture": True},
+            )
+            tampered = json.loads(json.dumps(comp))
+            tampered["overall"]["status"] = "requires_explicit_consent"
+            tampered["overall"]["auto_include_allowed"] = True
+            report, rc = run_gate(
+                tampered,
+                catalog_path=catalog,
+                timestamp="2026-12-17T00:00:00Z",
+            )
+            self.assertEqual(rc, 1)
+            self.assertTrue(
+                any("auto_include_allowed" in v for v in report["violations"])
+            )
+            spdx = render_sbom(comp, "spdx-2.3", "2026-12-17T00:00:00Z")
+            spdx["packages"].append(
+                {
+                    "SPDXID": "SPDXRef-Package-extra",
+                    "name": "extra",
+                    "downloadLocation": "NOASSERTION",
+                    "filesAnalyzed": False,
+                    "licenseConcluded": "NOASSERTION",
+                    "licenseDeclared": "NOASSERTION",
+                    "copyrightText": "NOASSERTION",
+                }
+            )
+            self.assertTrue(
+                any("no coinciden" in v for v in _sbom_violations(comp, "spdx-2.3", spdx))
+            )
 
     def test_real_catalog_strict_gate_open_and_allow_open_consistent(self):
         with tempfile.TemporaryDirectory(prefix="license-gate-real-") as tmp:

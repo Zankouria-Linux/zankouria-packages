@@ -198,8 +198,8 @@ def make_profiles_state(**overrides):
                 "status": "installed",
                 "status_label": "Installed",
                 "registered": False,
-                "composition": {"FOSS": 14, "Mixed": 1, "Proprietary": 2, "Unknown": 0},
-                "default_composition": {"FOSS": 14, "Mixed": 1, "Proprietary": 0, "Unknown": 0},
+                "composition": {"FOSS": 15, "Mixed": 1, "Proprietary": 2, "Unknown": 0},
+                "default_composition": {"FOSS": 15, "Mixed": 1, "Proprietary": 0, "Unknown": 0},
                 "manifest_foss_only": False,
                 "foss_only": False,
                 "has_nonfree": True,
@@ -526,7 +526,7 @@ class TestDoctorDiagnostics(unittest.TestCase):
             installed_packages={"base", "zankouria-base", "git", "no-catalogado"},
         )
         self.assertTrue(report["available"], report.get("error"))
-        self.assertEqual(report["catalog_packages"], 260)
+        self.assertEqual(report["catalog_packages"], 261)
         self.assertGreaterEqual(report["profile_count"], 9)
         self.assertNotIn("base", report["foss_only_profiles"])
         self.assertNotIn("base", report["manifest_foss_only_profiles"])
@@ -538,6 +538,8 @@ class TestDoctorDiagnostics(unittest.TestCase):
         self.assertIn("linux-firmware", caveat)
         self.assertIn("zankouria-base", caveat)
         self.assertIn("FOSS_POLICY", caveat)
+        self.assertIn("15 paquetes FOSS", caveat)
+        self.assertIn("firefox", caveat)
         self.assertIn("linux-firmware", report["composition_scope_note"])
         self.assertIn("solo paquetes declarados", report["composition_scope_note"])
         self.assertNotIn("nvidia-gpu-compute", report["foss_only_profiles"])

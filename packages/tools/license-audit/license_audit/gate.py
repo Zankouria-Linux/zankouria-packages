@@ -79,9 +79,15 @@ def _catalog_violations(report: dict) -> list[str]:
 def _composition_violations(composition: dict) -> list[str]:
     violations = []
     comps = composition["components"]
-    blocker_pairs = {
-        (b["package"], b["code"]) for b in composition["overall"].get("blockers", [])
-    }
+    overall = composition["overall"]
+    blockers = overall.get("blockers", [])
+    blocker_pairs = {(b["package"], b["code"]) for b in blockers}
+    if overall.get("auto_include_allowed") != (overall.get("status") == "allowed_foss"):
+        violations.append(
+            "auto_include_allowed debe ser true solo con status allowed_foss"
+        )
+    if bool(blockers) != (overall.get("status") == "blocked"):
+        violations.append("status blocked y blockers deben ser coherentes")
     for comp in comps:
         name = comp["name"]
         cls = comp["effective_license_class"]
@@ -122,8 +128,12 @@ def _sbom_violations(composition: dict, fmt: str, doc: dict) -> list[str]:
             if cls == "Proprietary" and raw_cls == "FOSS" and "licenses" in entry:
                 violations.append(f"{fmt}: {comp['name']} Proprietary/raw FOSS emite licenses")
     else:
+        root_id = "SPDXRef-Package-zankouria-composition"
         by_name = {p["name"]: p for p in doc.get("packages", [])}
-        if {c["name"] for c in comps} - set(by_name):
+        sbom_names = {
+            p["name"] for p in doc.get("packages", []) if p.get("SPDXID") != root_id
+        }
+        if sbom_names != {c["name"] for c in comps}:
             violations.append(f"{fmt}: componentes no coinciden con composición")
         for comp in comps:
             pkg = by_name.get(comp["name"])
