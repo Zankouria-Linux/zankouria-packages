@@ -84,10 +84,10 @@ validación funcional en hardware físico es acotada y no está acreditada por e
 
 ## Privacidad y semántica de la salida
 
-- La sonda redacta direcciones MAC en textos libres (`redaction`), pero **no** redacta todos
-  los identificadores potencialmente sensibles: `bluetooth.bluez.controller_show.Name` y
-  `.Alias` pueden contener el hostname o un alias local, y `system.hostname` puede estar
-  presente. Sanitizar esos campos antes de compartir un JSON fuera del equipo.
+- La sonda redacta direcciones MAC en textos libres (`redaction`) y también
+  `bluetooth.bluez.controller_show.Name`, `.Alias` y `system.hostname` como `<redacted>`;
+  no se publican el hostname ni el alias local del adaptador. Revisar el resto de campos
+  antes de compartir un JSON fuera del equipo.
 - `firmware.loaded_visible` es un agregado: puede ser `true` si alguna fuente (p. ej. Wi-Fi
   vía `ethtool`) reporta evidencia de carga aunque GPU o Bluetooth tengan `loaded_visible` en
   `null`/`false`. Para conclusiones por dispositivo, revisar el campo de firmware de cada

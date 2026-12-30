@@ -81,7 +81,7 @@ No se ejecutan `rfkill`, `modprobe`, `ip`, `iw`, `nmcli connect`, `bluetoothctl 
 - **Bluetooth**: controladores `/sys/class/bluetooth/hci*`, interfaz USB/driver/módulo,
   dispositivos USB clase `e0/01/01` o descripción Bluetooth, rfkill, servicio
   `bluetooth.service`, versión `bluetoothctl`, campos seleccionados de `bluetoothctl show`
-  (sin MAC; `Name`/`Alias` pueden contener hostname o alias local y no se redactan).
+  (sin MAC; `Name`/`Alias` se redactan como `<redacted>`).
 - **GPU/Vulkan**: PCI class `0300/0302/0380`, vendor/device/driver/módulo, directorio de
   firmware y paquetes por driver; `vulkaninfo --summary` parseado y emparejado por
   vendor/device.
@@ -103,8 +103,9 @@ No se ejecutan `rfkill`, `modprobe`, `ip`, `iw`, `nmcli connect`, `bluetoothctl 
 - `gpu.vulkan.available`: `vulkaninfo` enumeró al menos un dispositivo; no valida render ni
   cómputo.
 - Las MAC se redactan en textos libres (`redaction`); `bluetooth.bluez.controller_show`
-  (`Name`/`Alias`) y `system.hostname` pueden contener hostname o alias local y no se
-  redactan: sanitizar el JSON antes de compartirlo fuera del equipo.
+  (`Name`/`Alias`) y `system.hostname` se redactan como `<redacted>`, por lo que la salida no
+  expone el hostname ni el alias local del adaptador. Revisar el resto de campos antes de
+  compartir el JSON fuera del equipo.
 
 ## Integración con doctor/CLI
 

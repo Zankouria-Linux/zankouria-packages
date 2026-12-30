@@ -863,7 +863,8 @@ def parse_bluetoothctl_show(text: str) -> dict:
         key, value = line.split(":", 1)
         key = key.strip()
         if key in wanted:
-            out[key] = value.strip()
+            # Name/Alias suelen contener el hostname o un alias local.
+            out[key] = "<redacted>" if key in ("Name", "Alias") and value.strip() else value.strip()
     return out
 
 
@@ -1369,7 +1370,7 @@ def collect(env: ProbeEnv | None = None) -> dict:
         "system": {
             "kernel": kernel,
             "arch": platform.machine(),
-            "hostname": hostname,
+            "hostname": "<redacted>" if hostname else None,
             "os": {
                 "id": os_release.get("ID"),
                 "name": os_release.get("NAME"),
@@ -1392,7 +1393,7 @@ def collect(env: ProbeEnv | None = None) -> dict:
         "packages": packages,
         "commands": env.command_log,
         "limitations": limitations,
-        "redaction": "MACs redactadas en textos libres",
+        "redaction": "MACs redactadas en textos libres; Name/Alias de BlueZ y system.hostname redactados",
     }
 
 

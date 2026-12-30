@@ -161,6 +161,9 @@ class TestHardwareProbeFixtures(unittest.TestCase):
         self.assertEqual(bt["bluez"]["package"], "5.88-1")
         self.assertEqual(bt["bluez"]["bluetoothctl_version"], "5.88")
         self.assertEqual(bt["bluez"]["controller_show"]["Powered"], "yes")
+        self.assertEqual(bt["bluez"]["controller_show"]["Name"], "<redacted>")
+        self.assertEqual(bt["bluez"]["controller_show"]["Alias"], "<redacted>")
+        self.assertEqual(report["system"]["hostname"], "<redacted>")
         usb_bt = bt["usb_devices"][0]
         self.assertEqual(usb_bt["vendor_id"], "0x8087")
         self.assertEqual(usb_bt["product_id"], "0x0029")
@@ -189,6 +192,7 @@ class TestHardwareProbeFixtures(unittest.TestCase):
         self.assertTrue(any("no implican funcionamiento" in item for item in report["limitations"]))
         dumped = json.dumps(report)
         self.assertNotIn("84:1B:77:2E:28:12", dumped)
+        self.assertNotIn("fixture-host", dumped)
         for call in runner.calls:
             self.assertTrue(PROBE.ProbeEnv._is_allowed(tuple(call)))
 
@@ -370,6 +374,8 @@ class TestHardwareProbeCliAndSafety(unittest.TestCase):
         self.assertEqual(report["schema_version"], 1)
         self.assertEqual(report["cpu"]["vendor"], "AMD")
         self.assertEqual(report["gpu"]["devices"][0]["driver"], "amdgpu")
+        self.assertEqual(report["system"]["hostname"], "<redacted>")
+        self.assertNotIn("fixture-host", proc.stdout)
         self.assertFalse(report["firmware"]["loaded_visible"])
         self.assertTrue(any("--no-commands" in item for item in report["limitations"]))
         self.assertTrue(all(meta["error"] == "commands disabled" for meta in report["commands"].values()))
@@ -446,6 +452,15 @@ class TestHardwareProbeCliAndSafety(unittest.TestCase):
             PROBE.redact("Controller 84:1B:77:2E:28:12 (public) aa:bb:cc:dd:ee:ff"),
             "Controller <redacted-mac> (public) <redacted-mac>",
         )
+
+    def test_parse_bluetoothctl_show_redacts_name_and_alias(self):
+        parsed = PROBE.parse_bluetoothctl_show(
+            "\tName: private-host\n\tAlias: private-alias\n\tPowered: yes\n\tClass: 0x00780104\n"
+        )
+        self.assertEqual(parsed["Name"], "<redacted>")
+        self.assertEqual(parsed["Alias"], "<redacted>")
+        self.assertEqual(parsed["Powered"], "yes")
+        self.assertEqual(parsed["Class"], "0x00780104")
 
     def test_pkgbuild_sources_and_srcinfo_are_synced(self):
         pkgbuild = PKG_DIR / "PKGBUILD"
