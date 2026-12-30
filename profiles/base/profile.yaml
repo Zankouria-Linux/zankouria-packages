@@ -1,7 +1,7 @@
 schema_version: "1.0"
 id: base
 name: "Base"
-description: "Sistema base mínimo de Zankouria Linux (Arch + identidad y CLI propias). Se incluye siempre en toda instalación; el manifiesto declara 15 paquetes required (14 FOSS y linux-firmware Mixed como dependencia real de zankouria-base, excepción de firmware no FOSS según FOSS_POLICY) y 2 microcódigos opcionales condicionados por CPU (intel-ucode/amd-ucode, Proprietary; se instala como máximo uno en hardware físico y ninguno en invitados virtualizados). No incluye drivers GPU propietarios ni stacks especializados."
+description: "Sistema base mínimo de Zankouria Linux (Arch + identidad, CLI propias y Firefox como navegador predeterminado). Se incluye siempre en toda instalación; el manifiesto declara 16 paquetes required (15 FOSS y linux-firmware Mixed como dependencia real de zankouria-base, excepción de firmware no FOSS según FOSS_POLICY) y 2 microcódigos opcionales condicionados por CPU (intel-ucode/amd-ucode, Proprietary; se instala como máximo uno en hardware físico y ninguno en invitados virtualizados). No incluye drivers GPU propietarios ni stacks especializados."
 kind: base
 default_enabled: true
 depends_on: []
@@ -91,6 +91,13 @@ packages:
     dependencies: ["glibc", "openssl", "pam"]
     hardware_conditions: []
     justification: "Elevación controlada de privilegios; licencia ISC-style verificada en catálogo."
+  - name: firefox
+    source: extra
+    license_class: FOSS
+    role: required
+    dependencies: ["alsa-lib", "at-spi2-core", "cairo", "dbus", "ffmpeg", "fontconfig", "freetype2", "gdk-pixbuf2", "glib2", "glibc", "gtk3", "hicolor-icon-theme", "libpulse", "libx11", "libxcb", "libxcomposite", "libxdamage", "libxext", "libxfixes", "libxrandr", "libxss", "libxt", "mime-types", "nspr", "nss", "pango", "ttf-font"]
+    hardware_conditions: []
+    justification: "Navegador web predeterminado de Zankouria Linux (Live e instalado) con licencia MPL-2.0 (FOSS), paquete oficial extra; asociaciones por defecto HTTP/HTTPS/text/html. Dependencias runtime directas declaradas; pacman resuelve el cierre."
   - name: zankouria-base
     source: zankouria
     license_class: FOSS
@@ -133,7 +140,8 @@ hardware_requirements:
   requires_gpu: false
   gpu_vendors: []
   notes:
-    - "El manifiesto declara 15 paquetes required (14 FOSS y linux-firmware Mixed, excepción de firmware FOSS_POLICY) y 2 opcionales Proprietary condicionados por CPU (intel-ucode/amd-ucode); no incluye drivers GPU propietarios ni stacks especializados."
+    - "El manifiesto declara 16 paquetes required (15 FOSS, incluido firefox como navegador predeterminado, y linux-firmware Mixed como excepción de firmware FOSS_POLICY) y 2 opcionales Proprietary condicionados por CPU (intel-ucode/amd-ucode); no incluye drivers GPU propietarios ni stacks especializados."
+    - "firefox (extra, MPL-2.0, FOSS) es el navegador predeterminado en Live y sistema instalado; las asociaciones HTTP/HTTPS/text/html se configuran con firefox.desktop."
     - "linux-firmware (Mixed) es dependencia real de zankouria-base y se declara en el manifiesto/catálogo; no se clasifica como FOSS. Cubre firmware de Wi-Fi/Bluetooth/GPU con drivers libres, sin garantizar hardware concreto."
     - "Los microcódigos intel-ucode/amd-ucode (Proprietary) son opcionales condicionados por CPU en hardware físico: máximo uno según fabricante y ninguno en invitados virtualizados; los instaladores y ucode-select aplican la selección."
     - "KDE Plasma es el escritorio por defecto del producto y se gestiona en la capa de instalador/archinstall; no forma parte de este perfil Base ligero."

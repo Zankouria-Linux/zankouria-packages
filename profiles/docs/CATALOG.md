@@ -1,6 +1,6 @@
 # Catálogo de software y matriz de verificación
 
-**Fecha de verificación:** 2026-12-17; ampliación M-11 firmware/microcódigo/deps de Base verificada el 2026-12-29. **Estado:** matriz de control de calidad del contrato de perfiles v1.0; **no es una promesa de disponibilidad ni de implementación**, y estos perfiles son arquitectura/hoja de ruta experimental fuera del alcance formal de 0.1 (ADR-0017 / ZK-046).
+**Fecha de verificación:** 2026-12-17; ampliación M-11 firmware/microcódigo/deps de Base verificada el 2026-12-29; alta de `firefox` (navegador predeterminado Base) verificada el 2026-12-30 contra DB fijada 2026-12-10 y API Arch/MPL-2.0 upstream. **Estado:** matriz de control de calidad del contrato de perfiles v1.0; **no es una promesa de disponibilidad ni de implementación**, y estos perfiles son arquitectura/hoja de ruta experimental fuera del alcance formal de 0.1 (ADR-0017 / ZK-046).
 
 ## Metodología y fuentes
 
@@ -15,8 +15,8 @@
 
 ## Resumen
 
-- Paquetes verificados en catálogo: **260** — FOSS: 234, Mixed: 9, Proprietary: 17.
-- Perfiles y add-ons integrados en `main`: `base` (default; 15 required: 14 FOSS + `linux-firmware` Mixed como excepción FOSS_POLICY; 2 microcódigos opcionales Proprietary condicionados por CPU), `development`, `ai-ml`, `data-engineering`, `local-llm`, `gaming` (opcionales, `default_enabled: false`) y add-ons `amd-gpu-compute`, `nvidia-gpu-compute`, `intel-gpu-compute` (`kind: gpu-compute`, `default_enabled: false`, `driver_auto_install: false`). `zankouria-profiles` los instala en `/usr/share/zankouria/profiles/` y la CLI los descubre desde ahí.
+- Paquetes verificados en catálogo: **261** — FOSS: 235, Mixed: 9, Proprietary: 17.
+- Perfiles y add-ons integrados en `main`: `base` (default; 16 required: 15 FOSS incluido `firefox` MPL-2.0 como navegador predeterminado + `linux-firmware` Mixed como excepción FOSS_POLICY; 2 microcódigos opcionales Proprietary condicionados por CPU), `development`, `ai-ml`, `data-engineering`, `local-llm`, `gaming` (opcionales, `default_enabled: false`) y add-ons `amd-gpu-compute`, `nvidia-gpu-compute`, `intel-gpu-compute` (`kind: gpu-compute`, `default_enabled: false`, `driver_auto_install: false`). `zankouria-profiles` los instala en `/usr/share/zankouria/profiles/` y la CLI los descubre desde ahí.
 - **H-04 verificado:** `rocm-hip-sdk`, `rocm-hip-libraries`, `rocm-language-runtime`, `rocm-hip-runtime` declaran `LicenseRef-None` en Arch → Unknown/no verificado → **excluidos** del catálogo y de add-ons; `nvidia-580xx-dkms`/`nvidia-580xx-utils` no existen en repos oficiales Arch (solo AUR, prohibido); `llama.cpp`, `vllm`, `open-webui` no son paquetes oficiales Arch. `llama-cpp` (con guion) sí es `extra` MIT verificado.
 - **Alcance:** no se modifica ADR-0017 ni el backlog; los perfiles son contrato experimental de producto y 0.1 no se declara finalizada.
 
@@ -35,6 +35,7 @@
 | `pacman` | Base | core | 7.1.0.r9.g54d9411-4 | GPL-2.0-or-later | FOSS | 5.0 MiB | anthraxx | `bash`, `coreutils`, `curl`, `gawk`, `gettext`, `glibc` (+12) | x86_64 | No | Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente de auditoría SBOM ZK-022. |
 | `sudo` | Base | core | 1.9.17.p2-7 | custom | FOSS | 7.9 MiB | lfleischer | `glibc`, `libcrypto.so=4-64`, `libldap`, `libssl.so=4-64`, `openssl`, `pam` (+1) | x86_64 | No | Campo Arch custom; licencia ISC-style verificada en sudo-project/sudo LICENSE.md (2026-12-17). |
 | `systemd` | Base | core | 262.2-1 | CC0-1.0; GPL-2.0-or-later; LGPL-2.1-or-later; MIT-0 | FOSS | 40.6 MiB | eworm | `acl`, `audit`, `bash`, `cryptsetup`, `dbus`, `dbus-units` (+17) | x86_64 | No | Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente de auditoría SBOM ZK-022. |
+| `firefox` | Base | extra | 161.0.1-1 | MPL-2.0 | FOSS | 306.5 MiB | heftig | `gtk3`, `nspr`, `nss`, `glib2`, `dbus`, `ffmpeg`, `fontconfig`, `freetype2`, `libpulse`, `alsa-lib`, `libx11`, `libxcb`, `pango`, `cairo`, `gdk-pixbuf2`, `at-spi2-core`, `mime-types`, `ttf-font` (+10) | x86_64 | No | Navegador predeterminado Live/instalado; DB snapshot 2026-12-10 y API Arch 2026-12-30 (`MPL-2.0`), texto MPL-2.0 upstream verificado; cierre gtk3/resuelto en snapshot del ciclo. |
 
 ## Base / Zankouria
 

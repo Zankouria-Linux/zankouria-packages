@@ -619,6 +619,13 @@ class ScriptsTest(unittest.TestCase):
         self.assertIn("verify_live_launchers_clean", final)
         self.assertIn("zankouria-install-calamares.desktop", final)
         self.assertIn("zankouria-archinstall.desktop", final)
+        self.assertIn("verify_default_browser", final)
+        self.assertIn("firefox.desktop", final)
+        self.assertIn("firefox", final)
+        self.assertIn("x-scheme-handler/https", final)
+        self.assertIn("text/html", final)
+        self.assertIn("BrowserApplication", final)
+        self.assertIn("etc/xdg/kdeglobals", final)
 
     def _fixture(self, tmp: Path, cpuinfo: str | None = None, dmi: dict[str, str] | None = None) -> Path:
         root = tmp / "root"
@@ -872,6 +879,59 @@ class ScriptsTest(unittest.TestCase):
             )
             self.assertNotEqual(proc.returncode, 0)
             self.assertTrue(outside_dropin.exists())
+
+    def _browser_fixture(self, root: Path) -> None:
+        (root / "usr" / "share" / "applications").mkdir(parents=True)
+        (root / "etc" / "xdg").mkdir(parents=True)
+        (root / "etc" / "skel" / ".config").mkdir(parents=True)
+        (root / "usr" / "share" / "applications" / "firefox.desktop").write_text(
+            "[Desktop Entry]\nName=Firefox\nExec=firefox %u\n", encoding="utf-8"
+        )
+        mimeapps = (
+            "[Default Applications]\n"
+            "text/html=firefox.desktop\n"
+            "application/xhtml+xml=firefox.desktop\n"
+            "x-scheme-handler/http=firefox.desktop\n"
+            "x-scheme-handler/https=firefox.desktop\n"
+        )
+        (root / "etc" / "xdg" / "mimeapps.list").write_text(mimeapps, encoding="utf-8")
+        (root / "etc" / "skel" / ".config" / "mimeapps.list").write_text(mimeapps, encoding="utf-8")
+        (root / "etc" / "xdg" / "kdeglobals").write_text(
+            "[General]\nBrowserApplication=firefox.desktop\n", encoding="utf-8"
+        )
+
+    def test_default_browser_verification_fails_closed(self):
+        with tempfile.TemporaryDirectory(prefix="zankouria-browser-verify-") as tmp:
+            root = Path(tmp) / "root"
+            self._browser_fixture(root)
+            proc = run_bash_function(FINALIZE_SCRIPT, "verify_default_browser", str(root))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            cases = (
+                ("sin-firefox-desktop", lambda r: (r / "usr/share/applications/firefox.desktop").unlink()),
+                ("sin-mimeapps-xdg", lambda r: (r / "etc/xdg/mimeapps.list").unlink()),
+                ("sin-mimeapps-skel", lambda r: (r / "etc/skel/.config/mimeapps.list").unlink()),
+                ("sin-kdeglobals", lambda r: (r / "etc/xdg/kdeglobals").unlink()),
+                (
+                    "sin-https",
+                    lambda r: (r / "etc/xdg/mimeapps.list").write_text(
+                        "[Default Applications]\ntext/html=firefox.desktop\n", encoding="utf-8"
+                    ),
+                ),
+                (
+                    "kdeglobals-otro",
+                    lambda r: (r / "etc/xdg/kdeglobals").write_text(
+                        "[General]\nBrowserApplication=chromium.desktop\n", encoding="utf-8"
+                    ),
+                ),
+            )
+            for name, mutate in cases:
+                with self.subTest(case=name):
+                    case_root = Path(tmp) / name
+                    self._browser_fixture(case_root)
+                    mutate(case_root)
+                    proc = run_bash_function(FINALIZE_SCRIPT, "verify_default_browser", str(case_root))
+                    self.assertNotEqual(proc.returncode, 0, name)
+                    self.assertIn("ERROR", proc.stderr)
 
     def test_finalize_root_validation(self):
         proc = run_bash_function(FINALIZE_SCRIPT, "validate_target_root", "/")
@@ -1216,6 +1276,7 @@ Include = /etc/pacman.d/mirrorlist
             (root / "usr" / "bin").mkdir(parents=True)
             (root / "usr" / "local" / "bin").mkdir(parents=True)
             (root / "usr" / "share" / "zankouria" / "keys").mkdir(parents=True)
+            self._browser_fixture(root)
             (root / "opt" / "zankouria" / "repo" / "x86_64").mkdir(parents=True)
             user_desktop = root / "home" / "tester" / "Desktop"
             user_desktop.mkdir(parents=True)
@@ -1331,7 +1392,7 @@ status.write_text("Sin repo Zankouria de produccion configurado (ZK-030).\\n", e
                 "zankouria-base", "zankouria-cli", "zankouria-profiles",
                 "zankouria-branding", "zankouria-wallpapers", "zankouria-kde-theme",
                 "networkmanager", "wpa_supplicant", "plasma-nm", "bluez",
-                "bluez-utils", "bluedevil", "sddm", "sudo", "linux",
+                "bluez-utils", "bluedevil", "firefox", "sddm", "sudo", "linux",
                 "mkinitcpio", "linux-firmware", "kdialog", "plasma-desktop", "intel-ucode",
             ]
             live_only = [
@@ -1431,6 +1492,10 @@ sys.exit(1)
             self.assertFalse(os.path.lexists(user_desktop / "zankouria-install-calamares.desktop"))
             self.assertFalse(os.path.lexists(user_desktop / "zankouria-archinstall.desktop"))
             self.assertTrue((user_desktop / "mi-archivo.desktop").is_file())
+            self.assertTrue((root / "usr" / "share" / "applications" / "firefox.desktop").is_file())
+            self.assertIn("firefox.desktop", (root / "etc" / "xdg" / "mimeapps.list").read_text(encoding="utf-8"))
+            self.assertIn("firefox.desktop", (root / "etc" / "skel" / ".config" / "mimeapps.list").read_text(encoding="utf-8"))
+            self.assertIn("BrowserApplication=firefox.desktop", (root / "etc" / "xdg" / "kdeglobals").read_text(encoding="utf-8"))
             remaining = set(json.loads(state.read_text(encoding="utf-8")))
             self.assertTrue(set(required).issubset(remaining))
             self.assertFalse(set(live_only) & remaining)

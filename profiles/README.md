@@ -160,11 +160,13 @@ Base ligero y no instalan perfiles automáticamente. Ver
 
 `catalog/verified-packages.yaml` solo contiene paquetes oficiales Arch
 (`core`/`extra`/`multilib`) o Zankouria (`zankouria`), verificados contra la API
-oficial Arch/PKGBUILDs el 2026-12-17 y ampliados el 2026-12-29 con las
+oficial Arch/PKGBUILDs el 2026-12-17, ampliados el 2026-12-29 con las
 dependencias reales de Base y firmware/microcódigo M-11 (`linux-firmware`
 Mixed; `intel-ucode`/`amd-ucode` Proprietary; `wpa_supplicant`, `plasma-nm`,
-`bluedevil` FOSS), con `license_raw` exacta y clase `FOSS`/`Mixed`/`Proprietary`
-(sin `Unknown`). Excluye, entre otros, `rocm-hip-sdk` y metas ROCm con
+`bluedevil` FOSS) y el 2026-12-30 con `firefox` (extra, `MPL-2.0`, FOSS;
+navegador predeterminado de Base, verificado contra la DB fijada del snapshot
+2026-12-10 y la API Arch/MPL-2.0 upstream), con `license_raw` exacta y clase
+`FOSS`/`Mixed`/`Proprietary` (sin `Unknown`). Excluye, entre otros, `rocm-hip-sdk` y metas ROCm con
 `LicenseRef-None`, `nvidia-580xx-*` (solo AUR) y nombres no oficiales como
 `llama.cpp`, `vllm` u `open-webui`; `llama-cpp` (con guion) sí es oficial
 `extra`. La matriz completa, fuentes, mantenimiento, tamaños, dependencias,

@@ -17,7 +17,7 @@ pkgbase = zankouria-calamares-config
 	depends = systemd
 	source = zankouria-calamares-config-0.1.0.tar.gz
 	source = NOTICE
-	sha256sums = 2d1a7516a064a7c0fcdad580bfc7fc23bcf6af62dbf6024413b53064f45de8b1
+	sha256sums = ec364ea013b9f62b66aee4c174000ed75d2c8f63e31c09df27dd8d4490b9a3df
 	sha256sums = e3bb2f3be91c08a26798e33d5ea75be7d5234f5cde8fe674cb75df19a6740d01
 
 pkgname = zankouria-calamares-config
