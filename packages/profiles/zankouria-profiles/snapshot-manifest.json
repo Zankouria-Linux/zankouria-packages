@@ -3,13 +3,13 @@
   "package": "zankouria-profiles",
   "pkgver": "0.1.0",
   "tarball": "zankouria-profiles-0.1.0.tar.gz",
-  "tarball_sha256": "47414030254e4f1aa5c1983f74f8e26ce2dbc02319cd28be796eac7c034308fe",
+  "tarball_sha256": "c3a60ad55a80b1ea84b468148fc91a47680a24a1a228571e1dd7756fc0e48b3f",
   "validator": {
     "path": "validate_profiles.py",
     "mode": "0755",
     "sha256": "51ce4c7c459ddb1ba1461360b74b382e6e2c09308a01302e34f521297d99e06f"
   },
-  "combined_tree_sha256": "a9504ee3e4ff6167778ff9b87fa6a4127a19c28a6c21799bfce21e2e108485a2",
+  "combined_tree_sha256": "a988d8fa041c5cbfe3b63aafd6f08f938db113ff5bef484453bc6e67c087d3ef",
   "provenance": {
     "schema_version": 1,
     "base_commit": "",
@@ -20,7 +20,7 @@
     {
       "path": "README.md",
       "mode": "0644",
-      "sha256": "f8b263bb18b3cbb1c64b58098e782c1a584a396ee2d1536ff65e5a6dd236155d"
+      "sha256": "3f45cff228807e9d88284b7a7df42e63e19e0f795ab8ce992a6248521ad15244"
     },
     {
       "path": "addons/amd-gpu-compute/profile.yaml",
@@ -320,7 +320,7 @@
     {
       "path": "catalog/verified-packages.yaml",
       "mode": "0644",
-      "sha256": "59f0e120b9545da9eb40f1e39e9be1786bcf2ff89f644d4a6b3c096afecfec1a"
+      "sha256": "690ee0a65d5fc8b2d8e7171fae258efcd6c3eadee8dd33fc0b4954c5155f52bd"
     },
     {
       "path": "data-engineering/COMPATIBILITY.md",
@@ -505,7 +505,7 @@
     {
       "path": "docs/CATALOG.md",
       "mode": "0644",
-      "sha256": "6e916dd5472d611778286f94b277301d0baee7916d73322c677769683a5b04a0"
+      "sha256": "d3c744262f20f211a00ed328c8e5a34276b75d7832ad297c057a845ef4f00b53"
     },
     {
       "path": "docs/ROADMAP.md",
@@ -580,7 +580,7 @@
     {
       "path": "local-llm/config/README.md",
       "mode": "0644",
-      "sha256": "dbcc67c94622a75bf3ae5c4d1e5ba764931bd799492912a8bfe8b58ac79bf07c"
+      "sha256": "f95ee16b9644fb8e8780782d867657321a70e6f39f5d908413beba633fd8f12b"
     },
     {
       "path": "local-llm/config/llama-server-loopback.env",
@@ -591,6 +591,16 @@
       "path": "local-llm/config/ollama-loopback.env",
       "mode": "0644",
       "sha256": "da6c8c99d5fc3ea499b8421df07b82288a199b3182b96223121058eb218e5256"
+    },
+    {
+      "path": "local-llm/config/systemd/llama-server.service.d/10-loopback.conf",
+      "mode": "0644",
+      "sha256": "1ee9fed64ae4f1e37c3fc2d1fd7ba5cffb8e4e54a83dcdc98fcdd69d22cad71a"
+    },
+    {
+      "path": "local-llm/config/systemd/ollama.service.d/10-loopback.conf",
+      "mode": "0644",
+      "sha256": "ba7f85f7be303228414724c8b9680041afa2070eb4bdd2487898588b0f598ac7"
     },
     {
       "path": "local-llm/docs/README.md",
@@ -610,7 +620,7 @@
     {
       "path": "local-llm/docs/execution.md",
       "mode": "0644",
-      "sha256": "6ec270864c08e7683d8be651ddf1d3f1395e4bd3a251522ee9f55da92931e247"
+      "sha256": "f814dfb816802d08918898fefa9a1071c5924507642575af6c3d9f0bbd11f667"
     },
     {
       "path": "local-llm/docs/licenses.md",
@@ -630,7 +640,7 @@
     {
       "path": "local-llm/docs/security.md",
       "mode": "0644",
-      "sha256": "90a02b3e3fac59f4504e8caab3d7ce39daccf60d8f21b617b0f74b8b1be2894c"
+      "sha256": "2e302d553bd7568f74056ffcb93355b7b31f9933b6cddf94dba0778c4b238d9d"
     },
     {
       "path": "local-llm/models/example-metadata.json",
@@ -645,7 +655,7 @@
     {
       "path": "local-llm/profile.yaml",
       "mode": "0644",
-      "sha256": "f3fa782fffd81034e18c5c5e7a463922a5d836f799bb264746cdf08df2bfb334"
+      "sha256": "ba5728621e45c2a4bcaa5cd89f3d6d75bff103378d2e92264094ee307b0863a2"
     },
     {
       "path": "local-llm/sources.yaml",

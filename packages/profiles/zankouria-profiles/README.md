@@ -30,10 +30,11 @@ los metadatos de procedencia del snapshot bajo `/usr/share/zankouria/profiles/`.
 snapshot determinista del árbol combinado (mismas rutas relativas, sin
 `__pycache__`/`.pyc`/symlinks, modo 0644 y `validate_profiles.py` 0755).
 
-## Snapshot actual (post-integración + cierre M-11 + Firefox Base, 2026-12-30)
+## Snapshot actual (integración Fase B: M-11 + Firefox + loopback, 2026-12-30)
 
-- Base main `zankouria-packages`: `deec668d19775bfd3280bd5792daf405415279e2`
-  más la rama local `next/firefox-base-integration` (catálogo/Base/validador/docs).
+- Base main `zankouria-packages`: `167c087b5b4d6f2676de90c86ac2d8d962c4ed51`
+  más la rama local integrada `next/physical-validation-integration`
+  (catálogo/Base/validador/docs + local-llm loopback + L-14 tooling/catálogo).
 - Validador central empaquetado: sha256
   `51ce4c7c459ddb1ba1461360b74b382e6e2c09308a01302e34f521297d99e06f`.
   Incluye `catalog_composition()`/`license_composition()`/`composition_scope_note()`
@@ -47,14 +48,21 @@ snapshot determinista del árbol combinado (mismas rutas relativas, sin
 - Firefox: el catálogo incorpora `firefox` (`extra`, `161.0.1-1`, `MPL-2.0`,
   FOSS) y Base lo declara `required` como navegador predeterminado (16
   required: 15 FOSS + `linux-firmware` Mixed; 2 microcódigos opcionales).
-- Snapshot: `133` archivos, `9` perfiles, catálogo `261` paquetes,
+- Catálogo/L-14: 261 paquetes (235 FOSS/9 Mixed/17 Proprietary, 0 Unknown de
+  catálogo); `amd-ucode` (`LicenseRef-amd-ucode`) e `intel-ucode`
+  (`LicenseRef-Intel-Microcode`) normalizados como Proprietary con evidencia
+  upstream. L-14 sigue abierto por Unknown de composición (gate estricto rc=3).
+- Local LLM: el snapshot incluye las plantillas manuales de drop-ins systemd
+  `local-llm/config/systemd/{ollama,llama-server}.service.d/10-loopback.conf`
+  (sin habilitar unidades ni abrir binds no loopback).
+- Snapshot: `135` archivos, `9` perfiles, catálogo `261` paquetes,
   `combined_tree_sha256`:
-  `a9504ee3e4ff6167778ff9b87fa6a4127a19c28a6c21799bfce21e2e108485a2`.
+  `a988d8fa041c5cbfe3b63aafd6f08f938db113ff5bef484453bc6e67c087d3ef`.
   Tarball sha256:
-  `47414030254e4f1aa5c1983f74f8e26ce2dbc02319cd28be796eac7c034308fe`.
-  Incluye la integración Firefox (Base, catálogo, validador y docs de perfiles)
-  y conserva la evidencia 2026-12-29 de host en docs de Gaming/AI/ML con
-  alcance acotado, no ISO Zankouria.
+  `c3a60ad55a80b1ea84b468148fc91a47680a24a1a228571e1dd7756fc0e48b3f`.
+  Incluye la integración Firefox (Base, catálogo, validador y docs de perfiles),
+  los drop-ins loopback de Local LLM y la evidencia 2026-12-29 de host en docs
+  de Gaming/AI/ML con alcance acotado, no ISO Zankouria.
   PKGBUILD `sha256sums` actualizado; `provenance` vacía (`base_commit: ""`,
   `sources: []`, `external_changes: {}`) porque el árbol local `profiles/` ya
   contiene todo el snapshot y coincide byte a byte.

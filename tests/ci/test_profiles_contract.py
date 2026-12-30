@@ -173,6 +173,17 @@ class TestSchemaAndCatalog(unittest.TestCase):
         self.assertEqual(catalog["firefox"]["license_class"], "FOSS")
         self.assertEqual(catalog["firefox"]["license_raw"], ["MPL-2.0"])
         self.assertEqual(catalog["firefox"]["version_checked"], "161.0.1-1")
+        self.assertEqual(len(catalog), 261)
+        self.assertEqual(
+            vp.catalog_composition(catalog),
+            {"FOSS": 235, "Mixed": 9, "Proprietary": 17, "Unknown": 0},
+        )
+        self.assertEqual(catalog["intel-ucode"]["license_class"], "Proprietary")
+        self.assertEqual(
+            catalog["intel-ucode"]["license_raw"], ["LicenseRef-Intel-Microcode"]
+        )
+        self.assertEqual(catalog["amd-ucode"]["license_class"], "Proprietary")
+        self.assertEqual(catalog["amd-ucode"]["license_raw"], ["LicenseRef-amd-ucode"])
         self.assertNotIn("zankouria-keyring", catalog)
 
     def test_catalog_duplicates_and_unknown_license_rejected(self):

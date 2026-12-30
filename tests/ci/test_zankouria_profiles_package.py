@@ -61,7 +61,7 @@ EXPECTED_PROVENANCE_COMMITS = {
     "08": "e8fc8440718cb7ac54c9cf8031f16131341b2961",
 }
 EXPECTED_EXTERNAL_FILE_COUNT = 119
-EXPECTED_SNAPSHOT_FILE_COUNT = 133
+EXPECTED_SNAPSHOT_FILE_COUNT = 135
 VERIFY_SCRIPT = PKG_DIR / "verify-combined-snapshot.py"
 EXPECTED_PROFILES = {
     "base",
@@ -116,6 +116,8 @@ EXPECTED_FILES = {
     "local-llm/PENDING_CATALOG.md",
     "local-llm/tools/model-manager.py",
     "local-llm/config/llama-server-loopback.env",
+    "local-llm/config/systemd/ollama.service.d/10-loopback.conf",
+    "local-llm/config/systemd/llama-server.service.d/10-loopback.conf",
     "local-llm/docs/model-manager.md",
     "gaming/PENDING_CATALOG.md",
     "gaming/subprofiles.yaml",

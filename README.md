@@ -140,9 +140,11 @@ junto con `NOTICE` en `/usr/share/licenses/zankouria-profiles/`. Declara
 El validator empaquetado y el snapshot se regeneran de forma determinista desde
 `profiles/` con `packages/profiles/zankouria-profiles/update-snapshot.sh`; el SHA-256 vigente
 del validador y el manifiesto quedan en `snapshot-manifest.json` y `PKGBUILD`. El snapshot
-combinado vigente en `main` corresponde a la PR #23 fusionada: 133 archivos, tarball
-`e4357fd88e633bf123916e4eb470caf008801fafc1a3f3c0a5574ad1cd770876` y validator
-`dfd4a413be18b2dbea0fe9766492e88b92f7884125fd56c541e0fbc466770502` (ver
+combinado vigente en la rama integrada del ciclo es de 135 archivos (M-11 + Firefox +
+drop-ins loopback de Local LLM), catálogo 261 paquetes (0 Unknown de catálogo; L-14 abierto
+por composición), tarball `c3a60ad55a80b1ea84b468148fc91a47680a24a1a228571e1dd7756fc0e48b3f`,
+`combined_tree_sha256` `a988d8fa041c5cbfe3b63aafd6f08f938db113ff5bef484453bc6e67c087d3ef`
+y validator `51ce4c7c459ddb1ba1461360b74b382e6e2c09308a01302e34f521297d99e06f` (ver
 `snapshot-manifest.json`). El test propio exige igualdad byte a byte entre el árbol
 `profiles/` local, el snapshot empaquetado y el validator. Ante cambios en `profiles/`,
 regenerar tarball/manifiesto, `sha256sums` y `.SRCINFO`:
