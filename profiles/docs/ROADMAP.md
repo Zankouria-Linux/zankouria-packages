@@ -12,9 +12,9 @@ instalan automáticamente ni prometen disponibilidad o implementación verificad
 | Elemento | Estado | Evidencia |
 |---|---|---|
 | Contrato común de perfiles v1.0 (schema JSON + validador fail-closed) | Entregado localmente en `profiles/` | `profiles/schema/*.json`, `profiles/validate_profiles.py` |
-| Perfil Base ligero (`base`) | Entregado localmente; manifiesto FOSS de 9 paquetes | `profiles/base/profile.yaml`; probado en catálogo Arch 2026-12-17 |
+| Perfil Base (`base`) | 15 paquetes required (14 FOSS + `linux-firmware` Mixed, excepción FOSS_POLICY) y 2 microcódigos opcionales Proprietary condicionados por CPU | `profiles/base/profile.yaml`; catálogo Arch 2026-12-17/2026-12-29 |
 | Add-ons GPU AMD/NVIDIA/Intel (`kind: gpu-compute`) | Manifiestos experimentales, opcionales, `default_enabled: false` | `profiles/addons/*/profile.yaml` |
-| Catálogo verificado Arch/Zankouria (2026-12-17) | Entregado localmente; solo oficial/Zankouria, sin Unknown/AUR | `profiles/catalog/verified-packages.yaml`, `docs/CATALOG.md` |
+| Catálogo verificado Arch/Zankouria (2026-12-29) | Entregado localmente; 260 paquetes (234 FOSS/9 Mixed/17 Proprietary), solo oficial/Zankouria, sin Unknown/AUR | `profiles/catalog/verified-packages.yaml`, `docs/CATALOG.md` |
 | Matriz de software y propuestas no admitidas | Entregada localmente | `profiles/docs/CATALOG.md` |
 | Perfiles Development, AI/ML, Data Engineering, Local LLM, Gaming | Integrados como datos en `main`; opcionales y `default_enabled: false` | `profiles/*/profile.yaml` y docs de cada perfil |
 | Consumo por CLI/instalador | Implementado en `zankouria-cli` (`welcome`, `profile list/show/check/plan/install/installed`, alias temporal `apply`) con validador central; instaladores escriben selección pendiente `status: "empty"` en `/etc/zankouria/profile-selection.json` y estado en `/var/lib/zankouria/profiles/state.json` | `docs/ARCHITECTURE.md`, `packages/tools/zankouria-cli/README.md` |

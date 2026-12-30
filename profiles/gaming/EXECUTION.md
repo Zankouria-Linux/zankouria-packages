@@ -136,10 +136,13 @@ Si el usuario selecciona Steam, `lib32-*` o cualquier entrada `multilib`
 - Tras habilitar multilib/instalar drivers por decisión del usuario:
   `vulkaninfo --summary` debe listar al menos un ICD; `mangohud` y
   `gamemode` se prueban con una aplicación Vulkan/OpenGL cualquiera.
-- Sonda de solo lectura ejecutada en host físico AMD (Radeon RX 9070 XT,
-  RADV/Mesa 26.3.2): `vulkaninfo --summary` rc=0 con dispositivo discreto
-  AMD. No se validó Steam/Proton/juegos ni GPUs NVIDIA/Intel físicas en este
-  ciclo; en QEMU sin passthrough no se afirma validación de gaming.
+- Evidencia funcional acotada del ciclo (host CachyOS 2026-12-29, informe
+  `14-hardware-functional-validation.md`): render Vulkan básico con `vkcube`
+  (2 frames, RADV GFX1201, Mesa 26.3.3) y kernel HIP `vecadd` en AMD RX 9070 XT
+  (`bad_results=0`). Es evidencia de host de pruebas, no de la ISO Zankouria ni
+  de una instalación Zankouria. No se validó Steam/Proton/juegos ni GPUs
+  NVIDIA/Intel físicas; en QEMU sin passthrough no se afirma validación de
+  gaming.
 - No se descargan juegos ni contenido de terceros en esta fase.
 - Desinstalación/rollback manual: retirar los `optional` elegidos con la
   herramienta de paquetes; `base` no se toca. Si el usuario desea desactivar

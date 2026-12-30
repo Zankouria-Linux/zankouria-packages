@@ -10,7 +10,7 @@ license=('GPL-3.0-or-later')
 depends=('python' 'python-yaml')
 optdepends=()
 source=("zankouria-profiles-$pkgver.tar.gz" 'NOTICE')
-sha256sums=('e8aa48014ef09566bf4f39ec7c5e844990703d81d8e4614531d145947fa66a84' 'f986409f7fc7d501d97adcaf55d803a0ab94fe7926e8df31238f632a01e91e8c')
+sha256sums=('a52cd7c5930d41fbcb7846499efec76f78de8aef5226f8384fdc120bd9212e4d' 'f986409f7fc7d501d97adcaf55d803a0ab94fe7926e8df31238f632a01e91e8c')
 
 package() {
     local src="$srcdir/zankouria-profiles-$pkgver"

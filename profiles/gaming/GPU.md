@@ -1,10 +1,13 @@
 # GPU-specific gaming
 
-Consulta de disponibilidad: **2026-12-17 (UTC)**, API Arch (`core`/`extra`/
-`multilib`) y catálogo central de Agent 1 (`verified-packages.yaml`).
-Ningún driver se instala automáticamente: todos los paquetes GPU del perfil
-son `optional` y el contrato reserva los nombres `nvidia*`/`lib32-nvidia*`
-(y stacks de cómputo) a perfiles `kind: gpu-compute`.
+Inventario de paquetes: consulta **2026-12-17 (UTC)** a la API Arch
+(`core`/`extra`/`multilib`) y al catálogo central verificado
+(`verified-packages.yaml`); las versiones son una foto de esa fecha y Arch es
+rolling. La evidencia funcional de host más reciente es evidencia acotada del
+ciclo post-fusión (2026-12-29, host CachyOS), **no** validación de la ISO
+Zankouria. Ningún driver se instala automáticamente: todos los paquetes GPU
+del perfil son `optional` y el contrato reserva los nombres
+`nvidia*`/`lib32-nvidia*` (y stacks de cómputo) a perfiles `kind: gpu-compute`.
 
 En `subprofiles.yaml` los add-ons GPU son `gpu-amd`, `gpu-intel` y
 `gpu-nvidia`: alternativas mutuamente excluyentes (`conflicts_with`), sin
@@ -52,8 +55,8 @@ Nouveau).
 
 ## Por qué `profile.yaml` no lleva paquetes NVIDIA
 
-El contrato v1.0 (`profile-contract-handoff.md`, regla 8) rechaza nombres
-`nvidia*`/`lib32-nvidia*` fuera de perfiles `kind: gpu-compute`
+El contrato v1.0 (`profiles/README.md` y `validate_profiles.py`) rechaza
+nombres `nvidia*`/`lib32-nvidia*` fuera de perfiles `kind: gpu-compute`
 (`GPU_PACKAGE_OUTSIDE_ADDON`). Para NVIDIA la ruta prevista es un add-on
 `gpu-compute` explícito (`profiles/addons/{amd,intel,nvidia}-gpu-compute`,
 con `driver_auto_install: false` y `requires_explicit_consent` según
@@ -71,9 +74,35 @@ FOSS y sí están declarados como `optional`.
 - Los DDX Xorg legados (`xf86-video-amdgpu`, `xf86-video-intel`,
   `xf86-video-nouveau`) existen en `extra` con licencia MIT/FOSS, pero no se
   incluyen: con Xorg modesetting o Wayland no son necesarios.
-- Sonda real de solo lectura en host físico con AMD Radeon RX 9070 XT
-  (driver `amdgpu`, RADV/Mesa 26.3.2): `vulkaninfo --summary` rc=0 lista
-  `PHYSICAL_DEVICE_TYPE_DISCRETE_GPU`; evidencia en
-  `agent-08-evidence/hardware/vulkaninfo-summary.txt`. No se probaron juegos,
-  Steam/Proton, rendimiento ni GPUs NVIDIA/Intel físicas; no se instalaron
-  paquetes ni se cambió configuración durante la prueba.
+## Evidencia funcional acotada de host (ciclo 2026-12-29)
+
+Evidencia de solo lectura en host CachyOS bare metal (kernel
+`7.4.0-3-cachyos`, Mesa/RADV 26.3.3, GPU AMD Radeon RX 9070 XT `1002:7550`,
+driver `amdgpu`, `gfx1201`) documentada en
+`14-hardware-functional-validation.md` y `agent-14-evidence/` del ciclo
+`post-merge-validation-2026-12-18`:
+
+- **Enumeración:** `vulkaninfo --summary`, `glxinfo -B`, `clinfo`,
+  `rocminfo`/`rocm-smi` y `vainfo` enumeran RADV GFX1201/Mesa 26.3.3, OpenGL
+  4.6, OpenCL Rusticl 3.1, ROCm `gfx1201` (64 CU) y VA-API; es solo
+  enumeración/observación, no prueba funcional.
+- **Render Vulkan básico:** `vkcube --c 2 --width 64 --height 64 --wsi wayland`
+  rc=0 (2 frames, GPU0 RADV GFX1201, API 1.4.363). Es render/present básico,
+  no validación visual, benchmark ni capa de validación.
+- **Cómputo GPU acotado:** kernel HIP `vecadd` compilado con `hipcc` y
+  ejecutado en `gfx1201` (`hip_device_count=1`, `bad_results=0`, suma de 1024
+  floats). OpenCL Rusticl, VA-API y `rocblas-bench` solo se enumeraron; no se
+  ejecutaron frameworks de ML.
+- **PyTorch/ROCm:** PyTorch no estaba instalado (`torch_spec=False`);
+  entrenamiento/inferencia PyTorch/ROCm, CuPy o TensorFlow **no verificados**.
+- **Gaming readiness del host:** Steam, `vulkan-tools`, `mesa`,
+  `vulkan-radeon`, `mangohud`, `gamemode`, `gamescope`, `wine` y `lutris`
+  presentes; `[multilib]` habilitado; faltaban `vkd3d`, `lib32-vkd3d`,
+  `lib32-gamemode`, `wine-mono`, `wine-gecko`, `vkbasalt` y `wine-staging`.
+  No se lanzó Steam ni juegos; Steam/Proton, anti-cheat y rendimiento **no
+  verificados**.
+- **Alcance:** es evidencia de un host CachyOS de pruebas, **no** de la ISO
+  Zankouria ni de una instalación Zankouria; no certifica hardware ni cierra
+  C-01/QEMU/ISO/release 0.1. No había GPU NVIDIA/Intel física para probar.
+  No se instalaron paquetes ni se cambió configuración del host durante las
+  pruebas; la evidencia compartida se sanitizó (sin MAC/hostname/seriales).
