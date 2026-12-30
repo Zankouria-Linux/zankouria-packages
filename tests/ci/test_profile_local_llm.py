@@ -63,7 +63,7 @@ OFFICIAL_SOURCES = {"core", "extra", "multilib", "zankouria"}
 LICENSE_CLASSES = {"FOSS", "Mixed", "Proprietary", "Unknown"}
 ROLES = {"required", "recommended", "optional"}
 WEIGHT_SUFFIXES = {".gguf", ".safetensors", ".bin", ".pt", ".pth", ".onnx", ".ckpt", ".pkl"}
-ALLOWED_SUFFIXES = {".yaml", ".yml", ".md", ".json", ".py", ".env"}
+ALLOWED_SUFFIXES = {".yaml", ".yml", ".md", ".json", ".py", ".env", ".conf"}
 GPU_PROTECTED = (
     r"^nvidia(?:-|$)",
     r"^lib32-nvidia(?:-|$)",
@@ -99,6 +99,28 @@ GPU_PROTECTED = (
 
 def load_yaml(path: Path):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def parse_dropin_env(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    section = None
+    for lineno, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+            continue
+        if section != "Service":
+            raise AssertionError(f"{path}:{lineno}: linea fuera de [Service]: {raw!r}")
+        if not (line.startswith("Environment=") and line.endswith('"')):
+            raise AssertionError(f"{path}:{lineno}: linea no permitida: {raw!r}")
+        assignment = line[len("Environment=") + 1 : -1]
+        key, sep, value = assignment.partition("=")
+        if not sep or not key or not value or key in values:
+            raise AssertionError(f"{path}:{lineno}: asignacion invalida: {raw!r}")
+        values[key] = value
+    return values
 
 
 class LocalLlmProfileTest(unittest.TestCase):
@@ -345,6 +367,51 @@ class LocalLlmProfileTest(unittest.TestCase):
         self.assertIs(model_mgmt["controls"]["download_automatic"], False)
         self.assertIs(self.profile["default_enabled"], False)
         self.assertIs(self.subgroups["driver_auto_install"], False)
+
+    def test_systemd_dropin_templates_force_loopback(self):
+        systemd_dir = PROFILE_DIR / "config" / "systemd"
+        expected = {
+            "ollama.service.d/10-loopback.conf": {"OLLAMA_HOST": "127.0.0.1:11434"},
+            "llama-server.service.d/10-loopback.conf": {
+                "LLAMA_ARG_HOST": "127.0.0.1",
+                "LLAMA_ARG_PORT": "8080",
+            },
+        }
+        found = {
+            path.relative_to(systemd_dir).as_posix(): parse_dropin_env(path)
+            for path in sorted(systemd_dir.rglob("*.conf"))
+        }
+        self.assertEqual(found, expected)
+        self.assertEqual(list(PROFILE_DIR.rglob("*.service")), [])
+        for rel, assignments in expected.items():
+            path = systemd_dir / rel
+            text = path.read_text(encoding="utf-8")
+            for forbidden in ("[Install]", "WantedBy=", "ExecStart=", "0.0.0.0"):
+                self.assertNotIn(forbidden, text, str(path))
+            for value in assignments.values():
+                self.assertNotIn("0.0.0.0", value)
+                self.assertNotIn("::", value)
+                self.assertNotIn("*", value)
+
+    def test_no_non_loopback_bind_in_profile_config(self):
+        candidates = [
+            PROFILE_DIR / "profile.yaml",
+            PROFILE_DIR / "subgroups.yaml",
+            PROFILE_DIR / "catalog.yaml",
+            *sorted((PROFILE_DIR / "config").rglob("*")),
+            *sorted((PROFILE_DIR / "tools").glob("*.py")),
+        ]
+        for path in candidates:
+            if not path.is_file() or path.name == "README.md":
+                continue
+            text = path.read_text(encoding="utf-8")
+            for forbidden in (
+                "OLLAMA_HOST=0.0.0.0",
+                "LLAMA_ARG_HOST=0.0.0.0",
+                "--host 0.0.0.0",
+                "--host=0.0.0.0",
+            ):
+                self.assertNotIn(forbidden, text, f"{path}: {forbidden}")
 
     def test_central_validator_if_integrated(self):
         if not (CENTRAL_VALIDATOR.exists() and CENTRAL_CATALOG.exists()):
