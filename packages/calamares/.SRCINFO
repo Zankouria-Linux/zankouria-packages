@@ -88,6 +88,7 @@ pkgbase = zankouria-calamares
 	optdepends = xfsprogs: partition XFS support
 	optdepends = cryptsetup: partition LUKS support
 	provides = calamares
+	options = !debug
 	source = https://codeberg.org/Calamares/calamares/releases/download/v3.4.3/calamares-3.4.3.tar.gz
 	source = https://codeberg.org/Calamares/calamares/releases/download/v3.4.3/calamares-3.4.3.tar.gz.asc
 	validpgpkeys = 00ACD15E25A79FEE028B0EE57FEA3DA6169C77D6
