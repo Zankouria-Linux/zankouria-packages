@@ -48,19 +48,26 @@ CATALOG_SOURCES = ("core", "extra", "multilib", "zankouria", "upstream")
 LICENSE_CLASSES = ("FOSS", "Mixed", "Proprietary", "Unknown")
 CATALOG_LICENSE_CLASSES = ("FOSS", "Mixed", "Proprietary")
 NONFREE_CLASSES = ("Mixed", "Proprietary")
+BASE_NONFREE_EXCEPTIONS = frozenset({"linux-firmware", "intel-ucode", "amd-ucode"})
+FIRMWARE_MICROCODE_PACKAGES = BASE_NONFREE_EXCEPTIONS
+SYSTEM_DEPENDENCY_PACKAGES = frozenset(
+    {"networkmanager", "wpa_supplicant", "bluez", "bluez-utils", "plasma-nm", "bluedevil"}
+)
 COMPOSITION_SCOPE_NOTE = (
     "Alcance de la composición: solo paquetes declarados en el manifiesto/catálogo; "
-    "no incluye dependencias del sistema/PKGBUILD, firmware ni microcódigo "
-    "(p. ej. linux-firmware y deps de red/Bluetooth de zankouria-base, excepción "
-    "de firmware no FOSS documentada en FOSS_POLICY; intel-ucode/amd-ucode se "
-    "seleccionan por CPU en los instaladores y no están en el catálogo)."
+    "Base declara explícitamente las dependencias de sistema de zankouria-base, "
+    "linux-firmware (Mixed, excepción de firmware FOSS_POLICY) y los microcódigos "
+    "condicionales intel-ucode/amd-ucode (Proprietary; máximo uno por CPU en "
+    "hardware físico, ninguno en invitados). No resuelve el cierre transitivo de "
+    "pacman ni dependencias no declaradas; no etiqueta como FOSS lo Mixed/Proprietary."
 )
 BASE_COMPOSITION_CAVEAT = (
-    "Base declara 9 paquetes FOSS en el manifiesto, pero zankouria-base depende "
-    "de linux-firmware (firmware por fabricante Mixed/Propietario; excepción "
-    "documentada en FOSS_POLICY) y de NetworkManager/Wi-Fi/Bluetooth; los "
-    "microcódigos se eligen por CPU en el instalador. No es un perfil "
-    "totalmente FOSS en la práctica."
+    "Base declara las dependencias reales de zankouria-base: 14 paquetes FOSS y "
+    "linux-firmware (Mixed: firmware por fabricante con licencias no libres/WHENCE; "
+    "excepción documentada en FOSS_POLICY), y ofrece microcódigos "
+    "intel-ucode/amd-ucode (Proprietary, opcionales) condicionados por CPU "
+    "(máximo uno en hardware físico; ninguno en invitados). No es un perfil "
+    "FOSS-only efectivo."
 )
 GPU_VENDORS = ("amd", "intel", "nvidia")
 COMPUTE_STACKS = ("rocm", "cuda", "oneapi")
@@ -492,6 +499,7 @@ def validate_profile_document(doc: dict, *, directory_name: str | None = None) -
         raise ProfileError("SCHEMA_TYPE", f"{pid}.packages: lista no vacía requerida")
     names: set[str] = set()
     non_foss = False
+    non_foss_names: set[str] = set()
     special_warning = kind == "gpu-compute"
     has_multilib = False
     for idx, pkg in enumerate(packages):
@@ -541,17 +549,22 @@ def validate_profile_document(doc: dict, *, directory_name: str | None = None) -
             )
         if pkg["license_class"] in NONFREE_CLASSES:
             non_foss = True
+            non_foss_names.add(pname)
             special_warning = True
         if pkg["source"] in ("multilib", "upstream"):
             special_warning = True
             if pkg["source"] == "multilib":
                 has_multilib = True
 
-    if kind == "base" and non_foss:
-        raise ProfileError(
-            "BASE_NONFREE_FORBIDDEN",
-            f"{pid}: el perfil Base es FOSS-first y no admite paquetes Mixed/Proprietary",
-        )
+    if kind == "base":
+        disallowed = sorted(non_foss_names - BASE_NONFREE_EXCEPTIONS)
+        if disallowed:
+            raise ProfileError(
+                "BASE_NONFREE_FORBIDDEN",
+                f"{pid}: Mixed/Proprietary solo se admite en Base para las excepciones "
+                f"de firmware/microcódigo documentadas ({sorted(BASE_NONFREE_EXCEPTIONS)}); "
+                f"rechazados {disallowed}",
+            )
     if special_warning and not doc["warnings"]:
         raise ProfileError(
             "WARNINGS_REQUIRED",
@@ -772,8 +785,8 @@ def composition_scope_note() -> str:
 def catalog_composition(catalog: dict[str, dict]) -> dict[str, int]:
     """Conteo real de clases de licencia del catálogo (clases inválidas → Unknown).
 
-    El catálogo no contiene firmware/microcódigo ni dependencias de PKGBUILD
-    (p. ej. linux-firmware vía zankouria-base): ver COMPOSITION_SCOPE_NOTE.
+    El catálogo incluye firmware/microcódigo y dependencias de sistema de Base
+    con su clase real (Mixed/Proprietary/FOSS): ver COMPOSITION_SCOPE_NOTE.
     """
     counts = {label: 0 for label in LICENSE_CLASSES}
     if not isinstance(catalog, dict):
@@ -801,6 +814,7 @@ def license_composition(
     default_counts = {label: 0 for label in LICENSE_CLASSES}
     nonfree_packages: list[dict] = []
     unknown_packages: list[str] = []
+    declared_names: list[str] = []
     packages = profile.get("packages") if isinstance(profile, dict) else None
     if not isinstance(packages, list):
         packages = []
@@ -810,6 +824,7 @@ def license_composition(
             continue
         raw_name = pkg.get("name")
         name = raw_name if isinstance(raw_name, str) else str(raw_name or "")
+        declared_names.append(name)
         entry = cat.get(name) if isinstance(cat.get(name), dict) else None
         label = entry.get("license_class") if entry is not None else None
         if label not in counts:
@@ -851,6 +866,13 @@ def license_composition(
         classification = "FOSS-only"
     else:
         classification = "/".join(parts) if parts else "Unknown"
+    includes_firmware_microcode = any(
+        name in FIRMWARE_MICROCODE_PACKAGES or name.startswith("linux-firmware-")
+        for name in declared_names
+    )
+    includes_system_dependencies = any(
+        name in SYSTEM_DEPENDENCY_PACKAGES for name in declared_names
+    )
     return {
         "counts": counts,
         "default_counts": default_counts,
@@ -863,8 +885,8 @@ def license_composition(
         "unknown_packages": unknown_packages,
         "scope": "manifest-declared",
         "declared_only": True,
-        "includes_system_dependencies": False,
-        "includes_firmware_microcode": False,
+        "includes_system_dependencies": includes_system_dependencies,
+        "includes_firmware_microcode": includes_firmware_microcode,
         "caveats": caveats,
         "scope_note": COMPOSITION_SCOPE_NOTE,
     }
@@ -880,6 +902,20 @@ def load_installed_system(root: Path | str | None = None) -> tuple[dict[str, dic
             "instala el paquete zankouria-profiles o usa --profiles-root",
         )
     return validate_all(base, base / "catalog" / "verified-packages.yaml")
+
+
+def _is_base_consent_exempt(name: str, item: dict) -> bool:
+    """Excepción Base FOSS_POLICY: firmware/microcódigo obligatorio de Base.
+
+    Se inventaría como Mixed/Proprietary y no se etiqueta FOSS; no exige el
+    consentimiento opt-in de perfiles porque Base siempre se instala. Los
+    microcódigos opcionales seleccionados explícitamente sí lo exigen.
+    """
+    return (
+        name in BASE_NONFREE_EXCEPTIONS
+        and "base" in (item.get("profiles") or [])
+        and item.get("role") in ("required", "recommended")
+    )
 
 
 def resolve_profiles(
@@ -1108,22 +1144,24 @@ def resolve_profiles(
             "license_raw": item["license_raw"],
             "justification": item["justification"],
             "profiles": item["profiles"],
+            "consent_required": not _is_base_consent_exempt(item["name"], item),
         }
         for item in package_details
         if item["selected"] and item["license_class"] in NONFREE_CLASSES
     ]
+    consent_packages = [pkg for pkg in nonfree_packages if pkg["consent_required"]]
     consent_reasons: list[str] = []
-    if nonfree_packages:
+    if consent_packages:
         consent_reasons.append(
             "paquetes Mixed/Proprietary seleccionados requieren consentimiento explícito: "
-            + ", ".join(pkg["name"] for pkg in nonfree_packages)
+            + ", ".join(pkg["name"] for pkg in consent_packages)
         )
     for addon in gpu_addons:
         if addon["requires_explicit_consent"]:
             consent_reasons.append(
                 f"add-on GPU {addon['id']} requiere consentimiento explícito"
             )
-    requires_consent = bool(nonfree_packages) or any(
+    requires_consent = bool(consent_packages) or any(
         addon["requires_explicit_consent"] for addon in gpu_addons
     )
 
@@ -1228,8 +1266,8 @@ def resolve_profiles(
         "requires_explicit_consent": requires_consent,
         "consent": {
             "required": requires_consent,
-            "mixed": license_summary["Mixed"] > 0,
-            "proprietary": license_summary["Proprietary"] > 0,
+            "mixed": any(pkg["license_class"] == "Mixed" for pkg in consent_packages),
+            "proprietary": any(pkg["license_class"] == "Proprietary" for pkg in consent_packages),
             "reasons": consent_reasons,
         },
         "consent_reasons": consent_reasons,
@@ -1630,29 +1668,31 @@ def build_plan(
             "license_raw": item["license_raw"],
             "justification": item["justification"],
             "profiles": item["profiles"],
+            "consent_required": not _is_base_consent_exempt(item["name"], item),
         }
         for item in selected_available
         if item["license_class"] in NONFREE_CLASSES
     ]
+    consent_packages = [pkg for pkg in nonfree_packages if pkg["consent_required"]]
     active_gpu_addons = [
         addon for addon in base["gpu_addons"] if addon["id"] in base["profiles"]
     ]
     consent_reasons: list[str] = []
-    if nonfree_packages:
+    if consent_packages:
         consent_reasons.append(
             "paquetes Mixed/Proprietary seleccionados requieren consentimiento explícito: "
-            + ", ".join(pkg["name"] for pkg in nonfree_packages)
+            + ", ".join(pkg["name"] for pkg in consent_packages)
         )
     for addon in active_gpu_addons:
         if addon["requires_explicit_consent"]:
             consent_reasons.append(
                 f"add-on GPU {addon['id']} requiere consentimiento explícito"
             )
-    requires_consent = bool(nonfree_packages) or any(
+    requires_consent = bool(consent_packages) or any(
         addon["requires_explicit_consent"] for addon in active_gpu_addons
     )
-    mixed_present = license_summary["Mixed"] > 0
-    proprietary_present = license_summary["Proprietary"] > 0
+    mixed_present = any(pkg["license_class"] == "Mixed" for pkg in consent_packages)
+    proprietary_present = any(pkg["license_class"] == "Proprietary" for pkg in consent_packages)
 
     # Tamaño de paquetes a instalar (o del conjunto si installed desconocido).
     target_names = to_install if installed_known else available_pacman
@@ -1743,14 +1783,12 @@ def build_plan(
             },
             "consent_reasons": consent_reasons,
             "mixed_packages": sorted(
-                item["name"]
-                for item in selected_available
-                if item["license_class"] == "Mixed"
+                pkg["name"] for pkg in consent_packages if pkg["license_class"] == "Mixed"
             ),
             "proprietary_packages": sorted(
-                item["name"]
-                for item in selected_available
-                if item["license_class"] == "Proprietary"
+                pkg["name"]
+                for pkg in consent_packages
+                if pkg["license_class"] == "Proprietary"
             ),
             "multilib": {
                 "required": multilib_required,
@@ -2118,9 +2156,15 @@ def _record_problem(record, pid: str, profile: dict, catalog: dict[str, dict]) -
         for name in roles[role]:
             if name not in packages:
                 return f"package_roles.{role} contiene {name!r} ausente de packages"
+    role_of = {n: role for role in ROLES for n in roles[role]}
     for name in packages:
         entry = catalog.get(name)
         if entry is None:
+            continue
+        if name in BASE_NONFREE_EXCEPTIONS and role_of.get(name) in (
+            "required",
+            "recommended",
+        ):
             continue
         if entry["license_class"] == "Mixed" and not record["consent"]["mixed_accepted"]:
             return f"paquete Mixed {name!r} sin consentimiento mixed_accepted"

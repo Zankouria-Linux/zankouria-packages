@@ -49,10 +49,9 @@ INSTALL_ROOT = Path("usr/share/zankouria/profiles")
 LICENSE_FILE = Path("usr/share/licenses/zankouria-profiles/NOTICE")
 
 # Hash final del validador empaquetado en snapshot-manifest.json
-# (ciclo product-maturity-2026-12-17, rama next/system-doctor-pacman-diagnostics;
-# base previa 2f6ee31f5f84abf2fb633d5dcf13ceaa428ab40d).
+# (post-integración + cierre M-11, rama next/m11-catalog).
 EXPECTED_AGENT8_VALIDATOR_SHA256 = (
-    "dfd4a413be18b2dbea0fe9766492e88b92f7884125fd56c541e0fbc466770502"
+    "b881e215b06feacb1fa5bd3e6d650ed73cab020b1f90da82842570877ab0fbf7"
 )
 EXPECTED_PROVENANCE_COMMITS = {
     "04": "3775adc7a49bcce0dc9975e6010b95aad1f43ce7",
@@ -829,7 +828,7 @@ print(json.dumps({
         self.assertEqual(
             result["validator_file"], str((self.installed / "validate_profiles.py").resolve())
         )
-        self.assertEqual(result["catalog_count"], 254)
+        self.assertEqual(result["catalog_count"], 260)
         self.assertEqual(result["profiles"], sorted(EXPECTED_PROFILES))
         self.assertTrue(result["plan_ok"], result["plan_issues"])
         self.assertEqual(result["plan_kind"], "zankouria.profile.plan")
@@ -873,14 +872,11 @@ print(json.dumps({
         self.assertEqual(pending, [])
         self.assertEqual(files, [entry["path"] for entry in self.manifest["files"]])
 
-        # Archivo externo añadido ausente en pre-integración: pendiente válido.
-        root = fresh("pending-added")
-        (root / "ai-ml" / "subprofiles.yaml").unlink()
-        pending, _ = local_sync_state(self.manifest, root=root)
-        self.assertEqual(pending, ["ai-ml/subprofiles.yaml"])
+        assert self.manifest["provenance"]["sources"] == []
+        assert self.manifest["provenance"]["external_changes"] == {}
 
         cases = {
-            "own-missing": lambda r: (r / "base" / "profile.yaml").unlink(),
+            "missing": lambda r: (r / "ai-ml" / "subprofiles.yaml").unlink(),
             "own-modified": lambda r: (r / "base" / "profile.yaml").write_text(
                 "x\n", encoding="utf-8"
             ),
@@ -892,10 +888,9 @@ print(json.dumps({
             "external-new-diff": lambda r: (r / "ai-ml" / "subprofiles.yaml").write_text(
                 "distinto\n", encoding="utf-8"
             ),
-            "external-modified-diff": lambda r: (r / "README.md").write_text(
+            "readme-diff": lambda r: (r / "README.md").write_text(
                 "ni base ni snapshot\n", encoding="utf-8"
             ),
-            "external-modified-missing": lambda r: (r / "README.md").unlink(),
         }
         for name, mutate in cases.items():
             with self.subTest(case=name):
@@ -906,7 +901,17 @@ print(json.dumps({
 
         entry_map = {entry["path"]: entry for entry in self.manifest["files"]}
         bad = json.loads(json.dumps(self.manifest))
-        bad["provenance"]["external_changes"]["README.md"]["snapshot_sha256"] = "0" * 64
+        bad["provenance"]["schema_version"] = 0
+        with self.assertRaises(AssertionError):
+            validate_provenance(bad, entry_map)
+        bad = json.loads(json.dumps(self.manifest))
+        bad["provenance"]["external_changes"]["README.md"] = {
+            "agent": "10",
+            "commit": "0" * 40,
+            "change": "modified",
+            "base_sha256": "0" * 64,
+            "snapshot_sha256": "0" * 64,
+        }
         with self.assertRaises(AssertionError):
             validate_provenance(bad, entry_map)
         bad = json.loads(json.dumps(self.manifest))

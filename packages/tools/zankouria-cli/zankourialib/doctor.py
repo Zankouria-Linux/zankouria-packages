@@ -22,19 +22,25 @@ ERROR = "ERROR"
 
 STATUS_LABELS = {0: "OK", 1: "DEGRADED", 2: "BROKEN"}
 _UNSET = object()
+_FIRMWARE_MICROCODE_PACKAGES = frozenset({"linux-firmware", "intel-ucode", "amd-ucode"})
+_SYSTEM_DEPENDENCY_PACKAGES = frozenset(
+    {"networkmanager", "wpa_supplicant", "bluez", "bluez-utils", "plasma-nm", "bluedevil"}
+)
 _COMPOSITION_SCOPE_NOTE = (
     "Alcance de la composición: solo paquetes declarados en el manifiesto/catálogo; "
-    "no incluye dependencias del sistema/PKGBUILD, firmware ni microcódigo "
-    "(p. ej. linux-firmware y deps de red/Bluetooth de zankouria-base, excepción "
-    "de firmware no FOSS documentada en FOSS_POLICY; intel-ucode/amd-ucode se "
-    "seleccionan por CPU en los instaladores y no están en el catálogo)."
+    "Base declara explícitamente las dependencias de sistema de zankouria-base, "
+    "linux-firmware (Mixed, excepción de firmware FOSS_POLICY) y los microcódigos "
+    "condicionales intel-ucode/amd-ucode (Proprietary; máximo uno por CPU en "
+    "hardware físico, ninguno en invitados). No resuelve el cierre transitivo de "
+    "pacman ni dependencias no declaradas; no etiqueta como FOSS lo Mixed/Proprietary."
 )
 _BASE_COMPOSITION_CAVEAT = (
-    "Base declara 9 paquetes FOSS en el manifiesto, pero zankouria-base depende "
-    "de linux-firmware (firmware por fabricante Mixed/Propietario; excepción "
-    "documentada en FOSS_POLICY) y de NetworkManager/Wi-Fi/Bluetooth; los "
-    "microcódigos se eligen por CPU en el instalador. No es un perfil "
-    "totalmente FOSS en la práctica."
+    "Base declara las dependencias reales de zankouria-base: 14 paquetes FOSS y "
+    "linux-firmware (Mixed: firmware por fabricante con licencias no libres/WHENCE; "
+    "excepción documentada en FOSS_POLICY), y ofrece microcódigos "
+    "intel-ucode/amd-ucode (Proprietary, opcionales) condicionados por CPU "
+    "(máximo uno en hardware físico; ninguno en invitados). No es un perfil "
+    "FOSS-only efectivo."
 )
 
 
@@ -71,6 +77,7 @@ def _fallback_composition(profile: dict, catalog: dict | None = None) -> dict:
     default_counts = {"FOSS": 0, "Mixed": 0, "Proprietary": 0, "Unknown": 0}
     nonfree: list[dict] = []
     unknown: list[str] = []
+    declared_names: list[str] = []
     packages = profile.get("packages") if isinstance(profile, dict) else None
     if not isinstance(packages, list):
         packages = []
@@ -79,6 +86,7 @@ def _fallback_composition(profile: dict, catalog: dict | None = None) -> dict:
         if not isinstance(pkg, dict):
             continue
         name = str(pkg.get("name", ""))
+        declared_names.append(name)
         entry = catalog.get(name) if isinstance(catalog.get(name), dict) else None
         cls = entry.get("license_class") if entry else None
         if cls not in counts:
@@ -117,6 +125,13 @@ def _fallback_composition(profile: dict, catalog: dict | None = None) -> dict:
         classification = "FOSS-only"
     else:
         classification = "/".join(parts) or "Unknown"
+    includes_firmware_microcode = any(
+        name in _FIRMWARE_MICROCODE_PACKAGES or name.startswith("linux-firmware-")
+        for name in declared_names
+    )
+    includes_system_dependencies = any(
+        name in _SYSTEM_DEPENDENCY_PACKAGES for name in declared_names
+    )
     return {
         "counts": counts,
         "default_counts": default_counts,
@@ -129,8 +144,8 @@ def _fallback_composition(profile: dict, catalog: dict | None = None) -> dict:
         "classification": classification,
         "scope": "manifest-declared",
         "declared_only": True,
-        "includes_system_dependencies": False,
-        "includes_firmware_microcode": False,
+        "includes_system_dependencies": includes_system_dependencies,
+        "includes_firmware_microcode": includes_firmware_microcode,
         "caveats": list(caveats),
         "scope_note": _COMPOSITION_SCOPE_NOTE,
     }
@@ -193,6 +208,23 @@ def _normalize_composition(profile: dict, comp: dict) -> dict:
         else:
             parts = [label for label in ("Mixed", "Proprietary", "Unknown") if counts[label]]
             classification = "/".join(parts) or "Unknown"
+    packages = profile.get("packages") if isinstance(profile, dict) else None
+    declared_names = [
+        str(pkg.get("name", ""))
+        for pkg in (packages if isinstance(packages, list) else [])
+        if isinstance(pkg, dict)
+    ]
+    includes_firmware_microcode = comp.get("includes_firmware_microcode")
+    if not isinstance(includes_firmware_microcode, bool):
+        includes_firmware_microcode = any(
+            name in _FIRMWARE_MICROCODE_PACKAGES or name.startswith("linux-firmware-")
+            for name in declared_names
+        )
+    includes_system_dependencies = comp.get("includes_system_dependencies")
+    if not isinstance(includes_system_dependencies, bool):
+        includes_system_dependencies = any(
+            name in _SYSTEM_DEPENDENCY_PACKAGES for name in declared_names
+        )
     return {
         "counts": counts,
         "default_counts": default_counts,
@@ -205,8 +237,8 @@ def _normalize_composition(profile: dict, comp: dict) -> dict:
         "classification": classification,
         "scope": str(comp.get("scope") or "manifest-declared"),
         "declared_only": True,
-        "includes_system_dependencies": False,
-        "includes_firmware_microcode": False,
+        "includes_system_dependencies": includes_system_dependencies,
+        "includes_firmware_microcode": includes_firmware_microcode,
         "caveats": caveats,
         "scope_note": str(comp.get("scope_note") or _COMPOSITION_SCOPE_NOTE),
     }
@@ -326,6 +358,12 @@ def _profiles_report(
             "foss_only": bool(comp["foss_only"]),
             "has_nonfree": bool(comp["has_nonfree"]),
             "classification": str(comp["classification"]),
+            "includes_system_dependencies": bool(
+                comp.get("includes_system_dependencies")
+            ),
+            "includes_firmware_microcode": bool(
+                comp.get("includes_firmware_microcode")
+            ),
             "caveats": list(comp.get("caveats") or []),
             "scope_note": str(comp.get("scope_note") or scope_note),
             "nonfree_packages": list(comp["nonfree_packages"]),

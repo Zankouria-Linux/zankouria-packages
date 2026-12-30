@@ -14,6 +14,7 @@ from pathlib import Path
 from . import __version__
 from .catalog import CatalogError, audit_catalog, catalog_to_tsv, load_catalog
 from .composition import CompositionError, build_composition
+from .gate import run_gate
 from .installed import InstalledError, load_installed_fixture, run_pacman_query
 from .profiles import (
     ProfileError,
@@ -172,6 +173,26 @@ def build_parser() -> argparse.ArgumentParser:
         help="timestamp UTC fijo YYYY-MM-DDTHH:MM:SSZ (o env SOURCE_DATE_EPOCH)",
     )
     p_sbom.add_argument("--output", help="JSON de salida (por defecto stdout)")
+
+    p_gate = sub.add_parser(
+        "gate",
+        help="gate L-14/SBOM fail-closed reproducible (exit 0/1/3)",
+    )
+    _add_composition_args(p_gate)
+    p_gate.add_argument(
+        "--timestamp",
+        help="timestamp UTC fijo YYYY-MM-DDTHH:MM:SSZ (o env SOURCE_DATE_EPOCH; obligatorio)",
+    )
+    p_gate.add_argument(
+        "--sbom-dir",
+        help="directorio opcional donde escribir los 3 SBOM reproducibles",
+    )
+    p_gate.add_argument(
+        "--allow-open-l14",
+        action="store_true",
+        help="permitir exit 0 con L-14 abierto (solo seguimiento, no release gate)",
+    )
+    p_gate.add_argument("--output", help="informe JSON del gate (por defecto stdout)")
     return parser
 
 
@@ -204,6 +225,31 @@ def main(argv: list[str] | None = None) -> int:
             validate_sbom_structure(doc, args.format)
             _write_output(to_json_text(doc), args.output)
             return 0
+        if args.command == "gate":
+            if args.timestamp is None and not os.environ.get("SOURCE_DATE_EPOCH"):
+                raise ValueError(
+                    "gate requiere --timestamp YYYY-MM-DDTHH:MM:SSZ o SOURCE_DATE_EPOCH "
+                    "para reproducibilidad"
+                )
+            timestamp = _timestamp(args.timestamp)
+            composition = _build_composition(args)
+            report, exit_code = run_gate(
+                composition,
+                catalog_path=args.catalog,
+                timestamp=timestamp,
+                sbom_dir=args.sbom_dir,
+                allow_open_l14=args.allow_open_l14,
+            )
+            _write_output(to_json_text(report), args.output)
+            if exit_code == 3:
+                sys.stderr.write(
+                    "gate blocked_l14 (fail-closed): L-14 abierto; "
+                    f"catalog_unknown={report['l14']['catalog_unknown_effective_count']} "
+                    f"composition_unknown={report['l14']['composition_unknown_count']}\n"
+                )
+            elif exit_code == 1:
+                sys.stderr.write(f"gate failed: {len(report['violations'])} violation(s)\n")
+            return exit_code
     except (
         CatalogError,
         ProfileError,

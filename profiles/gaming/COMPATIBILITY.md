@@ -148,10 +148,12 @@ Evidencia cruda en `agent-08-evidence/`.
 - Anti-cheat de kernel y DRM de terceros pueden impedir juegos concretos;
   este perfil no garantiza compatibilidad de títulos ni rendimiento.
 - Las pruebas de contrato/resolvedor son estáticas e incluyen simulación de
-  `pacman.conf` sin `[multilib]`. Se ejecutó una sonda Vulkan de solo lectura
-  (`vulkaninfo --summary`) con éxito en host físico AMD Radeon RX 9070 XT
-  (driver `amdgpu`, RADV/Mesa 26.3.2); no se probaron Steam, Proton, juegos
-  reales, GPUs NVIDIA/Intel físicas ni anti-cheat.
+  `pacman.conf` sin `[multilib]`. La evidencia funcional acotada del ciclo
+  (host CachyOS 2026-12-29, `14-hardware-functional-validation.md`) registra
+  render Vulkan básico con `vkcube` (2 frames, RADV GFX1201) y cómputo HIP
+  `vecadd` en AMD RX 9070 XT; es evidencia de host de pruebas, no de la ISO
+  Zankouria ni de una instalación Zankouria. No se probaron Steam, Proton,
+  juegos reales, GPUs NVIDIA/Intel físicas ni anti-cheat.
 - NTSync (`ntsync-autoload`) depende de que el kernel exponga el módulo;
   no se asume disponible en todo kernel.
 - Las versiones son una foto del 2026-12-17; Arch es rolling y pueden cambiar

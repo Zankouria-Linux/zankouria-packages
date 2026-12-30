@@ -21,9 +21,15 @@ BASE_PACKAGES = {
     "systemd",
     "pacman",
     "networkmanager",
+    "wpa_supplicant",
+    "bluez",
+    "bluez-utils",
+    "plasma-nm",
+    "bluedevil",
     "sudo",
     "zankouria-base",
     "zankouria-cli",
+    "linux-firmware",
 }
 
 

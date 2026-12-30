@@ -1,9 +1,12 @@
 schema_version: '1.0'
-checked_at: '2026-12-17'
+checked_at: '2026-12-29'
 sources:
 - name: Arch Linux official package API (search/json)
   url: https://archlinux.org/packages/search/json/
   accessed: '2026-12-17'
+- name: Arch Linux official package API (search/json) — verificación M-11 firmware/microcódigo/deps base
+  url: https://archlinux.org/packages/search/json/
+  accessed: '2026-12-29'
 - name: zankouria-packages/zankouria-branding PKGBUILDs locales (main packages 2f6aa02,
     branding 5e2d9e1)
   url: https://github.com/Zankouria-Linux/zankouria-packages
@@ -13,6 +16,20 @@ sources:
   url: https://raw.githubusercontent.com/sudo-project/sudo/main/LICENSE.md
   accessed: '2026-12-17'
 packages:
+- name: amd-ucode
+  source: core
+  license_class: Proprietary
+  license_raw:
+  - LicenseRef-amd-ucode
+  version_checked: 20261224-1
+  checked_at: '2026-12-29'
+  url: https://archlinux.org/packages/core/any/amd-ucode/
+  installed_size_bytes: 617401
+  notes: 'API Arch 2026-12-29: LicenseRef-amd-ucode es aviso propietario AMD
+    (redistribución binaria sin modificar; no FOSS). Microcódigo AMD para CPU
+    AuthenticAMD en hardware físico; el instalador/ucode-select instala como
+    máximo uno según CPU y ninguno en invitados. Clasificación Proprietary;
+    cierre SBOM ZK-022 pendiente.'
 - name: amdsmi
   source: extra
   license_class: FOSS
@@ -41,15 +58,21 @@ packages:
   source: core
   license_class: FOSS
   license_raw:
-  - GPL2
-  - GPL3
-  - custom
+  - GPL-2.0-or-later
+  - GPL-3.0-or-later WITH Autoconf-exception-3.0
   version_checked: 2.73-1
-  checked_at: '2026-12-17'
+  checked_at: '2026-12-29'
   url: https://archlinux.org/packages/core/any/autoconf/
   installed_size_bytes: 2359671
-  notes: GPL-2.0-or-later/GPL-3.0-or-later con excepción de autoconf; campo Arch custom
-    por elección GPL2/GPL3.
+  notes: >-
+    Normalizado 2026-12-29 con evidencia upstream: README de autoconf 2.73
+    declara GPLv3+ y COPYING.EXCEPTION (Autoconf Configure Script Exception
+    3.0); algunos archivos de lib/Autom4te y build-aux son GPLv2+. Arch
+    GPL2/GPL3/custom se mapea a GPL-2.0-or-later y
+    GPL-3.0-or-later WITH Autoconf-exception-3.0. Evidencia:
+    https://ftp.gnu.org/pub/gnu/autoconf/autoconf-2.73.tar.xz
+    (sha256 9fd672b1c8425fac2fa67fa0477b990987268b90ff36d5f016dae57be0d6b52e)
+    y agente-09-evidence/upstream/licenses/autoconf-*.
 - name: automake
   source: core
   license_class: FOSS
@@ -99,6 +122,18 @@ packages:
   installed_size_bytes: 45888135
   notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
     de auditoría SBOM ZK-022.
+- name: bluedevil
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-or-later
+  version_checked: 1:6.8.4-1
+  checked_at: '2026-12-29'
+  url: https://archlinux.org/packages/extra/x86_64/bluedevil/
+  installed_size_bytes: 2849607
+  notes: API Arch 2026-12-29; integración Bluetooth de KDE Plasma; dependencia
+    real de zankouria-base reflejada en el manifiesto Base. Cierre SBOM ZK-022
+    pendiente.
 - name: bluez
   source: extra
   license_class: FOSS
@@ -333,13 +368,18 @@ packages:
   license_raw:
   - BSD-2-Clause
   - BSD-3-Clause
-  - LicenseRef-Reshade
   version_checked: 3.17.1-1
-  checked_at: '2026-12-17'
+  checked_at: '2026-12-29'
   url: https://archlinux.org/packages/extra/x86_64/gamescope/
   installed_size_bytes: 4820109
-  notes: Incluye LicenseRef-Reshade; ReShade declara BSD-3-Clause (API GitHub crosire/reshade,
-    2026-12-17).
+  notes: >-
+    Normalizado 2026-12-29 con evidencia upstream: LICENSE en tag 3.17.1 tiene
+    BSD-2-Clause (Valve/NVIDIA), BSD-3-Clause (OpenColorIO) y Licencia ReShade
+    (seccion Reshade effects compiler, BSD-3-Clause; LICENSE.md de
+    Joshua-Ashton/reshade). LicenseRef-Reshade se mapea a BSD-3-Clause ya
+    presente. Arch 3.17.4 anade MIT por wlroots, no aplica a 3.17.1 catalogada.
+    Evidencia: https://raw.githubusercontent.com/ValveSoftware/gamescope/3.17.1/LICENSE
+    y agente-09-evidence/upstream/licenses/.
 - name: gcc
   source: core
   license_class: FOSS
@@ -706,39 +746,68 @@ packages:
   installed_size_bytes: 2857043
   notes: Licencia propietaria Intel (LicenseRef-Intel-EULA-Developer-Tools / LicenseRef-Intel-Simplified);
     no es FOSS; no incluida en add-on Intel por defecto.
+- name: intel-ucode
+  source: extra
+  license_class: Proprietary
+  license_raw:
+  - custom
+  version_checked: 20261110-1
+  checked_at: '2026-12-29'
+  url: https://archlinux.org/packages/extra/any/intel-ucode/
+  installed_size_bytes: 35992205
+  notes: 'API Arch 2026-12-29: campo custom = LICENSE propietaria Intel
+    (redistribución binaria sin modificar, sin ingeniería inversa; no FOSS).
+    Microcódigo Intel para CPU GenuineIntel en hardware físico; el
+    instalador/ucode-select instala como máximo uno según CPU y ninguno en
+    invitados. Clasificación Proprietary; cierre SBOM ZK-022 pendiente.'
 - name: jdk-openjdk
   source: extra
   license_class: FOSS
   license_raw:
-  - LicenseRef-Java
+  - GPL-2.0-only WITH Classpath-exception-2.0
   version_checked: 27.0.1.1.u4-1
-  checked_at: '2026-12-17'
+  checked_at: '2026-12-29'
   url: https://archlinux.org/packages/extra/x86_64/jdk-openjdk/
   installed_size_bytes: 632264278
-  notes: Campo Arch LicenseRef-Java; OpenJDK GPL-2.0-only con Classpath exception
-    verificado en openjdk/jdk LICENSE (2026-12-17).
+  notes: >-
+    Normalizado 2026-12-29: LicenseRef-Java de Arch corresponde a OpenJDK GPLv2
+    only con CLASSPATH EXCEPTION (LICENSE de openjdk/jdk27u tag
+    jdk-27.0.1.1+4; ADDITIONAL_LICENSE_INFO aclara que programas
+    independientes como Apache-2.0/FreeType conservan su licencia FOSS).
+    Evidencia: https://raw.githubusercontent.com/openjdk/jdk27u/jdk-27.0.1.1+4/LICENSE
+    y agente-09-evidence/upstream/licenses/openjdk-*.
 - name: jdk17-openjdk
   source: extra
   license_class: FOSS
   license_raw:
-  - LicenseRef-Java
+  - GPL-2.0-only WITH Classpath-exception-2.0
   version_checked: 17.0.21.1.u2-1
-  checked_at: '2026-12-17'
+  checked_at: '2026-12-29'
   url: https://archlinux.org/packages/extra/x86_64/jdk17-openjdk/
   installed_size_bytes: 444920066
-  notes: Campo Arch LicenseRef-Java; OpenJDK GPL-2.0-only con Classpath exception
-    verificado en openjdk/jdk LICENSE (2026-12-17).
+  notes: >-
+    Normalizado 2026-12-29: LicenseRef-Java de Arch corresponde a OpenJDK GPLv2
+    only con CLASSPATH EXCEPTION (LICENSE de openjdk/jdk17u tag
+    jdk-17.0.21.1+2; ADDITIONAL_LICENSE_INFO aclara que programas
+    independientes como Apache-2.0/FreeType conservan su licencia FOSS).
+    Evidencia: https://raw.githubusercontent.com/openjdk/jdk17u/jdk-17.0.21.1+2/LICENSE
+    y agente-09-evidence/upstream/licenses/openjdk-*.
 - name: jdk21-openjdk
   source: extra
   license_class: FOSS
   license_raw:
-  - LicenseRef-Java
+  - GPL-2.0-only WITH Classpath-exception-2.0
   version_checked: 21.0.13.1.u2-1
-  checked_at: '2026-12-17'
+  checked_at: '2026-12-29'
   url: https://archlinux.org/packages/extra/x86_64/jdk21-openjdk/
   installed_size_bytes: 529884709
-  notes: Campo Arch LicenseRef-Java; OpenJDK GPL-2.0-only con Classpath exception
-    verificado en openjdk/jdk LICENSE (2026-12-17).
+  notes: >-
+    Normalizado 2026-12-29: LicenseRef-Java de Arch corresponde a OpenJDK GPLv2
+    only con CLASSPATH EXCEPTION (LICENSE de openjdk/jdk21u tag
+    jdk-21.0.13.1+2; ADDITIONAL_LICENSE_INFO aclara que programas
+    independientes como Apache-2.0/FreeType conservan su licencia FOSS).
+    Evidencia: https://raw.githubusercontent.com/openjdk/jdk21u/jdk-21.0.13.1+2/LICENSE
+    y agente-09-evidence/upstream/licenses/openjdk-*.
 - name: jq
   source: extra
   license_class: FOSS
@@ -787,13 +856,16 @@ packages:
   source: extra
   license_class: FOSS
   license_raw:
-  - LicenseRef-JupyterLab
+  - BSD-3-Clause
   version_checked: 4.7.0-1
-  checked_at: '2026-12-17'
+  checked_at: '2026-12-29'
   url: https://archlinux.org/packages/extra/any/jupyterlab/
   installed_size_bytes: 38129097
-  notes: Campo Arch LicenseRef-JupyterLab; upstream BSD-3-Clause verificado en jupyterlab/jupyterlab
-    LICENSE (2026-12-17).
+  notes: >-
+    Normalizado 2026-12-29: LicenseRef-JupyterLab corresponde a BSD-3-Clause
+    (Copyright 2015-2026 Project Jupyter Contributors; PKGBUILD instala
+    LICENSE). Evidencia:
+    https://raw.githubusercontent.com/jupyterlab/jupyterlab/v4.7.0/LICENSE.
 - name: just
   source: extra
   license_class: FOSS
@@ -977,6 +1049,20 @@ packages:
   installed_size_bytes: 159131727
   notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
     de auditoría SBOM ZK-022.
+- name: linux-firmware
+  source: core
+  license_class: Mixed
+  license_raw:
+  - CC0-1.0
+  version_checked: 20261224-1
+  checked_at: '2026-12-29'
+  url: https://archlinux.org/packages/core/any/linux-firmware/
+  installed_size_bytes: 0
+  notes: 'API Arch 2026-12-29: CC0-1.0 es solo la licencia del meta vacío; los
+    splits linux-firmware-* incluyen firmware con licencias por fabricante
+    (WHENCE, LicenseRef-* propietarias/restrictivas) y algunas GPL/Apache/BSD.
+    Clase Mixed por contenido real (no FOSS); dependencia real de zankouria-base
+    (excepción de firmware FOSS_POLICY). Cierre SBOM ZK-022 pendiente.'
 - name: linux-headers
   source: core
   license_class: FOSS
@@ -1253,12 +1339,17 @@ packages:
   license_class: FOSS
   license_raw:
   - Apache-2.0
-  - LicenseRef-vim
+  - Vim
   version_checked: 0.13.0-1
-  checked_at: '2026-12-17'
+  checked_at: '2026-12-29'
   url: https://archlinux.org/packages/extra/x86_64/neovim/
   installed_size_bytes: 33585263
-  notes: 'Incluye LicenseRef-vim: Vim License (FOSS, compatible GPL).'
+  notes: >-
+    Normalizado 2026-12-29: LICENSE.txt v0.13.0 declara Apache-2.0 excepto
+    partes contribuidas bajo Vim License (texto Vim incluido); LicenseRef-vim
+    se mapea a SPDX Vim. PKGBUILD usa USE_BUNDLED=OFF y librerias externas
+    del sistema. Evidencia:
+    https://raw.githubusercontent.com/neovim/neovim/v0.13.0/LICENSE.txt.
 - name: networkmanager
   source: extra
   license_class: FOSS
@@ -1447,10 +1538,15 @@ packages:
   - LicenseRef-Public-Domain
   - MIT
   version_checked: 10.6p2-1
-  checked_at: '2026-12-17'
+  checked_at: '2026-12-29'
   url: https://archlinux.org/packages/core/x86_64/openssh/
   installed_size_bytes: 7092155
-  notes: Incluye LicenseRef-Public-Domain; componentes de dominio público/BSD/ISC/MIT.
+  notes: >-
+    Normalizado 2026-12-29: LICENCE 10.6p2 declara componentes BSD/ISC/MIT y
+    Rijndael (seccion 4) colocado explicitamente en dominio publico; token
+    LicenseRef-Public-Domain aceptado en allowlist FOSS exacta de classify.py
+    (sin aceptar otros LicenseRef-*). Evidencia:
+    https://raw.githubusercontent.com/openssh/openssh-portable/V_10_6_P2/LICENCE.
 - name: pacman
   source: core
   license_class: FOSS
@@ -1518,6 +1614,18 @@ packages:
   installed_size_bytes: 44366611
   notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
     de auditoría SBOM ZK-022.
+- name: plasma-nm
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - GPL-2.0-or-later
+  version_checked: 6.8.4-1
+  checked_at: '2026-12-29'
+  url: https://archlinux.org/packages/extra/x86_64/plasma-nm/
+  installed_size_bytes: 14936691
+  notes: API Arch 2026-12-29; applet KDE Plasma para NetworkManager; dependencia
+    real de zankouria-base reflejada en el manifiesto Base. Cierre SBOM ZK-022
+    pendiente.
 - name: plasma-workspace
   source: extra
   license_class: FOSS
@@ -1815,10 +1923,17 @@ packages:
   - OFL-1.1
   - PSF-2.0
   version_checked: 3.11.2-1
-  checked_at: '2026-12-17'
+  checked_at: '2026-12-29'
   url: https://archlinux.org/packages/extra/x86_64/python-matplotlib/
   installed_size_bytes: 34026655
-  notes: Incluye LicenseRef-Public-Domain; componentes MIT/PSF/BSD/OFL/CC0/Bitstream.
+  notes: >-
+    Normalizado 2026-12-29: LICENSE/ (Matplotlib License Agreement)
+    corresponde a PSF-2.0; LICENSE_FREETYPE:43 documenta el modulo MD5 en
+    dominio publico, justificando LicenseRef-Public-Domain en la allowlist FOSS
+    exacta; LICENSE/* incluye componentes MIT/CC0/OFL/Bitstream y
+    Apache-2.0/FTL-GPLv2/BaKoMa/Yorick. Evidencia:
+    https://api.github.com/repos/matplotlib/matplotlib/contents/LICENSE?ref=v3.11.2
+    y agente-09-evidence/upstream/licenses/matplotlib-LICENSE*.
 - name: python-ml-dtypes
   source: extra
   license_class: FOSS
@@ -1857,13 +1972,16 @@ packages:
   source: extra
   license_class: FOSS
   license_raw:
-  - custom
+  - BSD-3-Clause
   version_checked: 2.5.5-1
-  checked_at: '2026-12-17'
+  checked_at: '2026-12-29'
   url: https://archlinux.org/packages/extra/x86_64/python-numpy/
   installed_size_bytes: 51997158
-  notes: Campo Arch custom; NumPy BSD-3-Clause verificado en numpy/numpy LICENSE.txt
-    (2026-12-17).
+  notes: >-
+    Normalizado 2026-12-29: campo Arch custom corresponde a NumPy BSD-3-Clause
+    (3 condiciones; LICENSE.txt v2.5.5 y PKGBUILD instala LICENSE.txt). Arch
+    2.6.0 mantiene license=custom. Evidencia:
+    https://raw.githubusercontent.com/numpy/numpy/v2.5.5/LICENSE.txt.
 - name: python-onnxruntime-cpu
   source: extra
   license_class: FOSS
@@ -2525,12 +2643,16 @@ packages:
   source: core
   license_class: FOSS
   license_raw:
-  - LicenseRef-Sqlite
+  - blessing
   version_checked: 3.55.0-1
-  checked_at: '2026-12-17'
+  checked_at: '2026-12-29'
   url: https://archlinux.org/packages/core/x86_64/sqlite/
   installed_size_bytes: 16502731
-  notes: 'LicenseRef-Sqlite: SQLite es dominio público (blessing oficial).'
+  notes: >-
+    Normalizado 2026-12-29: LicenseRef-Sqlite corresponde a dominio publico;
+    SPDX blessing (SQLite Blessing) es el identificador exacto. Evidencia:
+    https://www.sqlite.org/copyright.html, license.txt de Arch sqlite y
+    https://spdx.org/licenses/blessing.json.
 - name: sqlitebrowser
   source: extra
   license_class: FOSS
@@ -2567,13 +2689,19 @@ packages:
   source: core
   license_class: FOSS
   license_raw:
-  - custom
+  - ISC
+  - BSD-3-Clause
+  - BSD-2-Clause
+  - Zlib
   version_checked: 1.9.17.p2-7
-  checked_at: '2026-12-17'
+  checked_at: '2026-12-29'
   url: https://archlinux.org/packages/core/x86_64/sudo/
   installed_size_bytes: 8232381
-  notes: Campo Arch custom; licencia ISC-style verificada en sudo-project/sudo LICENSE.md
-    (2026-12-17).
+  notes: >-
+    Normalizado 2026-12-29: LICENSE.md de sudo 1.9.17p2 declara licencia
+    principal ISC y componentes embebidos ISC/BSD-3-Clause/BSD-2-Clause/Zlib
+    (redblack.c permisiva BSD-like); campo Arch custom. Evidencia:
+    https://raw.githubusercontent.com/sudo-project/sudo/main/LICENSE.md.
 - name: systemd
   source: core
   license_class: FOSS
@@ -2672,12 +2800,16 @@ packages:
   source: extra
   license_class: FOSS
   license_raw:
-  - custom:vim
+  - Vim
   version_checked: 9.2.1453-1
-  checked_at: '2026-12-17'
+  checked_at: '2026-12-29'
   url: https://archlinux.org/packages/extra/x86_64/vim/
   installed_size_bytes: 5675877
-  notes: 'custom:vim: Vim License (FOSS, compatible GPL). Arch flag_date=2026-12-03T01:02:31.809Z.'
+  notes: >-
+    Normalizado 2026-12-29: custom:vim corresponde a Vim License; SPDX Vim
+    coincide con vim/vim v9.2.1453 LICENSE. Arch flag_date=2026-12-03. Evidencia:
+    https://raw.githubusercontent.com/vim/vim/v9.2.1453/LICENSE y
+    https://spdx.org/licenses/Vim.json.
 - name: vkd3d
   source: extra
   license_class: FOSS
@@ -2856,6 +2988,18 @@ packages:
   installed_size_bytes: 1389188
   notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
     de auditoría SBOM ZK-022.
+- name: wpa_supplicant
+  source: core
+  license_class: FOSS
+  license_raw:
+  - BSD-3-Clause
+  version_checked: 2:2.12.2-1
+  checked_at: '2026-12-29'
+  url: https://archlinux.org/packages/core/x86_64/wpa_supplicant/
+  installed_size_bytes: 8686193
+  notes: API Arch 2026-12-29; backend Wi-Fi WPA/WPA2/WPA3 de NetworkManager;
+    dependencia real de zankouria-base reflejada en el manifiesto Base. Cierre
+    SBOM ZK-022 pendiente.
 - name: yq
   source: extra
   license_class: FOSS

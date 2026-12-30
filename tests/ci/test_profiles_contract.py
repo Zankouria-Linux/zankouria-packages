@@ -159,7 +159,7 @@ class TestSchemaAndCatalog(unittest.TestCase):
         self.assertEqual(catalog["python-pytorch"]["license_class"], "Mixed")
         self.assertEqual(catalog["python-tensorflow"]["license_class"], "Mixed")
         self.assertEqual(catalog["python-numpy"]["license_class"], "FOSS")
-        self.assertEqual(catalog["python-numpy"]["license_raw"], ["custom"])
+        self.assertEqual(catalog["python-numpy"]["license_raw"], ["BSD-3-Clause"])
         for zid in (
             "zankouria-base",
             "zankouria-cli",
@@ -208,9 +208,25 @@ class TestRealProfiles(unittest.TestCase):
         base = profiles["base"]
         self.assertTrue(base["default_enabled"])
         self.assertFalse(base["hardware_requirements"]["requires_gpu"])
+        self.assertTrue(base["warnings"])
         for pkg_entry in base["packages"]:
-            self.assertNotIn(pkg_entry["license_class"], ("Mixed", "Proprietary", "Unknown"))
-            self.assertIn(pkg_entry["name"], catalog)
+            name = pkg_entry["name"]
+            self.assertIn(name, catalog)
+            entry = catalog[name]
+            self.assertEqual(pkg_entry["source"], entry["source"])
+            self.assertEqual(pkg_entry["license_class"], entry["license_class"])
+            self.assertNotEqual(pkg_entry["license_class"], "Unknown")
+            if name in vp.BASE_NONFREE_EXCEPTIONS:
+                self.assertIn(pkg_entry["license_class"], ("Mixed", "Proprietary"))
+            else:
+                self.assertEqual(pkg_entry["license_class"], "FOSS")
+        self.assertEqual(
+            {pkg["name"] for pkg in base["packages"] if pkg["license_class"] != "FOSS"},
+            {"linux-firmware", "intel-ucode", "amd-ucode"},
+        )
+        self.assertEqual(catalog["linux-firmware"]["license_class"], "Mixed")
+        self.assertEqual(catalog["intel-ucode"]["license_class"], "Proprietary")
+        self.assertEqual(catalog["amd-ucode"]["license_class"], "Proprietary")
         for pid in ("amd-gpu-compute", "nvidia-gpu-compute", "intel-gpu-compute"):
             doc = profiles[pid]
             self.assertFalse(doc["default_enabled"])
@@ -228,20 +244,24 @@ class TestRealProfiles(unittest.TestCase):
         self.assertEqual(sum(counts.values()), len(catalog))
         self.assertEqual(counts["Unknown"], 0)
         base_comp = vp.license_composition(profiles["base"], catalog)
-        self.assertTrue(base_comp["manifest_foss_only"])
+        self.assertFalse(base_comp["manifest_foss_only"])
         self.assertFalse(base_comp["foss_only"])
-        self.assertNotEqual(base_comp["classification"], "FOSS-only")
+        self.assertEqual(base_comp["classification"], "Mixed/Proprietary")
         self.assertTrue(base_comp["caveats"])
         self.assertIn("linux-firmware", " ".join(base_comp["caveats"]))
         self.assertIn("FOSS_POLICY", " ".join(base_comp["caveats"]))
         self.assertIn("linux-firmware", base_comp["scope_note"])
+        self.assertTrue(base_comp["includes_system_dependencies"])
+        self.assertTrue(base_comp["includes_firmware_microcode"])
+        self.assertEqual(base_comp["counts"], {"FOSS": 14, "Mixed": 1, "Proprietary": 2, "Unknown": 0})
         base_doc = yaml.safe_load(
             (PROFILES / "base" / "profile.yaml").read_text(encoding="utf-8")
         )
-        self.assertEqual(len(base_doc["packages"]), 9)
+        self.assertEqual(len(base_doc["packages"]), 17)
         self.assertNotIn("No incluye linux-firmware", str(base_doc))
         self.assertIn("linux-firmware", str(base_doc))
         self.assertIn("FOSS_POLICY", str(base_doc))
+        self.assertTrue(base_doc["warnings"])
         for pid in ("ai-ml", "gaming", "nvidia-gpu-compute"):
             comp = vp.license_composition(profiles[pid], catalog)
             self.assertFalse(comp["foss_only"], pid)
@@ -275,11 +295,21 @@ class TestRealProfiles(unittest.TestCase):
         self.assertGreater(plan["license_summary"]["Mixed"], 0)
         self.assertGreater(plan["license_summary"]["Proprietary"], 0)
         self.assertEqual(plan["upstream_packages"], [])
-        # Base sola no requiere consentimiento ni GPU.
+        # Base sola no requiere consentimiento opt-in ni GPU, pero inventaría
+        # honestamente linux-firmware (Mixed, excepción FOSS_POLICY).
         base_plan = vp.resolve_profiles(catalog, profiles, [])
         self.assertEqual(base_plan["profiles"], ["base"])
         self.assertFalse(base_plan["requires_explicit_consent"])
-        self.assertEqual(base_plan["license_summary"], {"FOSS": 9, "Mixed": 0, "Proprietary": 0})
+        self.assertEqual(
+            base_plan["license_summary"], {"FOSS": 14, "Mixed": 1, "Proprietary": 0}
+        )
+        linux_fw = [
+            pkg for pkg in base_plan["nonfree_packages"] if pkg["name"] == "linux-firmware"
+        ]
+        self.assertEqual(len(linux_fw), 1)
+        self.assertFalse(linux_fw[0]["consent_required"])
+        self.assertNotIn("intel-ucode", base_plan["pacman_packages"])
+        self.assertNotIn("amd-ucode", base_plan["pacman_packages"])
 
 
 class TestProfileValidationFailures(TempProfilesMixin, unittest.TestCase):

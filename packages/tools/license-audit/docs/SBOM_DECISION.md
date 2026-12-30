@@ -56,10 +56,16 @@ artefactos; el catálogo expone `url` de Arch y `version_checked`.
   `comment` SPDX), `zankouria:profiles` y `zankouria:anomalies`.
 - Si la clase efectiva es `Unknown`, no se emite bloque `licenses` en CycloneDX ni
   expresión de licencia en SPDX (`NOASSERTION`); el raw queda como evidencia en
-  propiedades/comentario. Así un paquete no catalogado con `license_raw: [MIT]` no
-  se etiqueta FOSS.
+  propiedades/comentario. Un `Proprietary` con `license_raw` FOSS tampoco emite
+  `licenses`/expresión FOSS (se conserva la evidencia raw en propiedades/comentario);
+  el validador estructural y el gate rechazan documentos que lo incumplan. Así un
+  paquete no catalogado con `license_raw: [MIT]` no se etiqueta FOSS.
 - `filesAnalyzed: false` en SPDX: el SBOM es de paquetes, no de ficheros.
 - `zankouria:format-status = experimental-not-certified` en cada documento.
+- `documentNamespace` SPDX deriva de componentes + versión + timestamp; CycloneDX
+  deriva `serialNumber` UUID v5 de componentes + versión + timestamp. Con timestamp
+  fijo (o `SOURCE_DATE_EPOCH`) los tres formatos son reproducibles byte a byte; el
+  comando `gate` lo verifica y exige timestamp reproducible.
 
 ## Limitaciones abiertas
 
