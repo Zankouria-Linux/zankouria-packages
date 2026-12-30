@@ -355,6 +355,12 @@ class LocalLlmProfileTest(unittest.TestCase):
         self.assertIn("systemctl enable", docs)
         self.assertIn("desactivado por defecto", docs.lower())
         self.assertIn("no se descargan", docs.lower())
+        self.assertIn("systemd/ollama.service.d/10-loopback.conf", docs)
+        self.assertIn("systemd/llama-server.service.d/10-loopback.conf", docs)
+        self.assertIn("OLLAMA_HOST=127.0.0.1:11434", docs)
+        self.assertIn("LLAMA_ARG_HOST=127.0.0.1", docs)
+        self.assertIn("systemctl show", docs)
+        self.assertNotIn("confia en el valor por defecto", docs)
         local_api = next(
             sg for sg in self.subgroups["subgroups"] if sg["capability"] == "local-api"
         )

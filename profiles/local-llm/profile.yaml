@@ -37,7 +37,7 @@ warnings:
   - "Perfil opcional y desactivado por defecto; su instalacion no habilita servicios de inferencia ni arranca llama-server.service/ollama.service."
   - "No incluye pesos de modelos ni descargas silenciosas; revisar tamano, origen, formato, licencia y SHA-256 antes de descargar."
   - "No instala drivers GPU ni stacks CUDA/ROCm/oneAPI; los complementos GPU y la Web UI AUR se documentan separados y requieren seleccion manual explicita."
-  - "La API local de llama.cpp/Ollama debe escuchar solo en 127.0.0.1; no exponerla a todas las interfaces ni ampliar origenes CORS sin controles."
+  - "La API local de llama.cpp/Ollama debe escuchar solo en 127.0.0.1; no exponerla a todas las interfaces ni ampliar origenes CORS sin controles; usar las plantillas loopback o los drop-ins systemd manuales de config/."
   - "No se probo en GPU real ni con modelos reales; se verificaron metadatos oficiales de Arch al 2026-12-17 y una integracion simulada en loopback; la inferencia real queda pendiente."
 documentation:
   - "profiles/local-llm/docs/README.md"

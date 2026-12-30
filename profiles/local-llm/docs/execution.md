@@ -38,6 +38,36 @@ python3 profiles/local-llm/tools/local-api-check.py \
   --url http://127.0.0.1:8080 --path /health
 ```
 
+### Drop-ins systemd manuales (solo si se decide habilitar una unidad)
+
+Las unidades `ollama.service` y `llama-server.service` no fijan un bind
+loopback explicito; el perfil no las instala ni ejecuta `systemctl enable`. Si
+el usuario decide habilitarlas manualmente, instalar antes el drop-in
+correspondiente de `config/systemd/` (copia manual; no la hace el perfil ni
+`zankouria profile install`):
+
+```bash
+sudo install -Dm644 \
+  /usr/share/zankouria/profiles/local-llm/config/systemd/ollama.service.d/10-loopback.conf \
+  /etc/systemd/system/ollama.service.d/10-loopback.conf
+sudo install -Dm644 \
+  /usr/share/zankouria/profiles/local-llm/config/systemd/llama-server.service.d/10-loopback.conf \
+  /etc/systemd/system/llama-server.service.d/10-loopback.conf
+# llama-server de usuario: destino ~/.config/systemd/user/llama-server.service.d/
+sudo systemctl daemon-reload
+```
+
+Antes de habilitar o reiniciar, comprobar la configuracion efectiva con
+`systemctl cat ollama.service llama-server.service`,
+`systemctl show ollama.service -p Environment`,
+`systemctl show llama-server.service -p Environment` (o `--user`) y
+`ss -ltnp`: solo debe aparecer `127.0.0.1:11434` / `127.0.0.1:8080`, nunca
+`0.0.0.0`, `*` ni `[::]`. El drop-in fija
+`Environment="OLLAMA_HOST=127.0.0.1:11434"` y
+`Environment="LLAMA_ARG_HOST=127.0.0.1"` / `LLAMA_ARG_PORT=8080`, pero no
+corrige flags `--host` no loopback en `ExecStart` ni variables de otros
+archivos de entorno.
+
 ## llama.cpp (CPU o backend GPU separado)
 
 Paquete: `llama-cpp` (depende de `ggml`). Binarios principales verificados en
@@ -56,8 +86,9 @@ Variables de entorno equivalentes documentadas en `tools/server/README.md` de
 llama.cpp v1.1.1: `LLAMA_ARG_HOST` y `LLAMA_ARG_PORT` (el README upstream
 indica `127.0.0.1` y puerto por defecto `9931`; el perfil fija
 explicitamente `127.0.0.1:8080` en la plantilla y en los flags). No habilitar
-`llama-server.service` sin revisar la unidad; si se usa systemd, anadir
-`--host 127.0.0.1` en un override manual. El perfil no ejecuta
+`llama-server.service` sin revisar la unidad; si se usa systemd, instalar el
+drop-in `config/systemd/llama-server.service.d/10-loopback.conf` y verificar
+que `ExecStart` no lleva `--host 0.0.0.0`. El perfil no ejecuta
 `systemctl enable`.
 
 Cuantizacion y evaluacion (herramientas incluidas en `llama-cpp`; no hay
@@ -93,7 +124,9 @@ la licencia del modelo ni el SHA-256 publicado fuera de su registro. No usar
 `OLLAMA_HOST=0.0.0.0` por defecto.
 
 No habilitar `ollama.service` automaticamente; si se habilita manualmente,
-revisar su unidad y fijar `OLLAMA_HOST=127.0.0.1:11434`.
+instalar el drop-in `config/systemd/ollama.service.d/10-loopback.conf`
+(`Environment="OLLAMA_HOST=127.0.0.1:11434"`) y verificar con
+`systemctl show ollama.service -p Environment` que no queda `0.0.0.0`.
 
 ## GPU: driver y backend
 
