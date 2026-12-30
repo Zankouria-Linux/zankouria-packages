@@ -217,24 +217,26 @@ Agente 09 del ciclo `iso-build-recovery-2026-12-29` normalizó en el catálogo l
 13 entradas FOSS con `license_raw` ambiguo (`autoconf`, `gamescope`,
 `jdk-openjdk`, `jdk17-openjdk`, `jdk21-openjdk`, `jupyterlab`, `neovim`,
 `openssh`, `python-matplotlib`, `python-numpy`, `sqlite`, `sudo`, `vim`) con
-evidencia upstream; las PRs #32/#33 están fusionadas en main `167c087b` (catálogo
-260 paquetes, M-11 incluido). En main 260 `audit-catalog` da clase efectiva
-FOSS 234 / Mixed 9 / Proprietary 16 / **Unknown 1** (`intel-ucode`, raw `custom`).
-`amd-ucode` (raw `LicenseRef-amd-ucode`) pasa a `Proprietary` al reconocerse la
-referencia exacta con evidencia upstream (texto de licencia AMD, no FOSS). La
-composición Base + fixture tiene 61 componentes: 18 FOSS, 2 Mixed, 3 Proprietary
-y 38 Unknown (36 dependencias sin resolver + `local-example-tool` + `intel-ucode`),
-75 blockers; el gate estricto devuelve 3 `blocked_l14` (`catalog_unknown=1`,
-`composition_unknown=38`, `violations=0`). `intel-ucode` permanece Unknown
-fail-closed hasta que Agent7/8/1 aplique el handoff de catálogo que cambia
-`custom` por `LicenseRef-Intel-Microcode` (el clasificador ya acepta ese token
-exacto); tras aplicarlo quedarían 0 Unknown de catálogo pero la composición
-seguiría bloqueada (37 Unknown) y el gate estricto seguiría devolviendo 3.
-Para seguimiento informativo en CI puede añadirse `--allow-open-l14`, que
-devuelve 0 `passed_with_open_l14` con `l14.status=open`; no es release gate y el
-release gate debe ejecutarse **sin** ese flag y permanecer bloqueado mientras
-queden Unknown de composición. Los tests de catálogo real derivan sus conteos
-del YAML validado, no de constantes fijas.
+evidencia upstream; las PRs #32/#33 están fusionadas en main `167c087b`
+(catálogo 260 paquetes, M-11 incluido). En la rama integrada del ciclo
+`physical-validation-and-integration-2026-12-30` el catálogo tiene **261
+paquetes** (M-11 + `firefox` MPL-2.0) y el handoff L-14 de catálogo está
+aplicado: `intel-ucode` usa el token exacto `LicenseRef-Intel-Microcode`
+(antes `custom`) y `amd-ucode` amplía su evidencia con el texto de licencia AMD.
+`audit-catalog` da clase efectiva **FOSS 235 / Mixed 9 / Proprietary 17 /
+Unknown 0** (sin Unknown de catálogo; `firefox`, `amd-ucode` e `intel-ucode`
+sin anomalías; `amd-ucode` e `intel-ucode` son Proprietary, nunca FOSS). La
+composición Base + `installed-example.json` tiene **85 componentes** y **58
+Unknown** (dependencias declaradas fuera del catálogo/fixture +
+`local-example-tool`), **116 blockers**; el gate estricto devuelve **3
+`blocked_l14`** (`catalog_unknown=0`, `composition_unknown=58`,
+`violations=0`). **L-14 sigue abierto por Unknown de composición**, no por
+catálogo. Para seguimiento informativo en CI puede añadirse
+`--allow-open-l14`, que devuelve 0 `passed_with_open_l14` con
+`l14.status=open`; no es release gate y el release gate debe ejecutarse
+**sin** ese flag y permanecer bloqueado mientras queden Unknown de composición.
+Los tests de catálogo real derivan sus conteos del YAML validado, no de
+constantes fijas.
 
 ## Limitaciones conocidas
 
@@ -247,11 +249,12 @@ del YAML validado, no de constantes fijas.
   contiene hashes sintéticos marcados como tales.
 - `custom`/`LicenseRef-*` no incorporados explícitamente a `FOSS_TOKENS`, a la
   allowlist FOSS exacta o a las referencias propietarias exactas quedan como
-  `Unknown` fail-closed; las `notes` del catálogo no se interpretan. En main 260
-  las 13 entradas FOSS ambiguas están normalizadas con evidencia upstream;
-  `amd-ucode` se clasifica `Proprietary` por su token exacto y `intel-ucode`
-  sigue `Unknown` (`custom`) a la espera del handoff de catálogo (no se fuerza
-  a FOSS).
+  `Unknown` fail-closed; las `notes` del catálogo no se interpretan. En el
+  catálogo integrado de 261 paquetes las 13 entradas FOSS ambiguas están
+  normalizadas con evidencia upstream, `amd-ucode` (`LicenseRef-amd-ucode`) e
+  `intel-ucode` (`LicenseRef-Intel-Microcode`) se clasifican `Proprietary` por
+  sus tokens exactos (no se fuerzan a FOSS) y el catálogo queda con 0 Unknown;
+  L-14 sigue abierto por Unknown de composición.
 - `installed-example.json` es un fixture sintético: el hash SHA-256 de
   `local-example-tool` es el de payload vacío y se valida hexadecimal/longitud;
   no representa un artefacto real. `license_raw` del fixture debe ser lista de

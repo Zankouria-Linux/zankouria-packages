@@ -65,18 +65,18 @@ gate aprobado ni cierra L-14 por sí mismo. Owner del tooling original: Agent 11
   (`autoconf`, `gamescope`, `jdk-openjdk`, `jdk17-openjdk`, `jdk21-openjdk`,
   `jupyterlab`, `neovim`, `openssh`, `python-matplotlib`, `python-numpy`,
   `sqlite`, `sudo`, `vim`). Las PRs #32/#33 están fusionadas en main `167c087b`
-  (catálogo 260): `audit-catalog` da FOSS 234 / Mixed 9 / Proprietary 16 /
-  Unknown 1 (`intel-ucode`, raw `custom`); `amd-ucode` (raw
-  `LicenseRef-amd-ucode`) se clasifica `Proprietary` por referencia exacta
-  evidenciada, nunca FOSS. `LicenseRef-Public-Domain` es el único `LicenseRef-*`
-  FOSS aceptado (allowlist exacta) y `Vim`/`blessing` son tokens SPDX explícitos.
-  La composición Base + fixture tiene 61 componentes con 38 Unknown (36
-  dependencias sin resolver + `local-example-tool` + `intel-ucode`) y 75
-  blockers; el gate estricto devuelve 3 (`blocked_l14`, `catalog_unknown=1`,
-  `composition_unknown=38`, `violations=0`). `intel-ucode` sigue Unknown
-  fail-closed hasta aplicar el handoff de catálogo `custom` →
-  `LicenseRef-Intel-Microcode` (token exacto ya aceptado por el clasificador);
-  tras aplicarlo catálogo quedaría con 0 Unknown pero la composición seguiría
-  bloqueada y el gate estricto seguiría devolviendo 3. `--allow-open-l14`
-  devuelve 0 `passed_with_open_l14` con `l14.status=open`; es solo seguimiento,
-  no release gate.
+  (catálogo 260). En la rama integrada del ciclo
+  `physical-validation-and-integration-2026-12-30` el catálogo tiene **261
+  paquetes** (M-11 + `firefox` MPL-2.0) y el handoff L-14 está aplicado:
+  `intel-ucode` usa `LicenseRef-Intel-Microcode` y `amd-ucode`
+  (`LicenseRef-amd-ucode`) amplía evidencia; `audit-catalog` da **FOSS 235 /
+  Mixed 9 / Proprietary 17 / Unknown 0**. `LicenseRef-Public-Domain` es el
+  único `LicenseRef-*` FOSS aceptado (allowlist exacta) y `Vim`/`blessing` son
+  tokens SPDX explícitos; los microcódigos son `Proprietary` (nunca FOSS). La
+  composición Base + fixture tiene **85 componentes** y **58 Unknown**
+  (dependencias declaradas fuera del catálogo/fixture + `local-example-tool`)
+  con **116 blockers**; el gate estricto devuelve **3 `blocked_l14`**
+  (`catalog_unknown=0`, `composition_unknown=58`, `violations=0`). L-14 sigue
+  abierto por Unknown de composición. `--allow-open-l14` devuelve 0
+  `passed_with_open_l14` con `l14.status=open`; es solo seguimiento, no release
+  gate.
