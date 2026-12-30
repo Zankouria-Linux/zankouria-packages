@@ -35,7 +35,8 @@ _COMPOSITION_SCOPE_NOTE = (
     "pacman ni dependencias no declaradas; no etiqueta como FOSS lo Mixed/Proprietary."
 )
 _BASE_COMPOSITION_CAVEAT = (
-    "Base declara las dependencias reales de zankouria-base: 14 paquetes FOSS y "
+    "Base declara las dependencias reales de zankouria-base y firefox como "
+    "navegador predeterminado: 15 paquetes FOSS y "
     "linux-firmware (Mixed: firmware por fabricante con licencias no libres/WHENCE; "
     "excepción documentada en FOSS_POLICY), y ofrece microcódigos "
     "intel-ucode/amd-ucode (Proprietary, opcionales) condicionados por CPU "
