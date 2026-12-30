@@ -5,8 +5,8 @@ Revisión estática del tarball oficial `calamares-3.4.3.tar.gz` (SHA-256
 Calamares se ejecuta como root (vía `pkexec`, política
 `io.calamares.calamares.pkexec.run`, `allow_active=auth_admin`), por lo que
 cada módulo privilegiado forma parte del límite de confianza. El paquete no
-modifica código upstream; estas notas guían la configuración de Agente 4 y la
-auditoría R2.
+modifica código upstream; estas notas guían la configuración
+`zankouria-calamares-config` y la revisión de seguridad.
 
 ## Ejecución de shell y procesos
 
@@ -17,8 +17,9 @@ auditoría R2.
   `expandMacrosShellQuote` antes de pasarlo al shell. La configuración
   (`script`) es root-owned en `/etc/calamares/modules/`; cualquier valor
   derivado de datos no confiables (nombres de usuario, etc.) interpolado en
-  `script` es inyección de comandos root. **Recomendación Agente 4:** usar
-  listas de argumentos/`contextualprocess` con comandos literales y nunca
+  `script` es inyección de comandos root. **Recomendación para la configuración
+  Zankouria:** usar listas de argumentos/`contextualprocess` con comandos
+  literales y nunca
   interpolar entradas del usuario en `shellprocess`; revisar cada script.
 - `contextualprocess` usa el mismo `CommandList` (`/bin/sh -c`) y ramifica por
   valores de GlobalStorage; misma advertencia de interpolación.
@@ -40,13 +41,13 @@ auditoría R2.
   home (`mv -f /home/<login>/.* ...`) con `loginName` validado por Calamares;
   `SetPasswordJob` llama `usermod -p` con hash generado (no `passwd` por
   stdin). `MiscJobs` escribe `/etc/sudoers.d/10-installer` con el grupo
-  configurado (`sudoersGroup`) y `sudoStyle`; **Agente 4** debe configurar
-  `sudoersGroup: wheel` (o vacío para no crear sudoers) y no usar estilos
+  configurado (`sudoersGroup`) y `sudoStyle`; la configuración Zankouria debe
+  fijar `sudoersGroup: wheel` (o vacío para no crear sudoers) y no usar estilos
   amplios innecesarios.
 - `keyboard` (`src/modules/keyboard/Config.cpp`) ejecuta `setxkbmap` y
   `sudo -u #<uid> gsettings ...` en la sesión live; `plasmalnf` también usa
   `sudo` (omitido en este build). `sudo` en live debe estar disponible solo de
-  forma interactiva/limitada (ver Agente 10).
+  forma interactiva/limitada (ver hardening live).
 - `packages` (`src/modules/packages/main.py`) ejecuta el backend configurado;
   para Arch, `pacman -S --noconfirm ...` (con `--needed` opcional y
   `--disable-download-timeout` opcional). No añade `--skipinteg`; la seguridad
@@ -60,7 +61,7 @@ auditoría R2.
   `resize2fs`, `blkid`; `partition` y `fsresizer` delegan en KPMcore y
   `lsblk`/`mount`/`xfs_admin`/`blkid` (argv). Son módulos destructivos por
   diseño: la confirmación de disco a destruir y la revisión de la selección
-  corresponden a la UI/configuración (Agente 4), no al paquete upstream.
+  corresponden a la UI/configuración Zankouria, no al paquete upstream.
 - `locale` ejecuta `timedatectl` en host; `services-systemd` ejecuta
   `systemctl` dentro del target; `machineid` ejecuta
   `systemd-machine-id-setup --root=...` y `dbus-uuidgen --ensure`.
@@ -77,7 +78,7 @@ auditoría R2.
 - `io.calamares.calamares.policy` autoriza `pkexec /usr/bin/calamares` a
   usuarios activos con `auth_admin` (`allow_any=no`, `allow_inactive=no`,
   `allow_active=auth_admin`, `allow_gui=true`). Es la política estándar de
-  upstream; requiere agente Polkit en la sesión live (Agente 5/10).
+  upstream; requiere agente Polkit en la sesión live.
 - `calamares.desktop` usa `Exec=sh -c "pkexec calamares"`; no ejecutar
   Calamares como root directo desde autostart ni como usuario sin agente
   Polkit.

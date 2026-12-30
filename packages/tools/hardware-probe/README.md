@@ -81,7 +81,7 @@ No se ejecutan `rfkill`, `modprobe`, `ip`, `iw`, `nmcli connect`, `bluetoothctl 
 - **Bluetooth**: controladores `/sys/class/bluetooth/hci*`, interfaz USB/driver/módulo,
   dispositivos USB clase `e0/01/01` o descripción Bluetooth, rfkill, servicio
   `bluetooth.service`, versión `bluetoothctl`, campos seleccionados de `bluetoothctl show`
-  (sin MAC).
+  (sin MAC; `Name`/`Alias` se redactan como `<redacted>`).
 - **GPU/Vulkan**: PCI class `0300/0302/0380`, vendor/device/driver/módulo, directorio de
   firmware y paquetes por driver; `vulkaninfo --summary` parseado y emparejado por
   vendor/device.
@@ -97,11 +97,17 @@ No se ejecutan `rfkill`, `modprobe`, `ip`, `iw`, `nmcli connect`, `bluetoothctl 
 - `unavailable`: ausente, no legible o sin comando.
 - `firmware.loaded_visible`/`loaded_verified`: solo indican que se leyó evidencia de carga
   (p. ej. versión de firmware vía `ethtool` o línea de `dmesg`); no validan operación.
+  `firmware.loaded_visible` es un agregado y puede ser `true` por una fuente (p. ej. Wi-Fi)
+  aunque GPU o Bluetooth sigan en `null`/`false`: revisar el firmware de cada dispositivo y
+  `limitations` antes de concluir.
 - `gpu.vulkan.available`: `vulkaninfo` enumeró al menos un dispositivo; no valida render ni
   cómputo.
-- Las MAC se redactan en textos libres (`redaction`).
+- Las MAC se redactan en textos libres (`redaction`); `bluetooth.bluez.controller_show`
+  (`Name`/`Alias`) y `system.hostname` se redactan como `<redacted>`, por lo que la salida no
+  expone el hostname ni el alias local del adaptador. Revisar el resto de campos antes de
+  compartir el JSON fuera del equipo.
 
-## Integración con doctor/CLI (Agent 3)
+## Integración con doctor/CLI
 
 `hardware-probe` es un paquete/herramienta independiente: no modifica
 `packages/tools/zankouria-cli/zankourialib/{doctor,system,gpu}.py`. El doctor puede

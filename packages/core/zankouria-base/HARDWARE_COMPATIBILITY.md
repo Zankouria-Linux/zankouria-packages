@@ -1,10 +1,12 @@
 # Zankouria Linux — Hardware base: compatibilidad, microcódigo, firmware y servicios
 
-Estado: documentación del paquete `zankouria-base` (2026-12-17).
+Estado: documentación técnica del paquete `zankouria-base`, revisada en diciembre de 2026.
 Fuentes primarias: API oficial de paquetes de Arch Linux (`https://archlinux.org/packages/.../json/`),
-paquetes oficiales descargados de `archive.archlinux.org` (WHENCE y licencias), ArchWiki
-(`Microcode`, `NetworkManager`, `Bluetooth`) y código de Archinstall 4.5. Evidencia cruda y
-fechas en el informe del ciclo `agent-06-evidence/` (no se versiona aquí).
+paquetes oficiales de `archive.archlinux.org` (WHENCE y licencias), ArchWiki
+(`Microcode`, `NetworkManager`, `Bluetooth`) y código de Archinstall 4.5. Las versiones,
+tamaños y licencias de las tablas son una referencia fechada en diciembre de 2026, no un
+snapshot vivo: deben contrastarse con la API de Arch antes de usarse como verdad actual.
+Los datos históricos de verificación no se versionan en este repositorio.
 
 > Alcance honesto: esta matriz documenta **qué firmware y paquetes oficiales existen** y qué
 > stack se instala por defecto. No es una garantía de que todo adaptador funcione: el soporte
@@ -17,7 +19,7 @@ fechas en el informe del ciclo `agent-06-evidence/` (no se versiona aquí).
 binarios propios) que representa la identidad de Zankouria Linux y declara como dependencias
 los componentes esenciales de hardware base para una instalación de escritorio KDE Plasma:
 
-| Dependencia directa | Repo / arch | Versión verificada 2026-12-17 | Licencia Arch | Tamaño instalado | Rol |
+| Dependencia directa | Repo / arch | Versión de referencia (dic-2026) | Licencia Arch | Tamaño instalado | Rol |
 |---|---|---|---:|---:|---|
 | `networkmanager` | extra / x86_64 | 1.58.1-3 | GPL-2.0-or-later, LGPL-2.1-or-later | 18,973,568 B | Gestor de red de escritorio; depende de `wpa_supplicant` |
 | `wpa_supplicant` | core / x86_64 | 2:2.12-2 | BSD-3-Clause | 8,673,937 B | Backend Wi-Fi WPA/WPA2/WPA3 usado por NetworkManager |
@@ -51,7 +53,7 @@ Decisiones explícitas:
 
 ## 2. Microcódigo Intel / AMD
 
-Paquetes oficiales (2026-12-17):
+Paquetes oficiales (referencia dic-2026):
 
 | Paquete | Repo / arch | Versión | Licencia Arch | Tamaño instalado | Uso |
 |---|---|---|---:|---:|---|
@@ -85,7 +87,7 @@ Detección:
   `SysInfo.is_vm()` y usa `vendor.get_ucode().stem`; no añadir ambos a listas fijas.
   En QEMU lo esperado es ausencia de `intel-ucode`/`amd-ucode` en el invitado.
 
-### initramfs y bootloader con mkinitcpio 42.2-1 (Arch actual, 2026-12-17)
+### initramfs y bootloader con mkinitcpio 42.2-1 (referencia dic-2026)
 
 - El paquete oficial `mkinitcpio 42.2-1` incluye el hook `microcode`
   (`/usr/lib/initcpio/install/microcode`). Su `/etc/mkinitcpio.conf` por defecto trae
@@ -225,24 +227,25 @@ Limitaciones y notas:
   `bluetooth.service` tiene `ConditionPathIsDirectory=/sys/class/bluetooth` y puede quedar
   inactivo sin adaptador, lo cual es normal. No es fallo de instalación.
 
-## 6. Validación: qué está probado y qué no
+## 6. Validación: qué está cubierto y qué no
 
-Probado en este ciclo (evidencias en `agent-06-evidence/`):
-- Metadatos reales de Arch API (versiones, licencias, tamaños, dependencias, arch) para todos
-  los paquetes citados (2026-12-17).
+Cubierto por metadatos y pruebas automatizadas del paquete:
+- Metadatos de Arch API (versiones, licencias, tamaños, dependencias, arch) consultados como
+  referencia histórica en diciembre de 2026 para los paquetes citados; deben revalidarse contra
+  la API actual antes de tomar versiones como vigentes.
 - Resolución de dependencias con `pacman` en contenedor Arch desechable (`-Sp`/consulta) y
   `makepkg --printsrcinfo` / build del paquete en entorno limpio; `sha256sums` verificados.
 - Helpers `ucode-select` (fixtures Intel/AMD bare metal, QEMU/KVM, DMI/hypervisor, cpuinfo
   ilegible) y `mkinitcpio-check` (HOOKS con/sin microcode) con tests automatizados.
-- Contrato de initramfs contrastado con el contenido real de `mkinitcpio 42.2-1` y Archinstall 4.5;
-  contenido real de unidades systemd de `networkmanager`, `wpa_supplicant` y `bluez`.
+- Contrato de initramfs contrastado con el contenido de `mkinitcpio 42.2-1` y Archinstall 4.5;
+  contenido de unidades systemd de `networkmanager`, `wpa_supplicant` y `bluez`.
 - Pruebas de contrato del PKGBUILD/.SRCINFO y documentación.
 
-No validado aquí (requiere hardware real o fase posterior):
+No validado aquí (requiere hardware real y prueba funcional autorizada):
 - Carga real de firmware Wi-Fi/Bluetooth, asociación WPA2/WPA3, emparejamiento/A2DP en
   adaptadores concretos Intel/AMD/Realtek/Broadcom/Qualcomm/MediaTek.
 - Aplicación efectiva de microcódigo en bare metal (`dmesg`/`/sys/.../microcode/version`) y
   arranque con initramfs combinado en hardware real; QEMU no prueba microcódigo de host.
-- Validación end-to-end de instaladores en QEMU/BIOS/UEFI corresponde a Agentes 4, 9 y 11; este
-  paquete solo aporta contrato, dependencias y helpers.
+- Validación end-to-end de instaladores en QEMU/BIOS/UEFI y en hardware físico: este paquete
+  solo aporta contrato, dependencias y helpers; no acredita una instalación completa.
 - GPU propietarias/NVIDIA/ROCm/CUDA y perfiles especializados: fuera de alcance, no se instalan.

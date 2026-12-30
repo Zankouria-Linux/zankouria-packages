@@ -1,16 +1,22 @@
-# Matriz de compatibilidad y evidencia — hardware-probe
+# Matriz de compatibilidad — hardware-probe
 
-Fecha: 2026-12-17. Herramienta: `packages/tools/hardware-probe/hardware_probe.py`
-(`hardware-probe --json`). Evidencia cruda: `agent-11-evidence/` del ciclo
-`product-maturity-2026-12-17`.
+Documentación técnica de la sonda de solo lectura `hardware-probe --json` (PR #31 fusionada
+en packages main `deec668d…`). Los datos de host concretos no se versionan como verdad actual:
+para conocer el estado de una máquina hay que ejecutar la sonda en ese sistema y sanitizar la
+salida antes de compartirla. Los fixtures reproducibles están en
+`tests/ci/fixtures/hardware-probe/` y las pruebas en `tests/ci/test_hardware_probe.py`.
 
 > Alcance honesto: la sonda es solo lectura. **Detectado no es validado funcionalmente.**
 > Un dispositivo con driver vinculado y firmware visible sigue teniendo pendiente la prueba
 > funcional (asociación Wi-Fi, emparejamiento/A2DP Bluetooth, render/cómputo GPU,
 > actualización efectiva de microcódigo). Los fixtures y QEMU validan el parser/lógica de la
-> herramienta, no hardware físico. El host de evidencia es CachyOS bare metal (no una ISO
-> Zankouria instalada); las versiones de paquetes del host pueden diferir de las de Arch
-> upstream/Zankouria.
+> herramienta, no hardware físico. Una ejecución en un host CachyOS/Linux real no es una ISO
+> Zankouria instalada y no certifica la ISO ni cada perfil.
+
+Estado de validación del producto: en el ciclo post-fusión no se generó ISO nueva (build
+bloqueado fail-closed INC-04-01..04) ni se ejecutó QEMU post-fusión (BLOCKED); la evidencia
+QEMU 4/4 experimental existente pertenece al ciclo previo sobre una ISO no pública. La
+validación funcional en hardware físico es acotada y no está acreditada por esta matriz.
 
 ## Leyenda de estados
 
@@ -22,66 +28,23 @@ Fecha: 2026-12-17. Herramienta: `packages/tools/hardware-probe/hardware_probe.py
 | `no disponible` | Ausente, no legible o comando no disponible |
 | `validado en fixture/QEMU` | Lógica de la sonda probada con fixture/QEMU; **no** es hardware físico |
 
-## 1. Hardware físico del host (CachyOS, bare metal, solo lectura)
-
-Host: CachyOS Linux, kernel `7.3.8-1-cachyos` x86_64, ASUS ROG STRIX B550-F GAMING
-(WI-FI), BIOS AMI, `systemd-detect-virt = none` (bare metal). Ejecución sin root
-(`uid=1000`). Evidencia: `agent-11-evidence/host-hardware-probe.json`,
-`host-hardware-probe.txt` y logs crudos.
-
-| Identificador | Fabricante | Driver | Firmware | Paquetes (host) | Estado | Prueba | Limitación |
-|---|---|---|---|---|---|---|---|
-| CPU AMD Ryzen 9 5950X, `AuthenticAMD`, family 25 model 33, stepping 2 | AMD | N/A (CPU) | Microcódigo revisión `0xa201213` visible en `/proc/cpuinfo` y `/sys/devices/system/cpu/cpu0/microcode/version`; `/usr/lib/firmware/amd-ucode` y `/boot/amd-ucode.img` presentes | `amd-ucode 1:20261124-1` | `detectado`; revisión `validado (observación)`; actualización efectiva `pendiente` | `hardware-probe --json`; `/proc/cpuinfo`; sysfs microcode; `pacman -Q` | No se compara con última versión del paquete/BIOS ni se valida que el microcódigo cargado sea el más reciente; no se reinició ni se cambió nada |
-| GPU AMD Navi 48 `1002:7550` (Radeon RX 9070 XT), PCI `0000:0a:00.0` | AMD | `amdgpu` (módulo `amdgpu`) | Directorio `/usr/lib/firmware/amdgpu` presente; firmware cargado no visible sin root (`dmesg` denegado, debugfs no legible) | `linux-firmware-amdgpu 1:20261124-1`, `mesa 3:26.3.2-2`, `vulkan-radeon 3:26.3.2-2`, `vulkan-tools 1.4.370.0-1` | `detectado`; enumeración Vulkan `validado (observación)`; render/cómputo `pendiente` | `hardware-probe --json`; `vulkaninfo --summary`: GPU0 `AMD Radeon RX 9070 XT (RADV GFX1201)`, Mesa 26.3.2-arch3.2, RADV, API 1.4.363, instancia 1.4.370, emparejada a `0000:0a:00.0` | No se probó render, juego ni cómputo ROCm/CUDA; no se afirma ROCm; firmware GPU no verificable por versión sin root |
-| Wi-Fi Intel AX200 `8086:2723`, PCI `0000:06:00.0` | Intel | `iwlwifi` (módulo `iwlwifi`) | Firmware cargado visible vía `ethtool -i wlan0`: `77.563a6e92.0 cc-a0-77.ucode`; dir `/usr/lib/firmware/intel/iwlwifi` presente | `linux-firmware-intel 1:20261124-1`, `networkmanager 1.58.1-3`, `wpa_supplicant 2:2.12-2.1` | `detectado`; driver+firmware visible `validado (observación)`; asociación `pendiente` (rfkill soft blocked) | `hardware-probe --json`; `ethtool -i wlan0`; `/sys/class/rfkill/rfkill1` (soft=1, hard=0); `wlan0` `operstate=down`; `nmcli` `wlan0:wifi:unavailable` | `rfkill` suave bloquea Wi-Fi; no se desbloqueó, no se escaneó ni asoció red; no se afirma Wi-Fi funcional |
-| Bluetooth Intel AX200 USB `8087:0029`, bus 1 dev 2, interfaz `1-5:1.0` | Intel | `btusb` + `btintel` (módulo `btusb`) | Dir `/usr/lib/firmware/intel` presente (familias `ibt-*`); versión de firmware BT no visible sin `dmesg`/root | `bluez 5.88-1.1`, `bluez-utils 5.88-1.1`, `bluedevil 1:6.8.4-1.1`, `linux-firmware-intel 1:20261124-1` | `detectado`; servicio+BlueZ `validado (observación)`; emparejamiento/A2DP `pendiente` | `hardware-probe --json`; `bluetoothctl --version` 5.88; `bluetoothctl show` Powered=yes, PowerState=on, Pairable=yes; `systemctl is-active bluetooth.service`=active, enabled; rfkill hci0 soft=0 hard=0 | No se emparejó ningún dispositivo ni se probó audio/OBEX; no se afirma firmware BT cargado por versión; no se cambió power |
-| Ethernet Intel I225-V `8086:15f3`, PCI `0000:07:00.0` | Intel | `igc` | No aplica/visible | `networkmanager 1.58.1-3` | `detectado` | `hardware-probe --json`; `lspci -Dnnk` | Solo observación; fuera del alcance funcional de la sonda |
-| NVMe Samsung `144d:a808` (controladores PCI `0000:01:00.0` y `0000:05:00.0`) | Samsung | `nvme` | No aplica/visible | `linux-cachyos` (kernel host) | `detectado` | `lspci -Dnnk`; `/sys/bus/pci/devices` | Almacenamiento observado; no se probaron discos/salud |
-| Placa ASUS ROG STRIX B550-F GAMING (WI-FI), BIOS AMI | ASUS | N/A | N/A | N/A | `detectado` (DMI) | `/sys/class/dmi/id/*` | Identificación DMI; no validación de firmware UEFI |
-
-Servicios observados en host (solo lectura):
-
-| Servicio | active | enabled | Evidencia | Lectura |
-|---|---|---|---|---|
-| `NetworkManager.service` | active | enabled | `systemctl is-active/is-enabled` | Gestor de red activo; coherente con base |
-| `bluetooth.service` | active | enabled | `systemctl` + `bluetoothctl show` Powered=yes | Stack activo; emparejamiento no probado |
-| `wpa_supplicant.service` | inactive | disabled | `systemctl` | Coherente con NetworkManager gestionando backend por D-Bus; no se modificó |
-| `iwd.service` | inactive | disabled | `systemctl`; paquete `iwd 3.12-2.1` presente en host CachyOS | No se usa como backend; paquete presente en host no implica uso ni debe interpretarse como configuración Zankouria |
-
-Limitaciones de la evidencia del host:
-
-- Sin root: `dmesg` falla con `Operation not permitted`; `/sys/kernel/debug/dri/0/amdgpu_firmware_info`
-  no disponible. Por eso `firmware.loaded_visible` se acredita con `ethtool -i wlan0` y no se
-  afirma firmware GPU/BT cargado.
-- `fwupdmgr get-devices --json` es legible sin root, pero es inventario de actualización de
-  firmware (incluye monitores/placa), no prueba de firmware cargado; no se usa como evidencia
-  de funcionamiento.
-- No se ejecutaron pruebas destructivas ni cambios de red/Bluetooth/drivers/servicios; no se
-  instaló nada; no se usó red.
-- El host es CachyOS, no la ISO Zankouria; la matriz de host valida la herramienta sobre
-  hardware real y documenta lo observado, no certifica la ISO ni cada perfil.
-
-## 2. Matriz por familia/fabricante (lógica + fixtures/QEMU + pendiente físico)
-
-Filas de hardware físico no presentes en el host se marcan explícitamente como
-`validado en fixture/QEMU` (parser/lógica) y `pendiente` en hardware real.
+## Matriz por familia/fabricante (lógica, fixtures y pendiente físico)
 
 ### CPU y microcódigo
 
 | Identificador / familia | Fabricante | Driver/paquete esperado | Firmware | Estado | Prueba | Limitación |
 |---|---|---|---|---|---|---|
-| `GenuineIntel` (fixture Intel i7-1165G7, family 6 model 140, microcode `0xb4`) | Intel | `intel-ucode`, dir `/usr/lib/firmware/intel-ucode`, `/boot/intel-ucode.img` | Presente en fixture | `validado en fixture/QEMU` (detección y campos) | `test_intel_laptop...` | Hardware Intel físico no disponible en host; no validación de aplicación de microcódigo |
-| `AuthenticAMD` (host Ryzen 5950X + fixture) | AMD | `amd-ucode`, dir `/usr/lib/firmware/amd-ucode`, `/boot/amd-ucode.img` | Presente host/fixture; revisión `0xa201213` | Host `detectado` + revisión `validado (observación)`; fixture `validado` | `hardware-probe --json`; test AMD | Actualización efectiva vs última versión/BIOS pendiente |
+| `GenuineIntel` (fixture Intel i7-1165G7, family 6 model 140, microcode `0xb4`) | Intel | `intel-ucode`, dir `/usr/lib/firmware/intel-ucode`, `/boot/intel-ucode.img` | Presente en fixture | `validado en fixture/QEMU` (detección y campos) | `test_intel_laptop...` | Hardware Intel físico no disponible en el fixture; no validación de aplicación de microcódigo |
+| `AuthenticAMD` (fixture AMD + observación histórica de host) | AMD | `amd-ucode`, dir `/usr/lib/firmware/amd-ucode`, `/boot/amd-ucode.img` | Presente en fixture | Fixture `validado`; observación histórica no se toma como estado actual | `test_amd...`; `hardware-probe --json` | Actualización efectiva vs última versión/BIOS pendiente; la matriz no fija revisión de microcódigo de un host concreto |
 | CPU desconocida `CentaurHauls` | Otro | Ninguno (no asumir Intel/AMD) | N/A | `validado en fixture` (no asume paquete) | `test_unknown_cpu...` | Sin hardware real; no se instala microcódigo |
-| Invitado QEMU/KVM (`hypervisor` flag, DMI QEMU) | Genérico | Ninguno en invitado | Microcódigo del host | `validado en QEMU/fixture` (`microcode_applicable=false`) | `test_qemu_guest...` | QEMU no prueba microcódigo del host ni hardware físico; no se ejecutó ISO QEMU en este agente |
+| Invitado QEMU/KVM (`hypervisor` flag, DMI QEMU) | Genérico | Ninguno en invitado | Microcódigo del host | `validado en QEMU/fixture` (`microcode_applicable=false`) | `test_qemu_guest...` | QEMU no prueba microcódigo del host ni hardware físico; no se ejecutó ISO QEMU para esta matriz |
 
 ### GPU / Vulkan
 
 | Identificador / familia | Fabricante | Driver | Firmware | Paquetes esperados | Estado | Prueba | Limitación |
 |---|---|---|---|---|---|---|---|
-| Navi 48 `1002:7550` (host) | AMD | `amdgpu` | Dir `amdgpu`; `linux-firmware-amdgpu`; versión no visible sin root | `mesa`, `vulkan-radeon`, `vulkan-tools` | Host `detectado` + Vulkan `validado (observación)`; render/cómputo `pendiente` | `hardware-probe --json`; `vulkaninfo --summary` RADV | Sin render/juego/ROCm; sin firmware GPU versionado |
-| AMD genérica / RDNA4 (fixtures y docs) | AMD | `amdgpu`/`radeon` | `linux-firmware-amdgpu`/`-radeon` | Mesa RADV/radeonsi; ROCm no incluido por defecto | Fixture `validado`; hardware físico AMD validado solo enumeración en host | Fixture AMD; docs `GPU_SUPPORT.md` | ROCm/CUDA y cargas reales pendientes; no inferir por paquete |
-| Intel Iris Xe `8086:9a49` (fixture) | Intel | `i915` (familia `xe` también contemplada) | Dir `i915`; `linux-firmware-intel` | `mesa`, `vulkan-intel` | `validado en fixture` (detección/Vulkan ANV); hardware Intel físico `pendiente` | `test_intel_laptop...` | Sin hardware Intel en host; oneAPI/XPU no validado |
+| AMD genérica / RDNA4 (fixtures y docs) | AMD | `amdgpu`/`radeon` | `linux-firmware-amdgpu`/`-radeon` | Mesa RADV/radeonsi; ROCm no incluido por defecto | Fixture `validado`; observación física depende de la máquina | Fixture AMD; docs `GPU_SUPPORT.md` | Render/juego/ROCm/CUDA y cargas reales pendientes; no inferir por paquete; firmware GPU puede no ser visible sin root |
+| Intel Iris Xe `8086:9a49` (fixture) | Intel | `i915` (familia `xe` también contemplada) | Dir `i915`; `linux-firmware-intel` | `mesa`, `vulkan-intel` | `validado en fixture` (detección/Vulkan ANV); hardware Intel físico `pendiente` | `test_intel_laptop...` | oneAPI/XPU no validado; hardware físico no disponible en el fixture |
 | NVIDIA RTX 4090 `10de:2684` con driver `nvidia` (fixture) | NVIDIA | `nvidia` (propietario) | Dir `nvidia`; `linux-firmware-nvidia` (GSP para nouveau; no driver propietario) | `nvidia-utils`, `nvidia`, `vulkan-tools`; requieren consentimiento explícito | `validado en fixture` (detección driver/Vulkan); hardware NVIDIA físico `pendiente` | `test_nvidia_desktop...` | No se instalan drivers propietarios automáticamente; sin prueba física NVIDIA ni CUDA |
 | NVIDIA `10de:2684` sin driver (fixture `nvidia_pending`) | NVIDIA | Ninguno | `linux-firmware` instalado no se toma como carga | N/A | `validado en fixture`: GPU `pending`, Vulkan no disponible, `loaded_visible=false` | `test_nvidia_pending...` | Demuestra que firmware instalado no implica carga/función |
 | Virtio GPU `1af4:1050` (QEMU) | Red Hat (virtio) | `virtio-pci`/`virtio_gpu` | No aplica | N/A | `validado en QEMU/fixture` | `test_qemu_guest...` | GPU virtual; no valida GPU física ni render de hardware |
@@ -90,8 +53,7 @@ Filas de hardware físico no presentes en el host se marcan explícitamente como
 
 | Identificador / familia | Fabricante | Driver | Firmware | Paquetes | Estado | Prueba | Limitación |
 |---|---|---|---|---|---|---|---|
-| Intel AX200 `8086:2723` (host) | Intel | `iwlwifi` | Cargado visible `77.563a6e92.0 cc-a0-77.ucode`; dir `intel/iwlwifi` | `linux-firmware-intel`, `networkmanager`, `wpa_supplicant` | `detectado`; driver/firmware `validado (observación)`; asociación `pendiente` por rfkill soft=1 | `hardware-probe --json`; `ethtool -i wlan0`; rfkill; nmcli | No se desbloquea rfkill ni se asocia red |
-| Intel AX201 `8086:a0f0` (fixture) | Intel | `iwlwifi` | `intel/iwlwifi`; firmware vía ethtool | `linux-firmware-intel`, NetworkManager activo | `validado en fixture` (interfaz `connected`, rfkill libre) | `test_intel_laptop...` | Hardware físico no disponible |
+| Intel AX201 `8086:a0f0` (fixture) | Intel | `iwlwifi` | `intel/iwlwifi`; firmware vía ethtool | `linux-firmware-intel`, NetworkManager activo | `validado en fixture` (interfaz `connected`, rfkill libre) | `test_intel_laptop...` | Hardware físico no disponible en el fixture |
 | Realtek RTL8852BE `10ec:b852` (fixture) | Realtek | `rtw89_8852be` | Dir `rtw89`; `linux-firmware-realtek` | `linux-firmware-realtek` | `validado en fixture` | `test_realtek_mediatek_broadcom...` | Hardware físico no disponible; modelos antiguos/`rtl8xxxu` pueden variar |
 | MediaTek MT7922 `14c3:7922` (fixture) | MediaTek | `mt7921e` | Dir `mediatek`; `linux-firmware-mediatek` | `linux-firmware-mediatek` | `validado en fixture` | `test_realtek_mediatek_broadcom...` | Hardware físico no disponible; modelos muy recientes pueden requerir kernel/firmware más nuevo |
 | Broadcom BCM4360 `14e4:43a0` (fixture) | Broadcom | `brcmfmac` | Dir `brcm`; `linux-firmware-broadcom` | `linux-firmware-broadcom` | `validado en fixture` | `test_realtek_mediatek_broadcom...` | Algunos Broadcom antiguos solo con `broadcom-wl` (no incluido; no automático); no validado físicamente |
@@ -102,7 +64,6 @@ Filas de hardware físico no presentes en el host se marcan explícitamente como
 
 | Identificador / familia | Fabricante | Driver | Firmware | Paquetes | Estado | Prueba | Limitación |
 |---|---|---|---|---|---|---|---|
-| Intel AX200 USB `8087:0029` (host) | Intel | `btusb`/`btintel` | Dir `intel` presente; versión cargada no visible sin root | `bluez`, `bluez-utils`, `bluedevil` | `detectado`; servicio activo + `Powered: yes` `validado (observación)`; emparejamiento/A2DP `pendiente` | `hardware-probe --json`; `bluetoothctl show`; systemctl | Sin emparejamiento/audio; no se afirma carga de firmware por versión |
 | Intel AX201 USB `8087:0026` (fixture con `bluetooth.service` inactivo) | Intel | `btusb` | Dir `intel` | `bluez`, `bluez-utils` | `validado en fixture`: controlador `pending` por servicio inactivo; `bluetoothctl show` falla | `test_intel_laptop...` | Fixture demuestra que servicio inactivo no se inicia automáticamente |
 | Realtek `0bda:8771` (fixture) | Realtek | `btusb` | Dir `rtl_bt`; `linux-firmware-realtek` | `linux-firmware-realtek` | `validado en fixture` (USB BT detectado; sin controlador HCI -> `pending`) | `test_realtek_mediatek_broadcom...` | Hardware físico no disponible |
 | MediaTek `0e8d:0608` (fixture) | MediaTek | `btusb` | Dir `mediatek`; `linux-firmware-mediatek` | `linux-firmware-mediatek` | `validado en fixture` | `test_realtek_mediatek_broadcom...` | Hardware físico no disponible |
@@ -114,14 +75,29 @@ Filas de hardware físico no presentes en el host se marcan explícitamente como
 | Elemento | Estado | Evidencia/Prueba | Limitación |
 |---|---|---|---|
 | `linux-firmware` meta y splits por fabricante | `detectado` por paquetes/directorios; carga solo si `firmware.loaded_visible=true` | `hardware-probe --json`; `test_firmware_package_present...` | Paquete/dir no prueba carga ni función; splits opcionales `qcom/marvell/liquidio/mellanox/nfp/qlogic` no entran por defecto |
-| Firmware cargado/versiones | Host: Wi-Fi visible por `ethtool`; GPU/BT no visible sin root | `hardware-probe --json`; `firmware.ethtool`; `dmesg` error registrado | `dmesg`/debugfs pueden requerir root; sin evidencia se informa `loaded_visible=false` |
-| NetworkManager / wpa_supplicant / iwd | Host: NM active/enabled; wpa_supplicant inactive/disabled; iwd inactive/disabled | `hardware-probe --json`; systemctl | No se modifican servicios ni configuración; `iwd` presente en host CachyOS es observación ambiental |
-| BlueZ / `bluetooth.service` | Host: 5.88, active/enabled, controller Powered=yes | `hardware-probe --json`; bluetoothctl | Emparejamiento/A2DP/OBEX no probados; `obex.service` no habilitado |
-| rfkill | Host: wlan `phy0` soft=1 hard=0; BT `hci0` soft=0 hard=0 | `/sys/class/rfkill`; `hardware-probe --json` | Bloqueo Wi-Fi no se toca; se reporta como limitación/estado pendiente |
-| Virtualización | Host: none (systemd-detect-virt); QEMU fixture: kvm | `hardware-probe --json`; `test_qemu_guest...` | En invitado no se validan hardware/firmware/microcódigo del host |
+| Firmware cargado/versiones | Depende de fuentes legibles (`ethtool`, `dmesg`, debugfs); puede no ser visible sin root | `hardware-probe --json`; `firmware.ethtool`; `dmesg` | `dmesg`/debugfs pueden requerir root; sin evidencia se informa `loaded_visible=false` |
+| NetworkManager / wpa_supplicant / iwd | Se observa el estado real de la máquina; no se modifica | `hardware-probe --json`; systemctl | No se modifican servicios ni configuración; la presencia de `iwd` no implica uso |
+| BlueZ / `bluetooth.service` | Se observa versión/servicio/controlador; no se cambia `power` | `hardware-probe --json`; bluetoothctl | Emparejamiento/A2DP/OBEX no probados; `obex.service` no habilitado |
+| rfkill | Se lee `/sys/class/rfkill`; no se desbloquea | `/sys/class/rfkill`; `hardware-probe --json` | Bloqueo Wi-Fi se reporta como limitación/estado pendiente |
+| Virtualización | `systemd-detect-virt` / flag hypervisor / DMI | `hardware-probe --json`; `test_qemu_guest...` | En invitado no se validan hardware/firmware/microcódigo del host |
 | Ausencias/comandos faltantes | `minimal_absent` y `realtek...` sin systemctl/dmesg/ethtool/vulkaninfo/bluetoothctl | `test_minimal_absent...`; `test_realtek...`; CLI `--no-commands` | La herramienta tolera todo ausente y devuelve exit 0 con `unavailable`/limitaciones |
 
-## 3. Recomendaciones para hardware real y compatibilidad GPU
+## Privacidad y semántica de la salida
+
+- La sonda redacta direcciones MAC en textos libres (`redaction`) y también
+  `bluetooth.bluez.controller_show.Name`, `.Alias` y `system.hostname` como `<redacted>`;
+  no se publican el hostname ni el alias local del adaptador. Revisar el resto de campos
+  antes de compartir un JSON fuera del equipo.
+- `firmware.loaded_visible` es un agregado: puede ser `true` si alguna fuente (p. ej. Wi-Fi
+  vía `ethtool`) reporta evidencia de carga aunque GPU o Bluetooth tengan `loaded_visible` en
+  `null`/`false`. Para conclusiones por dispositivo, revisar el campo de firmware de cada
+  dispositivo y `limitations`, no solo el agregado.
+- `firmware.loaded_visible`/`loaded_verified` solo acreditan que se leyó evidencia de carga;
+  no validan funcionamiento. `gpu.vulkan.available` solo indica enumeración de dispositivos.
+- No se ejecutan cambios de configuración, servicios, drivers, rfkill, `pacman` ni red; la
+  salida es un diagnóstico de solo lectura.
+
+## Recomendaciones para hardware real y compatibilidad GPU
 
 1. **No inferir soporte por paquetes.** `linux-firmware*`, `intel-ucode`/`amd-ucode`, `mesa`
    o `vulkan-*` instalados no demuestran carga de firmware ni funcionamiento. Exigir en
@@ -132,9 +108,8 @@ Filas de hardware físico no presentes en el host se marcan explícitamente como
    (el microcódigo pertenece al host). Verificar tras reinicio en hardware real con
    `/sys/devices/system/cpu/cpu0/microcode/version` y `dmesg | grep -i microcode`, comparando
    con BIOS/paquete; la sonda solo reporta la revisión visible.
-3. **AMD GPU**: `amdgpu` + Mesa (`radeonsi`/RADV) es el stack FOSS base. En host RDNA4
-   `gfx1201` se validó únicamente enumeración Vulkan (RADV, Mesa 26.3.2); render/juego y
-   ROCm/HIP quedan pendientes de prueba real. No instalar ROCm/CUDA automáticamente ni
+3. **AMD GPU**: `amdgpu` + Mesa (`radeonsi`/RADV) es el stack FOSS base. La enumeración
+   Vulkan no demuestra render/juego ni ROCm/HIP; no instalar ROCm/CUDA automáticamente ni
    declarar compatibilidad de frameworks por paquete.
 4. **NVIDIA GPU**: `nouveau` es FOSS; `nvidia`/`nvidia-open`/`nvidia-utils` son
    Mixed/Proprietary y requieren consentimiento explícito y add-on separado. El fixture con
@@ -147,67 +122,50 @@ Filas de hardware físico no presentes en el host se marcan explícitamente como
    hardware real.
 6. **Wi-Fi**: verificar `rfkill` (soft/hard), driver (`iwlwifi`, `ath*`, `brcmfmac`,
    `rtw88/89`, `mt76`), firmware cargado visible (`ethtool -i`) y NetworkManager activo con
-   backend `wpa_supplicant`. El host tiene Wi-Fi Intel AX200 con driver+firmware visibles
-   pero `rfkill` soft bloqueado; no se desbloquea ni se asocia en diagnóstico. Broadcom
+   backend `wpa_supplicant`. No desbloquear rfkill ni asociar red en diagnóstico. Broadcom
    antiguos pueden requerir `broadcom-wl` (no automático); MediaTek/Realtek recientes pueden
    necesitar kernel/firmware actualizado. Probar asociación WPA2/WPA3 solo con red y
    hardware autorizados.
 7. **Bluetooth**: verificar `bluetooth.service` activo/habilitado, `hci*`/driver `btusb`,
-   BlueZ (`bluetoothctl --version`) y `Powered`; el host está activo y Powered=yes, pero
-   emparejamiento/A2DP/OBEX no se probaron. No habilitar `obex.service` ni iniciar servicios
-   automáticamente; en VM sin adaptador el servicio puede quedar inactivo por condición de
-   systemd (normal).
+   BlueZ (`bluetoothctl --version`) y `Powered`; emparejamiento/A2DP/OBEX requieren prueba
+   funcional autorizada. No habilitar `obex.service` ni iniciar servicios automáticamente; en
+   VM sin adaptador el servicio puede quedar inactivo por condición de systemd (normal).
 8. **Servicios de red**: mantener un solo gestor (NetworkManager) y backend
    (`wpa_supplicant`); no habilitar `iwd.service` ni `wpa_supplicant.service` en paralelo.
-   El host tiene `iwd` instalado pero inactivo/deshabilitado (entorno CachyOS); no confundir
-   presencia de paquete con uso.
+   No confundir presencia del paquete `iwd` con su uso.
 9. **Firmware/licencias**: `linux-firmware` meta y splits son Mixed/Propietarios según
    fabricante (ver `HARDWARE_COMPATIBILITY.md`); redistribuir solo desde Arch, conservar
    `WHENCE`/licencias; microcódigos no son FOSS. No presentar el set como FOSS-only.
 10. **Diagnóstico integrado**: usar `hardware-probe --json` como fuente de verdad de
-    observaciones y estados; el doctor/CLI (Agent 3) no debe convertir `firmware_dir_present`
+    observaciones y estados; el doctor/CLI no debe convertir `firmware_dir_present`
     ni paquetes en OK funcional.
 
-## 4. Auditoría documental (sin editar archivos ajenos)
+## Integración y límites documentales
 
-Revisado como lectura: `packages/core/zankouria-base/HARDWARE_COMPATIBILITY.md`,
-`zankouria-linux/docs/GPU_SUPPORT.md`, `zankouria-linux/docs/FOSS_POLICY.md`.
-Hallazgos para Agent 1/4/3:
+- `hardware-probe` es una herramienta independiente: no modifica el doctor/CLI de
+  `zankouria-cli` ni el catálogo de perfiles. Su salida JSON (`schema_version: 1`) y sus
+  estados (`detected`, `pending`, `unavailable`) no implican validación funcional.
+- La documentación de producto de linux (`GPU_SUPPORT.md`, `FOSS_POLICY.md`) y de
+  `zankouria-base` (`HARDWARE_COMPATIBILITY.md`) describe la detección disponible y las
+  limitaciones de firmware/microcódigo; cualquier afirmación de soporte funcional exige
+  prueba real en hardware autorizado.
+- `bluetooth.service` puede quedar inactivo en VM por
+  `ConditionPathIsDirectory=/sys/class/bluetooth`, comportamiento normal de systemd.
+- Esta matriz no acredita soporte de un dispositivo concreto ni sustituye la prueba funcional
+  en hardware físico (Wi-Fi asociado, Bluetooth emparejado, render/cómputo GPU, microcódigo
+  aplicado); esa validación queda pendiente.
 
-- `zankouria-linux/docs/GPU_SUPPORT.md` afirma que `zankouria doctor` compara el `gfx` de
-  `rocminfo` con `torch.cuda.get_arch_list()`; en `packages/tools/zankouria-cli/zankourialib/doctor.py`
-  (main `5ea69455`) no existe esa comprobación ni referencias a `rocminfo`/`torch`. Inconsistencia
-  documentación-código a corregir por Agent 3/4.
-- `zankouria-linux/docs/GPU_SUPPORT.md` menciona `zankouria report --hardware` como prueba de
-  nivel; la CLI en main `5ea69455` no tiene subcomando `report` (comandos `info`, `system`,
-  `doctor`, `gpu`, `repo`, `welcome`, `profile`). Inconsistencia a corregir por Agent 4 o
-  implementar por Agent 3.
-- `HARDWARE_COMPATIBILITY.md` §6 referencia "Agentes 4, 9 y 11" (lenguaje de ciclo de
-  trabajo, no de producto); revisar si Agent 4 quiere desacoplarlo.
-- `HARDWARE_COMPATIBILITY.md` tablas de versiones sin epoch (`20261124-1`) frente a paquetes
-  instalados en host CachyOS con epoch (`1:20261124-1`); verificar contra API Arch antes de
-  tocar (no se asume error). El host CachyOS tiene versiones `-1.1` de varios paquetes
-  (p. ej. `networkmanager 1.58.1-3`, `bluez 5.88-1.1`, `wpa_supplicant 2:2.12-2.1`); no es
-  contradicción directa con Arch upstream, solo diferencia de repo/actualización.
-- `HARDWARE_COMPATIBILITY.md` §1/§2 describen `mkinitcpio` con hook `microcode` y
-  `initramfs` combinado; coherente con `mkinitcpio 42.2` documentado. En host CachyOS los
-  `HOOKS` reales incluyen `plymouth` y orden distinto (`kms modconf`), esperado en CachyOS;
-  no es inconsistencia de la doc Arch/Zankouria.
-- `HARDWARE_COMPATIBILITY.md` §6 dice que `bluetooth.service` puede quedar inactivo en VM por
-  `ConditionPathIsDirectory=/sys/class/bluetooth`; verificado en la unidad del host
-  (`ConditionPathIsDirectory=/sys/class/bluetooth`), coherente.
-
-## 5. Reproducción y evidencias
+## Reproducción y tests
 
 ```sh
 # Sonda en host (solo lectura, sin root)
-python3 packages/tools/hardware-probe/hardware_probe.py --json
-python3 packages/tools/hardware-probe/hardware_probe.py --no-commands --json
+hardware-probe --json
+hardware-probe --no-commands --json
 
 # Tests de fixtures/ausencias/comandos faltantes/allowlist/PKGBUILD
 python3 -m unittest tests/ci/test_hardware_probe.py -v
 ```
 
-Evidencias en `~/.local/share/zankouria/reviews/product-maturity-2026-12-17/agent-11-evidence/`:
-`host-hardware-probe.json`, `host-hardware-probe.txt`, `host-raw-*.txt`,
-`tests-hardware-probe.log`, `interface-handoff.md`, `SHA256SUMS`.
+La sonda se ejecuta sin root, sin red y sin cambios de configuración. Los fixtures y pruebas
+reproducibles están en `tests/ci/fixtures/hardware-probe/` y `tests/ci/test_hardware_probe.py`.
+Los resultados de ejecuciones concretas en un host no se versionan como estado actual.

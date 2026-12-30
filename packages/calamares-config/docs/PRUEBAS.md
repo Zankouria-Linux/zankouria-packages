@@ -34,9 +34,16 @@ experimental de Zankouria:
 qemu-img create -f qcow2 /tmp/zankouria-calamares-bios.qcow2 30G
 qemu-system-x86_64 -enable-kvm -m 4096 -smp 2 \
   -drive file=/tmp/zankouria-calamares-bios.qcow2,if=virtio \
-  -cdrom /ruta/a/zankouria-linux-0.1-x86_64.iso \
+  -cdrom /ruta/a/zankouria-linux-0.1.0-x86_64.iso \
   -boot d -serial mon:stdio
 ```
+
+> Estado de la ISO: la ISO histórica experimental conservada es
+> `zankouria-linux-0.1.0-x86_64.iso` (SHA-256 `0c1f272493c7e33fca4d78383727c2bcb7392da3a85407954304679a0197c122`,
+> rollback histórico, no release). En el ciclo post-fusión no se generó ISO nueva
+> (build bloqueado fail-closed INC-04-01..04) y esta prueba QEMU post-fusión no se
+> ejecutó (BLOCKED); la evidencia QEMU experimental 4/4 existente pertenece al
+> ciclo previo sobre una ISO no pública.
 
 Para UEFI usar firmware OVMF (`-bios /usr/share/ovmf/OVMF.fd` o equivalente
 del host) y un qcow2 nuevo. No reutilizar discos con datos.
@@ -88,8 +95,8 @@ haber `intel-ucode` ni `amd-ucode` instalados en destino. Revisar
   `LocalFileSigLevel`/`RemoteFileSigLevel` distinto de `Required`,
   `file:///opt/zankouria` o `[zankouria]` remanente en destino: la instalación
   falla en `finalize-target.sh`.
-- Mirrorlist sin `Server = https://...`, ausencia del helper de Agente 5 o
-  `repo-status.txt` vacío: fallo.
+- Mirrorlist sin `Server = https://...`, ausencia del helper
+  `zankouria-sanitize-installed-pacman` o `repo-status.txt` vacío: fallo.
 - Vendor de CPU desconocido en bare metal o falta de paquete/firma de
   microcódigo: fallo.
 - Ausencia de paquetes Base/Zankouria o presencia de Calamares/clave dev en
@@ -110,7 +117,7 @@ haber `intel-ucode` ni `amd-ucode` instalados en destino. Revisar
   initramfs se escriben en ese ESP. En BIOS `/boot` es el directorio de la
   raíz ext4.
 
-## Evidencia a recoger (Agente 11)
+## Evidencia a recoger
 
 - Logs `calamares -d` y `/var/log/Calamares.log` del destino.
 - `profile-selection.json` y salida de `zankouria profile installed`.
