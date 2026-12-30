@@ -6,23 +6,36 @@
   servidor de inferencia debe escuchar en `127.0.0.1` (o `::1` si se usa IPv6
   local de forma explicita) y nunca en `0.0.0.0`/`::` por defecto.
 - **Ollama**: la documentacion upstream indica que enlaza `127.0.0.1:11434`
-  por defecto. Al arrancarlo manualmente, fijar de forma explicita
-  `OLLAMA_HOST=127.0.0.1:11434`. No usar `OLLAMA_HOST=0.0.0.0` ni ampliar
-  `OLLAMA_ORIGINS` sin necesidad; por defecto permite origenes locales
-  `127.0.0.1` y `0.0.0.0`, lo que no debe confundirse con autenticacion.
-  Evidencia: `agent-07-evidence/ollama-faq.html`.
+  por defecto, pero la unidad `ollama.service` de Arch no fija `OLLAMA_HOST`
+  y el perfil no debe asumir el valor por defecto si la unidad o el host lo
+  cambian. Al arrancarlo manualmente, fijar de forma explicita
+  `OLLAMA_HOST=127.0.0.1:11434`; si se usa systemd, instalar manualmente el
+  drop-in
+  [`../config/systemd/ollama.service.d/10-loopback.conf`](../config/systemd/ollama.service.d/10-loopback.conf)
+  (`Environment="OLLAMA_HOST=127.0.0.1:11434"`) y verificar con
+  `systemctl show ollama.service -p Environment` que no queda ningun
+  `0.0.0.0`. No usar `OLLAMA_HOST=0.0.0.0` ni ampliar `OLLAMA_ORIGINS` sin
+  necesidad; por defecto permite origenes locales `127.0.0.1` y `0.0.0.0`, lo
+  que no debe confundirse con autenticacion. Evidencia:
+  `agent-07-evidence/ollama-faq.html` y `ollama.service`.
 - **llama.cpp (`llama-server`)**: la opcion upstream `--host` tiene por defecto
   `127.0.0.1` (documentacion de `tools/server/README.md` de v1.1.1), pero se
   debe pasar `--host 127.0.0.1` explicitamente al arrancar para no depender del
   valor por defecto. El README de v1.1.1 indica puerto por defecto `9931`; el
   perfil fija explicitamente `127.0.0.1:8080` en
   [`../config/llama-server-loopback.env`](../config/llama-server-loopback.env)
-  y en los flags `--host 127.0.0.1 --port 8080`.
+  y en los flags `--host 127.0.0.1 --port 8080`. Si se usa systemd, instalar el
+  drop-in
+  [`../config/systemd/llama-server.service.d/10-loopback.conf`](../config/systemd/llama-server.service.d/10-loopback.conf)
+  (`LLAMA_ARG_HOST=127.0.0.1`, `LLAMA_ARG_PORT=8080`).
 - Plantillas de entorno loopback revisables en [`../config/`](../config/README.md):
   `ollama-loopback.env` (`OLLAMA_HOST=127.0.0.1:11434`) y
   `llama-server-loopback.env` (`LLAMA_ARG_HOST=127.0.0.1`,
   `LLAMA_ARG_PORT=8080`). No son unidades systemd, no se instalan ni inician
-  servicios y no abren puertos de firewall.
+  servicios y no abren puertos de firewall. Los drop-ins systemd manuales
+  `ollama.service.d/10-loopback.conf` y
+  `llama-server.service.d/10-loopback.conf` tampoco se instalan ni habilitan
+  servicios por si mismos.
 - [`../tools/local-api-check.py`](../tools/local-api-check.py) solo acepta URLs
   con IP de loopback literal (`127.0.0.0/8` o `::1`), rechaza redirecciones y
   no arranca servicios; util para comprobar `/health` manualmente.
@@ -35,13 +48,26 @@
 ### Puertos y unidades incluidos por paquetes
 
 - `ollama` instala `ollama.service` (sistema) y el binario `ollama`. La unidad
-  Arch ejecuta `/usr/bin/ollama serve` sin variables de bind; confia en el
-  valor por defecto upstream `127.0.0.1:11434`. El perfil **no habilita ni
-  inicia** esta unidad.
+  Arch ejecuta `/usr/bin/ollama serve` sin variables de bind explicitas;
+  depende del valor por defecto upstream `127.0.0.1:11434` o de lo que
+  configure el host. El perfil **no habilita ni inicia** esta unidad. Si se
+  decide habilitarla manualmente, instalar antes el drop-in
+  `config/systemd/ollama.service.d/10-loopback.conf`
+  (`Environment="OLLAMA_HOST=127.0.0.1:11434"`), ejecutar
+  `systemctl daemon-reload` y comprobar con
+  `systemctl show ollama.service -p Environment` y `ss -ltnp` que la escucha
+  es solo `127.0.0.1:11434` (nunca `*:11434`/`0.0.0.0`). Si la unidad del host
+  define `OLLAMA_HOST=0.0.0.0`, el drop-in lo sobrescribe pero debe revisarse
+  la configuracion efectiva.
 - `llama-cpp` instala `llama-server.service` de sistema y de usuario en
   `/usr/lib/systemd/system/` y `/usr/lib/systemd/user/`. El perfil **no
   habilita ni inicia** estas unidades. Antes de habilitarlas manualmente,
-  revisar `systemctl cat llama-server.service` y anadir `--host 127.0.0.1`.
+  revisar `systemctl cat llama-server.service`, instalar el drop-in
+  `config/systemd/llama-server.service.d/10-loopback.conf`
+  (`LLAMA_ARG_HOST=127.0.0.1`, `LLAMA_ARG_PORT=8080`) en
+  `/etc/systemd/system/llama-server.service.d/` o
+  `~/.config/systemd/user/llama-server.service.d/` y verificar que
+  `ExecStart` no lleva `--host 0.0.0.0` ni otro host no loopback.
 - **Ningun servicio se habilita automaticamente al instalar el perfil**.
   Habilitar un servicio es una accion manual explicita del usuario.
 
