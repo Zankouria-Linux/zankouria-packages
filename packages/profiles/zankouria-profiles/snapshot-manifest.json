@@ -3,13 +3,13 @@
   "package": "zankouria-profiles",
   "pkgver": "0.1.0",
   "tarball": "zankouria-profiles-0.1.0.tar.gz",
-  "tarball_sha256": "a52cd7c5930d41fbcb7846499efec76f78de8aef5226f8384fdc120bd9212e4d",
+  "tarball_sha256": "47414030254e4f1aa5c1983f74f8e26ce2dbc02319cd28be796eac7c034308fe",
   "validator": {
     "path": "validate_profiles.py",
     "mode": "0755",
-    "sha256": "b881e215b06feacb1fa5bd3e6d650ed73cab020b1f90da82842570877ab0fbf7"
+    "sha256": "51ce4c7c459ddb1ba1461360b74b382e6e2c09308a01302e34f521297d99e06f"
   },
-  "combined_tree_sha256": "e9695772bda0ca39391a88d7c40433147ae3e9ec6cdd812b0baa6bbae4d87923",
+  "combined_tree_sha256": "a9504ee3e4ff6167778ff9b87fa6a4127a19c28a6c21799bfce21e2e108485a2",
   "provenance": {
     "schema_version": 1,
     "base_commit": "",
@@ -20,7 +20,7 @@
     {
       "path": "README.md",
       "mode": "0644",
-      "sha256": "493d7ea394f99faeac10981a8c929a823ab81b30117d8c9300b4aaccfc824bff"
+      "sha256": "f8b263bb18b3cbb1c64b58098e782c1a584a396ee2d1536ff65e5a6dd236155d"
     },
     {
       "path": "addons/amd-gpu-compute/profile.yaml",
@@ -40,7 +40,7 @@
     {
       "path": "ai-ml/COMPATIBILITY.md",
       "mode": "0644",
-      "sha256": "3082d160a416189a8f8e77faba04199936925e6eebff71d1c1afd246ab9034c4"
+      "sha256": "f42a73ff3c179de09dca401a092f802ec74c90c3f6a1eec9a3e1d40dcea85e64"
     },
     {
       "path": "ai-ml/LICENSES.md",
@@ -315,12 +315,12 @@
     {
       "path": "base/profile.yaml",
       "mode": "0644",
-      "sha256": "5ebe44de4d08fcdf4da28f91742dc3fb15cb06d01ba1dbef5abf0cd4ac1c1a27"
+      "sha256": "e52c73d8a8f57608e1eeb99da92ad5309af3f27d9b581544c803eab31d820bdd"
     },
     {
       "path": "catalog/verified-packages.yaml",
       "mode": "0644",
-      "sha256": "a7551a3bb0e9e990b7738597ac3781910dc93d60ab9e5a25b4b04304fd383318"
+      "sha256": "59f0e120b9545da9eb40f1e39e9be1786bcf2ff89f644d4a6b3c096afecfec1a"
     },
     {
       "path": "data-engineering/COMPATIBILITY.md",
@@ -340,7 +340,7 @@
     {
       "path": "data-engineering/README.md",
       "mode": "0644",
-      "sha256": "a4d08526d579b0e4ce28c6e9ae1e9c5f60afdf3853fdffc893d53a355ac55560"
+      "sha256": "038b525715c11283a35d37132994a93a7a491ccb8f37baa2bff193e11c6a0a37"
     },
     {
       "path": "data-engineering/catalog.yaml",
@@ -500,17 +500,17 @@
     {
       "path": "docs/ARCHITECTURE.md",
       "mode": "0644",
-      "sha256": "fe95537f7cfd3a864585c9e1654d29ae57c3e4b3dc5c2b532ac8d9624c6a7734"
+      "sha256": "3b6327c9fa722865a9df538f0004226dc2cbcb39ec864abf90d57f298023f7c9"
     },
     {
       "path": "docs/CATALOG.md",
       "mode": "0644",
-      "sha256": "c7557573cbed6d9871d4db4b37a7435216fd12a763c347170bff0b0efabd8fb7"
+      "sha256": "6e916dd5472d611778286f94b277301d0baee7916d73322c677769683a5b04a0"
     },
     {
       "path": "docs/ROADMAP.md",
       "mode": "0644",
-      "sha256": "60c9324c2a89917c1679431450868ce3209ab147d57c88ca622538ebf05fb9e5"
+      "sha256": "0874fcfe74400ba218c624be4243ea6e7f58d7ec30d2331b49e89c0559055983"
     },
     {
       "path": "gaming/CATALOG.md",
@@ -680,7 +680,7 @@
     {
       "path": "validate_profiles.py",
       "mode": "0755",
-      "sha256": "b881e215b06feacb1fa5bd3e6d650ed73cab020b1f90da82842570877ab0fbf7"
+      "sha256": "51ce4c7c459ddb1ba1461360b74b382e6e2c09308a01302e34f521297d99e06f"
     }
   ]
 }

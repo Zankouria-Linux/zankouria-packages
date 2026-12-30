@@ -13,7 +13,7 @@ los metadatos de procedencia del snapshot bajo `/usr/share/zankouria/profiles/`.
   validate_profiles.py               # 0755; validate | list | resolve + API central
   schema/profile.schema.json
   schema/catalog.schema.json
-  catalog/verified-packages.yaml     # 260 paquetes oficiales/zankouria (2026-12-29)
+  catalog/verified-packages.yaml     # 261 paquetes oficiales/zankouria (2026-12-30)
   base/profile.yaml
   development/profile.yaml
   ai-ml/{profile.yaml,subprofiles.yaml,PENDING_CATALOG.md,workflows/**,docs}
@@ -30,29 +30,31 @@ los metadatos de procedencia del snapshot bajo `/usr/share/zankouria/profiles/`.
 snapshot determinista del árbol combinado (mismas rutas relativas, sin
 `__pycache__`/`.pyc`/symlinks, modo 0644 y `validate_profiles.py` 0755).
 
-## Snapshot actual (post-integración + cierre M-11, 2026-12-29)
+## Snapshot actual (post-integración + cierre M-11 + Firefox Base, 2026-12-30)
 
 - Base main `zankouria-packages`: `deec668d19775bfd3280bd5792daf405415279e2`
-  más la rama local `next/m11-catalog` (catálogo/Base/validador/doctor).
+  más la rama local `next/firefox-base-integration` (catálogo/Base/validador/docs).
 - Validador central empaquetado: sha256
-  `b881e215b06feacb1fa5bd3e6d650ed73cab020b1f90da82842570877ab0fbf7`.
+  `51ce4c7c459ddb1ba1461360b74b382e6e2c09308a01302e34f521297d99e06f`.
   Incluye `catalog_composition()`/`license_composition()`/`composition_scope_note()`
-  y conserva el contrato de perfiles v1.0 (`9 perfiles`, `260 paquetes`).
+  y conserva el contrato de perfiles v1.0 (`9 perfiles`, `261 paquetes`).
   M-11: el catálogo y Base declaran las dependencias reales de `zankouria-base`,
   `linux-firmware` (Mixed) y microcódigos opcionales `intel-ucode`/`amd-ucode`
   (Proprietary); la composición distingue `manifest_foss_only` de `foss_only`,
   expone `includes_system_dependencies`/`includes_firmware_microcode` y no
   etiqueta Base como FOSS-only. Base conserva caveat FOSS_POLICY y el
   inventario no libre sin consentimiento opt-in para la excepción de firmware.
-- Snapshot: `133` archivos, `9` perfiles, catálogo `260` paquetes,
+- Firefox: el catálogo incorpora `firefox` (`extra`, `161.0.1-1`, `MPL-2.0`,
+  FOSS) y Base lo declara `required` como navegador predeterminado (16
+  required: 15 FOSS + `linux-firmware` Mixed; 2 microcódigos opcionales).
+- Snapshot: `133` archivos, `9` perfiles, catálogo `261` paquetes,
   `combined_tree_sha256`:
-  `6eff8cc5c795b32a8e756d17a0086d33564151981f546949547e06feef2056cc`.
+  `a9504ee3e4ff6167778ff9b87fa6a4127a19c28a6c21799bfce21e2e108485a2`.
   Tarball sha256:
-  `d050bd3841844b3bc668bb3f238d839fe64b6d4551ce9399257544906ca861b9`.
-  Incluye el follow-up 2026-12-29 de evidencia de host en docs de Gaming
-  (`GPU.md`, README/COMPATIBILITY/EXECUTION/CATALOG) y AI/ML
-  (`COMPATIBILITY.md`, README) con evidencia acotada de host CachyOS, no ISO
-  Zankouria.
+  `47414030254e4f1aa5c1983f74f8e26ce2dbc02319cd28be796eac7c034308fe`.
+  Incluye la integración Firefox (Base, catálogo, validador y docs de perfiles)
+  y conserva la evidencia 2026-12-29 de host en docs de Gaming/AI/ML con
+  alcance acotado, no ISO Zankouria.
   PKGBUILD `sha256sums` actualizado; `provenance` vacía (`base_commit: ""`,
   `sources: []`, `external_changes: {}`) porque el árbol local `profiles/` ya
   contiene todo el snapshot y coincide byte a byte.
@@ -129,7 +131,7 @@ El test `tests/ci/test_zankouria_profiles_package.py` falla siempre si falta
 algún archivo/manifiesto/schema/docs, si hay archivo extra no listado, symlink,
 secreto, modo incorrecto, hash incorrecto, tarball no reproducible, provenance
 incoherente, o si el validador instalado final no valida/resuelve/planifica el
-catálogo (`9 perfiles`, `260 paquetes`). No hay fallback a Git/worktrees.
+catálogo (`9 perfiles`, `261 paquetes`). No hay fallback a Git/worktrees.
 
 - Licencia: `GPL-3.0-or-later`.
 - `depends`: `python`, `python-yaml` (el validador central se ejecuta en
