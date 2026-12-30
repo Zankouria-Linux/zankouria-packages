@@ -76,6 +76,10 @@ test ! -e /etc/calamares/settings.conf && echo sin-calamares-en-destino
 test ! -e /usr/share/zankouria/keys/zankouria-dev.gpg && echo sin-clave-dev
 grep -R "file:///opt/zankouria\|TrustAll" /etc/pacman.conf /etc/pacman.d/mirrorlist && echo FALLO || true
 pacman -Q intel-ucode amd-ucode 2>&1 || true   # solo el de la CPU; ninguno en VM
+pacman -Q firefox && test -f /usr/share/applications/firefox.desktop
+grep -E '^(text/html|application/xhtml\+xml|x-scheme-handler/https?)=firefox\.desktop$' \
+  /etc/xdg/mimeapps.list /etc/skel/.config/mimeapps.list
+grep -E '^BrowserApplication=firefox\.desktop$' /etc/xdg/kdeglobals
 ls -l /boot/vmlinuz-linux /boot/initramfs-linux.img
 ls /var/log/Calamares.log
 ```
@@ -99,8 +103,12 @@ haber `intel-ucode` ni `amd-ucode` instalados en destino. Revisar
   `zankouria-sanitize-installed-pacman` o `repo-status.txt` vacío: fallo.
 - Vendor de CPU desconocido en bare metal o falta de paquete/firma de
   microcódigo: fallo.
-- Ausencia de paquetes Base/Zankouria o presencia de Calamares/clave dev en
-  destino: fallo.
+- Ausencia de paquetes Base/Zankouria o de `firefox`, o presencia de
+  Calamares/clave dev en destino: fallo.
+- Ausencia de `/usr/share/applications/firefox.desktop`, de las asociaciones
+  HTTP/HTTPS/text/html con `firefox.desktop` en `/etc/xdg/mimeapps.list` y
+  `/etc/skel/.config/mimeapps.list`, o de `BrowserApplication=firefox.desktop`
+  en `/etc/xdg/kdeglobals`: fallo en `verify_target` (fail-closed).
 - Máscara systemd live (`-> /dev/null`) remanente en destino o drop-in
   `autologin.conf` live: fallo en `verify_target`; los archivos/symlinks de
   unidad legítimos (no `/dev/null`) se conservan sin tocar.
