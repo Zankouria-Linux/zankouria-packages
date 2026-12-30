@@ -117,13 +117,21 @@ PROPRIETARY_PREFIXES = (
     "LicenseRef-Intel-Simplified",
     "LicenseRef-steam",
 )
+# Reference a licencias propietarias verificadas upstream (texto de licencia
+# propietaria binaria, no FOSS); coincidencia exacta, sin prefijos amplios.
+EVIDENCED_PROPRIETARY_LICENSE_REFS = frozenset(
+    {
+        "LicenseRef-amd-ucode",
+        "LicenseRef-Intel-Microcode",
+    }
+)
 PROPRIETARY_EXACT = frozenset(
     {
         "LicenseRef-Proprietary",
         "Proprietary",
         "proprietary",
     }
-)
+) | EVIDENCED_PROPRIETARY_LICENSE_REFS
 
 EXPR_KEYWORDS = {"AND", "OR", "WITH"}
 TOKEN_SPLIT_RE = re.compile(r"\(|\)|[^\s()]+")
@@ -135,6 +143,7 @@ NORMALIZATION_POLICY = {
     "operators": ["AND", "OR", "WITH"],
     "with_exceptions": sorted(FOSS_EXCEPTIONS),
     "foss_license_ref_allowlist": ["LicenseRef-Public-Domain"],
+    "proprietary_license_ref_allowlist": sorted(EVIDENCED_PROPRIETARY_LICENSE_REFS),
     "unknown_token_default": "Unknown",
     "malformed_expression_default": "Unknown",
     "or_semantics": "unión conservadora: FOSS OR Proprietary se clasifica Mixed",
