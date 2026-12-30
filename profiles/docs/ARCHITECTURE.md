@@ -122,10 +122,11 @@ Algoritmo en `profiles/validate_profiles.py::resolve_profiles` (fail-closed):
 - **`Base + Gaming + AMD/Intel GPU Compute`**: Gaming aporta Mesa/Vulkan/Wine/
   GameMode/MangoHud/Lutris (y `steam` solo si se acepta su licencia
   propietaria/multilib con aviso); el add-on GPU es independiente y explícito.
-- **`Base` sola**: 15 paquetes required (14 FOSS + `linux-firmware` Mixed como
-  excepción FOSS_POLICY, inventariado sin consentimiento opt-in) y 2
-  microcódigos opcionales Proprietary condicionados por CPU; sin GPU. El plan
-  por defecto no instala microcódigos automáticamente y la composición declara
+- **`Base` sola**: 16 paquetes required (15 FOSS incluido `firefox` MPL-2.0 como
+  navegador predeterminado + `linux-firmware` Mixed como excepción FOSS_POLICY,
+  inventariado sin consentimiento opt-in) y 2 microcódigos opcionales
+  Proprietary condicionados por CPU; sin GPU. El plan por defecto no instala
+  microcódigos automáticamente y la composición declara
   `includes_system_dependencies`/`includes_firmware_microcode`; el escritorio
   KDE se decide en la capa del instalador.
 

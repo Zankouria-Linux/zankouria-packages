@@ -851,7 +851,7 @@ class TestStatePendingAndInstalledStatus(ValidatorFixtureMixin, unittest.TestCas
             "base", "linux", "mkinitcpio", "systemd", "pacman", "networkmanager",
             "wpa_supplicant", "bluez", "bluez-utils", "plasma-nm", "bluedevil",
             "linux-firmware", "sudo", "zankouria-base", "zankouria-cli",
-            "python", "git",
+            "firefox", "python", "git",
         }
         report = vp.installed_status(profiles, catalog, installed, {})
         by_id = {item["id"]: item for item in report}
@@ -974,7 +974,7 @@ class TestLicenseCompositionDiagnostics(unittest.TestCase):
         self.assertIn("linux-firmware", base["scope_note"])
         self.assertIn("FOSS_POLICY", base["scope_note"])
         self.assertIn("microcódigo", base["scope_note"].lower())
-        self.assertEqual(base["counts"]["FOSS"], 14)
+        self.assertEqual(base["counts"]["FOSS"], 15)
         self.assertEqual(base["counts"]["Mixed"], 1)
         self.assertEqual(base["counts"]["Proprietary"], 2)
         self.assertEqual(base["counts"]["Unknown"], 0)
@@ -1047,7 +1047,7 @@ class TestLicenseCompositionDiagnostics(unittest.TestCase):
     def test_base_scope_caveat_and_manifest_field_are_explicit(self):
         catalog, profiles = vp.load_installed_system(ROOT / "profiles")
         base = vp.license_composition(profiles["base"], catalog)
-        self.assertEqual(base["counts"]["FOSS"], 14)
+        self.assertEqual(base["counts"]["FOSS"], 15)
         self.assertEqual(base["caveats"], [vp.BASE_COMPOSITION_CAVEAT])
         self.assertIn("linux-firmware", vp.BASE_COMPOSITION_CAVEAT)
         self.assertIn("zankouria-base", vp.BASE_COMPOSITION_CAVEAT)
@@ -1083,9 +1083,9 @@ class TestLicenseCompositionDiagnostics(unittest.TestCase):
         base = profiles["base"]
         self.assertTrue(base["default_enabled"])
         self.assertEqual(base["kind"], "base")
-        self.assertEqual(len(base["packages"]), 17)
+        self.assertEqual(len(base["packages"]), 18)
         self.assertEqual(
-            sum(1 for pkg in base["packages"] if pkg["license_class"] == "FOSS"), 14
+            sum(1 for pkg in base["packages"] if pkg["license_class"] == "FOSS"), 15
         )
         self.assertEqual(
             {pkg["name"] for pkg in base["packages"] if pkg["license_class"] == "Mixed"},
@@ -1117,8 +1117,8 @@ class TestLicenseCompositionDiagnostics(unittest.TestCase):
         self.assertIn("zankouria-base", blob)
         self.assertIn("FOSS_POLICY", blob)
         self.assertIn("microcódigo", blob.lower())
-        self.assertIn("15 paquetes required", blob)
-        self.assertIn("14 FOSS", blob)
+        self.assertIn("16 paquetes required", blob)
+        self.assertIn("15 FOSS", blob)
         for name in (
             "linux-firmware",
             "intel-ucode",

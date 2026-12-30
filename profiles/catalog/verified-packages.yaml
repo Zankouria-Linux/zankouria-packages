@@ -1,5 +1,5 @@
 schema_version: '1.0'
-checked_at: '2026-12-29'
+checked_at: '2026-12-30'
 sources:
 - name: Arch Linux official package API (search/json)
   url: https://archlinux.org/packages/search/json/
@@ -7,6 +7,12 @@ sources:
 - name: Arch Linux official package API (search/json) — verificación M-11 firmware/microcódigo/deps base
   url: https://archlinux.org/packages/search/json/
   accessed: '2026-12-29'
+- name: Arch Linux archive snapshot DB 2026-12-10 (extra.db) — verificación Firefox Base
+  url: https://archive.archlinux.org/repos/2026/12/10/extra/os/x86_64/extra.db
+  accessed: '2026-12-30'
+- name: Mozilla Public License 2.0 upstream text
+  url: https://www.mozilla.org/media/MPL/2.0/index.txt
+  accessed: '2026-12-30'
 - name: zankouria-packages/zankouria-branding PKGBUILDs locales (main packages 2f6aa02,
     branding 5e2d9e1)
   url: https://github.com/Zankouria-Linux/zankouria-packages
@@ -340,6 +346,23 @@ packages:
   installed_size_bytes: 52681997
   notes: Licencia propia verificada en API Arch (2026-12-17); cierre completo pendiente
     de auditoría SBOM ZK-022.
+- name: firefox
+  source: extra
+  license_class: FOSS
+  license_raw:
+  - MPL-2.0
+  version_checked: 161.0.1-1
+  checked_at: '2026-12-30'
+  url: https://archlinux.org/packages/extra/x86_64/firefox/
+  installed_size_bytes: 321365358
+  notes: >-
+    Navegador web predeterminado de Zankouria Linux (Live e instalado, Base).
+    Verificado contra la DB fijada del snapshot Arch 2026-12-10 (extra:
+    firefox 161.0.1-1, filename firefox-161.0.1-1-x86_64.pkg.tar.zst, SHA-256
+    a22100e0ea676a1928ba182997b43921c262b0da10bb1e5e2a0fd35d5e6871ca) y la
+    API Arch 2026-12-30 (licenses: [MPL-2.0]); texto upstream MPL-2.0
+    verificado. Dependencias runtime directas declaradas en Base; cierre
+    resuelto en el snapshot extendido 696 paquetes.
 - name: fzf
   source: extra
   license_class: FOSS

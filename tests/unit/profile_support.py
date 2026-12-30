@@ -30,6 +30,7 @@ BASE_PACKAGES = {
     "zankouria-base",
     "zankouria-cli",
     "linux-firmware",
+    "firefox",
 }
 
 

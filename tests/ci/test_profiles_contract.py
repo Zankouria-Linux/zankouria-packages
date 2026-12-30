@@ -169,6 +169,10 @@ class TestSchemaAndCatalog(unittest.TestCase):
         ):
             self.assertEqual(catalog[zid]["source"], "zankouria")
             self.assertEqual(catalog[zid]["license_class"], "FOSS")
+        self.assertEqual(catalog["firefox"]["source"], "extra")
+        self.assertEqual(catalog["firefox"]["license_class"], "FOSS")
+        self.assertEqual(catalog["firefox"]["license_raw"], ["MPL-2.0"])
+        self.assertEqual(catalog["firefox"]["version_checked"], "161.0.1-1")
         self.assertNotIn("zankouria-keyring", catalog)
 
     def test_catalog_duplicates_and_unknown_license_rejected(self):
@@ -227,6 +231,15 @@ class TestRealProfiles(unittest.TestCase):
         self.assertEqual(catalog["linux-firmware"]["license_class"], "Mixed")
         self.assertEqual(catalog["intel-ucode"]["license_class"], "Proprietary")
         self.assertEqual(catalog["amd-ucode"]["license_class"], "Proprietary")
+        base_firefox = next(
+            pkg_entry for pkg_entry in base["packages"] if pkg_entry["name"] == "firefox"
+        )
+        self.assertEqual(base_firefox["source"], "extra")
+        self.assertEqual(base_firefox["license_class"], "FOSS")
+        self.assertEqual(base_firefox["role"], "required")
+        self.assertIn("gtk3", base_firefox["dependencies"])
+        self.assertEqual(catalog["firefox"]["license_class"], "FOSS")
+        self.assertEqual(catalog["firefox"]["license_raw"], ["MPL-2.0"])
         for pid in ("amd-gpu-compute", "nvidia-gpu-compute", "intel-gpu-compute"):
             doc = profiles[pid]
             self.assertFalse(doc["default_enabled"])
@@ -253,11 +266,11 @@ class TestRealProfiles(unittest.TestCase):
         self.assertIn("linux-firmware", base_comp["scope_note"])
         self.assertTrue(base_comp["includes_system_dependencies"])
         self.assertTrue(base_comp["includes_firmware_microcode"])
-        self.assertEqual(base_comp["counts"], {"FOSS": 14, "Mixed": 1, "Proprietary": 2, "Unknown": 0})
+        self.assertEqual(base_comp["counts"], {"FOSS": 15, "Mixed": 1, "Proprietary": 2, "Unknown": 0})
         base_doc = yaml.safe_load(
             (PROFILES / "base" / "profile.yaml").read_text(encoding="utf-8")
         )
-        self.assertEqual(len(base_doc["packages"]), 17)
+        self.assertEqual(len(base_doc["packages"]), 18)
         self.assertNotIn("No incluye linux-firmware", str(base_doc))
         self.assertIn("linux-firmware", str(base_doc))
         self.assertIn("FOSS_POLICY", str(base_doc))
@@ -301,7 +314,7 @@ class TestRealProfiles(unittest.TestCase):
         self.assertEqual(base_plan["profiles"], ["base"])
         self.assertFalse(base_plan["requires_explicit_consent"])
         self.assertEqual(
-            base_plan["license_summary"], {"FOSS": 14, "Mixed": 1, "Proprietary": 0}
+            base_plan["license_summary"], {"FOSS": 15, "Mixed": 1, "Proprietary": 0}
         )
         linux_fw = [
             pkg for pkg in base_plan["nonfree_packages"] if pkg["name"] == "linux-firmware"
